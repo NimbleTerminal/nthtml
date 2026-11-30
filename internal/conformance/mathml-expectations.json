@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 222,
-    "PASS": 220,
+    "FAIL": 189,
+    "PASS": 253,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,14 +16,14 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 80,
-      "PASS": 21,
+      "FAIL": 66,
+      "PASS": 35,
       "UNSUPPORTED": 0
     },
     "reftest": {
       "ERROR": 0,
-      "FAIL": 142,
-      "PASS": 72,
+      "FAIL": 123,
+      "PASS": 91,
       "UNSUPPORTED": 0
     },
     "unsupported": {
@@ -678,8 +678,8 @@
     },
     "mathml/presentation-markup/direction/direction-008.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/direction/direction-010.html": {
@@ -726,14 +726,14 @@
     },
     "mathml/presentation-markup/fractions/default-mfrac-padding-style.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=15x8 vs chrome=8x18",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-1.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=390x40 vs chrome=240x64",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 5 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-bar-001.html": {
@@ -748,20 +748,20 @@
     },
     "mathml/presentation-markup/fractions/frac-bar-003.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-color-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-color-002.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-created-dynamically-2.html": {
@@ -786,38 +786,38 @@
     },
     "mathml/presentation-markup/fractions/frac-default-padding.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-invalid-2.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-invalid-3.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-invalid.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-legacy-bevelled-attribute.tentative.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-linethickness-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-linethickness-002.html": {
@@ -827,14 +827,14 @@
     },
     "mathml/presentation-markup/fractions/frac-linethickness-003.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-linethickness-004.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-linethickness-005.html": {
@@ -859,80 +859,80 @@
     },
     "mathml/presentation-markup/fractions/frac-mrow-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-numalign-denomalign-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-1.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=92x20 vs chrome=62x95",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 20 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-2.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=784x20 vs chrome=784x70",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 13 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-3.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=602x800 vs chrome=402x886",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 6 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-gap-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmspace\u003e[0] geometry mismatch: nthtml=(208,0 0x440) vs chrome=(268,0 0x440)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-gap-002.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=368x440 vs chrome=248x440",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-gap-003.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmspace\u003e[0] geometry mismatch: nthtml=(208,0 0x440) vs chrome=(268,0 0x440)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-gap-004.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=368x440 vs chrome=248x440",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-gap-005.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmspace\u003e[0] geometry mismatch: nthtml=(208,0 0x400) vs chrome=(268,0 0x400)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-parameters-gap-006.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=368x400 vs chrome=248x400",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-rendering-from-in-flow.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/frac-visibility-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/menclose/legacy-menclose-radical-notation.html": {
@@ -1042,7 +1042,7 @@
     "mathml/presentation-markup/mrow/legacy-mstyle-attributes.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[2] size mismatch: nthtml=15x8 vs chrome=8x18",
+      "reason": "math[4] size mismatch: nthtml=147x103 vs chrome=111x111",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/merror-001.html": {
@@ -1083,7 +1083,7 @@
     "mathml/presentation-markup/mrow/no-spacing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=252x25 vs chrome=227x52",
+      "reason": "math[2] size mismatch: nthtml=47x37 vs chrome=47x72",
       "chrome_status": "FAIL",
       "chrome_note": "Spacing around an \u003cmfrac\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 47; Spacing around an \u003cmsub\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75; Spacing around an \u003cmsup\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75"
     },
@@ -1107,8 +1107,8 @@
     },
     "mathml/presentation-markup/mrow/semantics-004.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/semantics-005.html": {
@@ -1375,7 +1375,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-2.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/mo-lspace-rspace-2-ref.html (104 differing pixels, max Δ=255)"
     },
@@ -1386,8 +1386,8 @@
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace-4.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace-5.html": {
@@ -1538,13 +1538,13 @@
     "mathml/presentation-markup/operators/op-dict-4.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/op-dict-5.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (mismatch mathml/presentation-markup/operators/op-dict-5-notref.html: 0 differing pixels, max channel Δ=0)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/op-dict-5-notref.html (0 differing pixels, max Δ=0)"
     },
@@ -2456,8 +2456,8 @@
     },
     "mathml/relations/css-styling/anchor-mathsize-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/attribute-mapping-001.html": {
@@ -2556,7 +2556,7 @@
     "mathml/relations/css-styling/displaystyle-011.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-012.html": {
@@ -2791,8 +2791,8 @@
     },
     "mathml/relations/css-styling/multi-column-layout.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=82x60 vs chrome=52x102",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/non-mathml-namespace-001.html": {
@@ -2908,7 +2908,7 @@
     "mathml/relations/css-styling/padding-border-margin/padding-border-margin-007.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/relations/css-styling/padding-border-margin/padding-border-margin-007-ref.html: 10000 differing pixels, max channel Δ=255)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html": {
@@ -2986,7 +2986,7 @@
     "mathml/relations/css-styling/table-width-1.xhtml": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/table-width-2.html": {
@@ -3047,7 +3047,7 @@
     "mathml/relations/css-styling/width-height-002.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mfrac layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-003.html": {
@@ -3059,7 +3059,7 @@
     "mathml/relations/css-styling/width-height-004.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=179x20 vs chrome=179x39",
+      "reason": "math[8] size mismatch: nthtml=177x27 vs chrome=177x47",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-005.html": {
@@ -3226,8 +3226,8 @@
     },
     "mathml/relations/html5-tree/content-editable.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=82x60 vs chrome=52x102",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/relations/html5-tree/css-inline-style-dynamic.html": {
@@ -3352,8 +3352,8 @@
     },
     "mathml/relations/html5-tree/integration-point-5.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=82x60 vs chrome=52x102",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/relations/html5-tree/link-color-001.html": {

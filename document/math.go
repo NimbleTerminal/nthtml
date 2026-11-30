@@ -367,6 +367,9 @@ func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, st
 
 	var it *mathItem
 	centerInContent := false
+	hasFracBar := false
+	fracBarY := 0.0
+	fracBarH := 0.0
 	switch n.tag {
 	case "mtext", "mi", "mn", "ms", "annotation", "annotation-xml":
 		it = l.layoutMathToken(n, s, availW, parentH)
@@ -374,6 +377,10 @@ func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, st
 		it = l.layoutMathOperator(n, s, availW, parentH, stretch)
 	case "mspace":
 		it = l.layoutMathSpace(n, s, availW, parentH)
+	case "mfrac":
+		var validFrac bool
+		it, validFrac, hasFracBar, fracBarY, fracBarH = l.layoutMathMfrac(n, s, availW, parentH, stretch)
+		centerInContent = validFrac
 	default:
 		// Grouping elements: math, mrow, mstyle, semantics, maction, merror, mphantom, mprescripts, a, unknown
 		it = l.layoutMathMrow(n, s, availW, parentH, stretch, n.tag == "math")
@@ -382,6 +389,15 @@ func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, st
 		}
 	}
 	wrapMathContentBox(it, s, availW, parentH, centerInContent)
+	if hasFracBar && it.contentW > 0 {
+		it.extraRules = append(it.extraRules, mathRuleRect{
+			x:   0,
+			y:   fracBarY,
+			w:   it.contentW,
+			h:   fracBarH,
+			col: s.fg,
+		})
+	}
 	_ = isRoot
 	return it
 }
@@ -1437,4 +1453,141 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, c
 	if !it.anon && !s.hidden && s.hasBorder() {
 		l.paintBorders(borderRect, s)
 	}
+}
+
+// layoutMathMfrac implements MathML Core §3.3.2 (<mfrac> with nonzero and zero linethickness).
+func (l *layout) layoutMathMfrac(n *node, s style, availW, parentH float64, stretch mathStretchConstraint) (it *mathItem, validFrac bool, hasBar bool, barY, barH float64) {
+	inFlowCount := 0
+	for _, c := range n.children {
+		if c.tag == "" || c.pseudo != "" {
+			continue
+		}
+		cs := l.mathStyled(c, s)
+		if cs.display == "none" || cs.position == "absolute" || cs.fixed {
+			continue
+		}
+		inFlowCount++
+	}
+	if inFlowCount != 2 {
+		return l.layoutMathMrow(n, s, availW, parentH, stretch, false), false, false, 0, 0
+	}
+
+	it = &mathItem{node: n, style: s}
+	type rawChild struct {
+		item      *mathItem
+		inFlowIdx int
+		outOfFlow bool
+	}
+	var all []rawChild
+	var inFlow []*mathItem
+
+	for _, c := range n.children {
+		if c.tag == "" || c.pseudo != "" {
+			continue
+		}
+		cs := l.mathStyled(c, s)
+		if cs.display == "none" {
+			continue
+		}
+		if cs.position == "absolute" || cs.fixed {
+			oofItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
+			all = append(all, rawChild{item: oofItem, inFlowIdx: -1, outOfFlow: true})
+			continue
+		}
+		childStretch := mathStretchConstraint{}
+		if len(inFlow) == 0 && stretch.axis != mathStretchNone {
+			childStretch = stretch
+		}
+		chItem := l.layoutMathElement(c, cs, availW, parentH, childStretch, false)
+		idx := len(inFlow)
+		inFlow = append(inFlow, chItem)
+		all = append(all, rawChild{item: chItem, inFlowIdx: idx, outOfFlow: false})
+	}
+
+	num, denom := inFlow[0], inFlow[1]
+	mf := l.firstMathFont(s)
+	fs := s.mathFontSize
+	if fs <= 0 {
+		fs = float64(s.size)
+	}
+	mc := mf.constants(fs)
+
+	ruleThickness := mc.fractionRuleThickness
+	if ltAttr, hasLT := n.attrs["linethickness"]; hasLT {
+		if ltLen, valid := parseStrictLength(ltAttr, true, false); valid {
+			cl := s.computeMathLen(ltLen, mf)
+			if v, ok := resolveFloatLength(cl, mc.fractionRuleThickness); ok {
+				ruleThickness = max(0, v)
+			}
+		}
+	}
+
+	it.minInline = max(num.minInline, denom.minInline)
+	it.maxInline = max(num.maxInline, denom.maxInline)
+	it.inlineSize = max(num.inlineSize, denom.inlineSize)
+
+	var asc, desc, numDY, denDY float64
+	if ruleThickness > 0 {
+		numShiftMin := mc.fractionNumeratorShiftUp
+		numGapMin := mc.fractionNumeratorGapMin
+		denShiftMin := mc.fractionDenominatorShiftDown
+		denGapMin := mc.fractionDenominatorGapMin
+		if s.mathStyle == "normal" {
+			numShiftMin = mc.fractionNumeratorDisplayStyleShiftUp
+			numGapMin = mc.fractionNumDisplayStyleGapMin
+			denShiftMin = mc.fractionDenominatorDisplayStyleShiftDown
+			denGapMin = mc.fractionDenomDisplayStyleGapMin
+		}
+		numShift := max(numShiftMin, mc.axisHeight+0.5*ruleThickness+numGapMin+num.inkDescent)
+		denShift := max(denShiftMin, 0.5*ruleThickness+denGapMin+denom.inkAscent-mc.axisHeight)
+
+		asc = max(max(numShift+num.ascent, -denShift+denom.ascent), mc.axisHeight+0.5*ruleThickness)
+		desc = max(max(-numShift+num.descent, denShift+denom.descent), max(-mc.axisHeight+0.5*ruleThickness, 0.0))
+
+		numDY = asc - numShift - num.ascent
+		denDY = asc + denShift - denom.ascent
+		hasBar = true
+		barY = asc - mc.axisHeight - 0.5*ruleThickness
+		barH = ruleThickness
+	} else {
+		topShift := mc.stackTopShiftUp
+		bottomShift := mc.stackBottomShiftDown
+		gapMin := mc.stackGapMin
+		if s.mathStyle == "normal" {
+			topShift = mc.stackTopDisplayStyleShiftUp
+			bottomShift = mc.stackBottomDisplayStyleShiftDown
+			gapMin = mc.stackDisplayStyleGapMin
+		}
+		gap := (bottomShift - denom.inkAscent) + (topShift - num.inkDescent)
+		if delta := gapMin - gap; delta > 0 {
+			topShift += delta / 2.0
+			bottomShift += delta - delta/2.0
+		}
+		asc = max(topShift+num.ascent, -bottomShift+denom.ascent)
+		desc = max(max(-topShift+num.descent, bottomShift+denom.descent), 0.0)
+
+		numDY = asc - topShift - num.ascent
+		denDY = asc + bottomShift - denom.ascent
+	}
+
+	it.ascent = asc
+	it.descent = desc
+	it.inkAscent = asc
+	it.inkDescent = desc
+
+	numDX := (it.inlineSize - num.inlineSize) / 2.0
+	denDX := (it.inlineSize - denom.inlineSize) / 2.0
+
+	for _, rc := range all {
+		if rc.outOfFlow {
+			it.children = append(it.children, placedMathChild{item: rc.item, outOfFlow: true})
+			continue
+		}
+		if rc.inFlowIdx == 0 {
+			it.children = append(it.children, placedMathChild{item: num, dx: numDX, dy: numDY})
+		} else {
+			it.children = append(it.children, placedMathChild{item: denom, dx: denDX, dy: denDY})
+		}
+	}
+	return it, true, hasBar, barY, barH
 }
