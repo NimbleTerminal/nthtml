@@ -105,6 +105,9 @@ func (l *layout) firstMathFont(s style) *mathFont {
 
 func (l *layout) mathFontForRune(s style, r rune) *mathFont {
 	mf := l.firstMathFont(s)
+	if mf != nil && mf.hasMath {
+		return mf
+	}
 	if mf != nil && mf.sfnt != nil {
 		if gid, err := mf.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && gid != 0 {
 			return mf
@@ -408,6 +411,12 @@ func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, st
 		it = l.layoutMathSqrt(n, s, availW, parentH)
 	case "mroot":
 		it = l.layoutMathRoot(n, s, availW, parentH)
+	case "msub", "msup", "msubsup":
+		it = l.layoutMathSubsup(n, s, availW, parentH, stretch, n.tag)
+	case "munder", "mover", "munderover":
+		it, centerInContent = l.layoutMathUnderover(n, s, availW, parentH, stretch)
+	case "mmultiscripts":
+		it = l.layoutMathMultiscripts(n, s, availW, parentH, stretch)
 	default:
 		// Grouping elements: math, mrow, mstyle, semantics, maction, merror, mphantom, mprescripts, a, unknown
 		it = l.layoutMathMrow(n, s, availW, parentH, stretch, n.tag == "math")
@@ -1206,9 +1215,20 @@ func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stret
 
 	if len(inFlow) > 0 {
 		last := inFlow[len(inFlow)-1]
-		if !last.isEmb && last.item.hasItalicCorrection && last.item.italicCorrection != 0 {
+		if last.item.hasItalicCorrection && last.item.italicCorrection != 0 && (!last.isEmb || !addSpace || last.rspacePx == 0) {
 			it.italicCorrection = last.item.italicCorrection
 			it.hasItalicCorrection = true
+		} else if !addSpace {
+			// Embellished <mrow> with trailing zero-width space-like items: forward core italic correction.
+			for idx, ch := range inFlow {
+				if ch.isEmb && ch.item.hasItalicCorrection && ch.item.italicCorrection != 0 {
+					if inlineOffsets[idx]+ch.item.inlineSize == totalInline {
+						it.italicCorrection = ch.item.italicCorrection
+						it.hasItalicCorrection = true
+					}
+					break
+				}
+			}
 		}
 	}
 
