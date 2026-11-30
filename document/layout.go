@@ -31,6 +31,8 @@ type Box struct {
 	Monospace                            bool
 	LinkID                               int
 	MathDepth                            int
+	MathNodeID                           int
+	MathRootID                           int
 	hidden                               bool
 	Color                                color.RGBA
 }
@@ -700,7 +702,9 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 			srcID = l.activeSource
 		}
 		mDepth := l.ops[opStart].box.MathDepth
-		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Color: bg, LinkID: s.linkID, MathDepth: mDepth, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
+		mNodeID := l.ops[opStart].box.MathNodeID
+		mRootID := l.ops[opStart].box.MathRootID
+		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Color: bg, LinkID: s.linkID, MathDepth: mDepth, MathNodeID: mNodeID, MathRootID: mRootID, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
 		if !s.hidden && s.bgImage != "" && s.bgImage != "none" {
 			l.ops[opStart].source = l.renderBackgroundImage(w, cy-start, s)
 		}

@@ -696,31 +696,82 @@ func (s *MathMLSuite) runReftest(ctx context.Context, c MathMLCase, res MathMLCa
 }
 
 func extractNTHTMLMathTrees(boxes []document.Box) []MathMLSubtree {
-	var trees []MathMLSubtree
+	type indexedRoot struct {
+		nodeID  int
+		subtree MathMLSubtree
+	}
+	type indexedElem struct {
+		nodeID int
+		elem   MathMLElementBox
+	}
+	var roots []indexedRoot
+	for _, b := range boxes {
+		if b.MathDepth == 1 && b.Tag == "math" {
+			roots = append(roots, indexedRoot{
+				nodeID: b.MathNodeID,
+				subtree: MathMLSubtree{
+					ID:   b.Anchor,
+					Rect: rectFromImage(b.Bounds),
+				},
+			})
+		}
+	}
+	if len(roots) == 0 {
+		return nil
+	}
+	sort.SliceStable(roots, func(i, j int) bool {
+		return roots[i].nodeID < roots[j].nodeID
+	})
+	rootIdxByID := make(map[int]int, len(roots))
+	for i, r := range roots {
+		if r.nodeID > 0 {
+			rootIdxByID[r.nodeID] = i
+		}
+	}
+	elemLists := make([][]indexedElem, len(roots))
+	lastTreeIdx := 0
 	for _, b := range boxes {
 		if b.MathDepth <= 0 {
 			continue
 		}
 		if b.MathDepth == 1 && b.Tag == "math" {
-			trees = append(trees, MathMLSubtree{
-				ID:   b.Anchor,
-				Rect: rectFromImage(b.Bounds),
-			})
+			if idx, ok := rootIdxByID[b.MathNodeID]; ok {
+				lastTreeIdx = idx
+			}
 			continue
 		}
-		if len(trees) == 0 {
-			continue
+		tIdx := lastTreeIdx
+		if b.MathRootID > 0 {
+			if idx, ok := rootIdxByID[b.MathRootID]; ok {
+				tIdx = idx
+			}
 		}
-		cur := &trees[len(trees)-1]
-		cur.Elements = append(cur.Elements, MathMLElementBox{
-			Tag:    b.Tag,
-			ID:     b.Anchor,
-			Depth:  b.MathDepth,
-			X:      b.Bounds.Min.X - cur.Rect.X,
-			Y:      b.Bounds.Min.Y - cur.Rect.Y,
-			Width:  b.Bounds.Dx(),
-			Height: b.Bounds.Dy(),
+		rt := roots[tIdx].subtree.Rect
+		elemLists[tIdx] = append(elemLists[tIdx], indexedElem{
+			nodeID: b.MathNodeID,
+			elem: MathMLElementBox{
+				Tag:    b.Tag,
+				ID:     b.Anchor,
+				Depth:  b.MathDepth,
+				X:      b.Bounds.Min.X - rt.X,
+				Y:      b.Bounds.Min.Y - rt.Y,
+				Width:  b.Bounds.Dx(),
+				Height: b.Bounds.Dy(),
+			},
 		})
+	}
+	trees := make([]MathMLSubtree, len(roots))
+	for i, r := range roots {
+		list := elemLists[i]
+		sort.SliceStable(list, func(a, b int) bool {
+			return list[a].nodeID < list[b].nodeID
+		})
+		elems := make([]MathMLElementBox, len(list))
+		for j, ie := range list {
+			elems[j] = ie.elem
+		}
+		r.subtree.Elements = elems
+		trees[i] = r.subtree
 	}
 	return trees
 }

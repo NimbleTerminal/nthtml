@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 236,
-    "PASS": 206,
+    "FAIL": 222,
+    "PASS": 220,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,14 +16,14 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 87,
-      "PASS": 14,
+      "FAIL": 80,
+      "PASS": 21,
       "UNSUPPORTED": 0
     },
     "reftest": {
       "ERROR": 0,
-      "FAIL": 149,
-      "PASS": 65,
+      "FAIL": 142,
+      "PASS": 72,
       "UNSUPPORTED": 0
     },
     "unsupported": {
@@ -721,7 +721,7 @@
     "mathml/presentation-markup/direction/direction.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=91x12 vs chrome=101x18",
+      "reason": "math[0] size mismatch: nthtml=114x12 vs chrome=101x18",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/fractions/default-mfrac-padding-style.html": {
@@ -1018,7 +1018,7 @@
     "mathml/presentation-markup/mrow/inferred-mrow-stretchy.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=11x100 vs chrome=17x140",
+      "reason": "math[0] size mismatch: nthtml=17x100 vs chrome=17x140",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/legacy-mfenced-element-001.html": {
@@ -1077,13 +1077,13 @@
     "mathml/presentation-markup/mrow/mrow-preferred-width.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[6] size mismatch: nthtml=44x15 vs chrome=89x15",
+      "reason": "math[6] size mismatch: nthtml=94x15 vs chrome=89x15",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/no-spacing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=52x25 vs chrome=227x52",
+      "reason": "math[0] size mismatch: nthtml=252x25 vs chrome=227x52",
       "chrome_status": "FAIL",
       "chrome_note": "Spacing around an \u003cmfrac\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 47; Spacing around an \u003cmsub\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75; Spacing around an \u003cmsup\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75"
     },
@@ -1119,20 +1119,20 @@
     },
     "mathml/presentation-markup/mrow/spacing-002.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=75x25 vs chrome=375x25",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 4 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/spacing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=22x15 vs chrome=74x15",
+      "reason": "math[0] size mismatch: nthtml=76x15 vs chrome=74x15",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/stretch-along-block-axis-001.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=125x150 vs chrome=181x150",
+      "reason": "math[0] \u003cmo\u003e[3] geometry mismatch: nthtml=(71,50 25x25) vs chrome=(71,0 25x150)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/character-level-mirroring.html": {
@@ -1144,14 +1144,14 @@
     "mathml/presentation-markup/operators/display-operator-min-height-default-font.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=9x17 vs chrome=19x19",
+      "reason": "math[0] size mismatch: nthtml=19x17 vs chrome=19x19",
       "chrome_status": "FAIL",
       "chrome_note": "Operators using largeop should be bigger: assert_greater_than: Test ∫ expected a number greater than 19.51875 but got 16.265625"
     },
     "mathml/presentation-markup/operators/display-operator-min-height-no-workaround.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmo\u003e[0] geometry mismatch: nthtml=(360,8 32x32) vs chrome=(355,8 32x32)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-op-1-2.html": {
@@ -1267,26 +1267,26 @@
     },
     "mathml/presentation-markup/operators/embellished-operator-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=100x25 vs chrome=150x25",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 40 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-operator-002.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=100x25 vs chrome=155x40",
+      "reason": "math[0] size mismatch: nthtml=150x25 vs chrome=155x40",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-operator-003.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=75x25 vs chrome=125x25",
+      "reason": "math[4] size mismatch: nthtml=150x25 vs chrome=105x40",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-operator-004.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=11x100 vs chrome=17x140",
+      "reason": "math[0] size mismatch: nthtml=17x100 vs chrome=17x140",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-operator-dynamic-001.html": {
@@ -1308,7 +1308,7 @@
     "mathml/presentation-markup/operators/mo-axis-height-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=120x10 vs chrome=126x140",
+      "reason": "math[0] size mismatch: nthtml=126x10 vs chrome=126x140",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-boolean-attributes-case-insensitive.html": {
@@ -1330,7 +1330,7 @@
     "mathml/presentation-markup/operators/mo-font-relative-lengths-001.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=200x200 vs chrome=250x400",
+      "reason": "math[0] size mismatch: nthtml=250x200 vs chrome=250x400",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-form-dynamic-002.html": {
@@ -1352,13 +1352,13 @@
     "mathml/presentation-markup/operators/mo-form-minus-plus.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mrow layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-form.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mrow layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-invisibleoperators-2.html": {
@@ -1393,7 +1393,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-5.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=750x30 vs chrome=1650x250",
+      "reason": "math[0] size mismatch: nthtml=1650x30 vs chrome=1650x250",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html": {
@@ -1410,14 +1410,14 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/operators/mo-lspace-rspace-ref.html: 441 differing pixels, max channel Δ=255)",
+      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/operators/mo-lspace-rspace-ref.html: 75 differing pixels, max channel Δ=255)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/mo-lspace-rspace-ref.html (66 differing pixels, max Δ=227)"
     },
     "mathml/presentation-markup/operators/mo-minsize-maxsize-001.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=50x125 vs chrome=64x125",
+      "reason": "math[0] \u003cmo\u003e[2] geometry mismatch: nthtml=(32,100 25x25) vs chrome=(32,0 25x125)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-movablelimits-and-embellished-operator.html": {
@@ -1451,14 +1451,14 @@
     },
     "mathml/presentation-markup/operators/mo-no-vertical-adjustment-for-basic-binary-operators.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=200x25 vs chrome=280x25",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-not-in-dictionary-lspace-rspace.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mrow layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-not-in-dictionary-movablelimits.html": {
@@ -1469,8 +1469,8 @@
     },
     "mathml/presentation-markup/operators/mo-paint-lspace-rspace.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mrow layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-single-char-and-children.html": {
@@ -1507,8 +1507,8 @@
     },
     "mathml/presentation-markup/operators/op-dict-1.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (mismatch mathml/presentation-markup/operators/op-dict-1-notref.html: 0 differing pixels, max channel Δ=0)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/op-dict-12.html": {
@@ -1569,14 +1569,14 @@
     },
     "mathml/presentation-markup/operators/op-dict-9.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (mismatch mathml/presentation-markup/operators/op-dict-9-notref.html: 0 differing pixels, max channel Δ=0)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/operator-dictionary-arabic-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mrow layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/operator-dictionary-arabic-002.html": {
@@ -1594,13 +1594,13 @@
     "mathml/presentation-markup/operators/operator-dictionary-combining.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=150x50 vs chrome=178x50",
+      "reason": "math[1] size mismatch: nthtml=228x50 vs chrome=178x50",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/operator-dictionary-empty-and-three-chars.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mrow layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/operator-dictionary-largeop-001.html": {
@@ -1771,27 +1771,27 @@
     "mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] \u003cmrow\u003e[4] geometry mismatch: nthtml=(11,2 33x10) vs chrome=(11,1 33x13)",
+      "reason": "math[0] size mismatch: nthtml=62x15 vs chrome=55x15",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=15x17 vs chrome=20x16",
+      "reason": "math[0] \u003cmo\u003e[1] geometry mismatch: nthtml=(0,3 5x14) vs chrome=(0,1 5x15)",
       "chrome_status": "FAIL",
       "chrome_note": "The size of displaystyle largeops is taken into account when stretching fences.: assert_greater_than: expected a number greater than 14.53125 but got 14.53125"
     },
     "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-2.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=12x10 vs chrome=20x12",
+      "reason": "math[0] size mismatch: nthtml=17x10 vs chrome=20x12",
       "chrome_status": "FAIL",
       "chrome_note": "Test that non-stretchy largeops are bigger in display mode.: assert_greater_than: width of largeop '⨀' expected a number greater than 14.390625 but got 14.390625"
     },
     "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-3.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=12x48 vs chrome=20x50",
+      "reason": "math[0] size mismatch: nthtml=17x48 vs chrome=20x50",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/stretchy-underbar-1.xhtml": {
@@ -2161,13 +2161,13 @@
     "mathml/presentation-markup/scripts/underover-parameters-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=140x20 vs chrome=97x60",
+      "reason": "math[0] size mismatch: nthtml=147x20 vs chrome=97x60",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/underover-parameters-2.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=140x20 vs chrome=101x60",
+      "reason": "math[0] size mismatch: nthtml=151x20 vs chrome=101x60",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/underover-parameters-3.html": {
@@ -2185,13 +2185,13 @@
     "mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=140x20 vs chrome=97x60",
+      "reason": "math[0] size mismatch: nthtml=147x20 vs chrome=97x60",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-2.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=140x20 vs chrome=101x60",
+      "reason": "math[0] size mismatch: nthtml=151x20 vs chrome=101x60",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/underover-stretchy-001.html": {
@@ -2249,26 +2249,26 @@
     },
     "mathml/presentation-markup/spaces/space-like-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=100x25 vs chrome=125x25",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 14 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/spaces/space-like-002.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=100x25 vs chrome=125x25",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 6 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/spaces/space-like-003.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=125x25 vs chrome=168x50",
+      "reason": "math[0] size mismatch: nthtml=150x25 vs chrome=168x50",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/spaces/space-like-004.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=825x25 vs chrome=850x25",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 4 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/spaces/space-vertical-align.tentative.html": {
@@ -2433,7 +2433,7 @@
     "mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=50x20 vs chrome=38x30",
+      "reason": "math[0] size mismatch: nthtml=78x10 vs chrome=38x30",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/anchor-displaystyle-001.html": {
@@ -2584,7 +2584,7 @@
     "mathml/relations/css-styling/displaystyle-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=10x10 vs chrome=13x10",
+      "reason": "math[11] size mismatch: nthtml=18x4 vs chrome=18x17",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-2.html": {
@@ -2596,7 +2596,7 @@
     "mathml/relations/css-styling/displaystyle-3.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=60x20 vs chrome=75x32",
+      "reason": "math[0] size mismatch: nthtml=71x20 vs chrome=75x32",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/dynamic-dir-1.html": {

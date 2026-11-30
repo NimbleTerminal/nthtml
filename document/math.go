@@ -302,8 +302,12 @@ func (l *layout) placeInlineMath(n *node, x, y, basisW, parentH int, s style) (o
 	if parentH >= 0 {
 		pH = float64(parentH)
 	}
+	rootID := 0
+	if n != nil && n.mathNS && n.tag == "math" {
+		rootID = n.id
+	}
 	it := l.layoutMathElement(n, s, float64(basisW), pH, mathStretchConstraint{}, false)
-	l.emitMathItem(it, float64(x), float64(y), 1, float64(basisW), pH)
+	l.emitMathItem(it, float64(x), float64(y), 1, rootID, float64(basisW), pH)
 	asc := int(math.Round(it.ascent))
 	desc := int(math.Round(it.descent))
 	return max(0, int(math.Round(it.inlineSize))), asc, desc
@@ -314,9 +318,13 @@ func (l *layout) layoutBlockMath(n *node, borderX, borderY, borderW, cx, cy, cw,
 	if definiteH >= 0 {
 		pH = float64(definiteH)
 	}
+	rootID := 0
 	// Mark the <math> root Box emitted by blockStyled with MathDepth = 1.
 	if n.mathNS && n.tag == "math" && opStart < len(l.ops) {
+		rootID = n.id
 		l.ops[opStart].box.MathDepth = 1
+		l.ops[opStart].box.MathNodeID = n.id
+		l.ops[opStart].box.MathRootID = n.id
 	}
 	// Lay out the inner math content as an anonymous <mrow> of n's children,
 	// then center it horizontally within cw when display is block math.
@@ -331,10 +339,10 @@ func (l *layout) layoutBlockMath(n *node, borderX, borderY, borderW, cx, cy, cw,
 	}
 	for _, ch := range inner.children {
 		if ch.outOfFlow {
-			l.emitOutOfFlowMathChild(ch.item, float64(cx), float64(cy), childDepth, float64(cw), pH)
+			l.emitOutOfFlowMathChild(ch.item, float64(cx), float64(cy), childDepth, rootID, float64(cw), pH)
 			continue
 		}
-		l.emitMathItem(ch.item, float64(cx)+shiftX+ch.dx, float64(cy)+ch.dy, childDepth, float64(cw), pH)
+		l.emitMathItem(ch.item, float64(cx)+shiftX+ch.dx, float64(cy)+ch.dy, childDepth, rootID, float64(cw), pH)
 	}
 	_ = borderX
 	_ = borderY
@@ -651,26 +659,41 @@ func (l *layout) layoutMathTokenComplex(n *node, s style, availW, parentH float6
 
 	minW, prefW := l.preferredCell(n, minStyle, basis)
 	minChildW := 1
+	var inFlowNodes []*node
+	var oofNodes []mathStyledChild
 	for _, c := range displayedChildren(n) {
 		if c.tag != "" {
 			cs := l.d.styled(c, minStyle)
-			if cs.display == "none" || cs.position == "absolute" || cs.fixed {
+			if cs.display == "none" {
+				continue
+			}
+			if cs.position == "absolute" || cs.fixed {
+				oofNodes = append(oofNodes, mathStyledChild{node: c, style: cs})
 				continue
 			}
 			cm, _ := l.preferredCell(c, cs, basis)
 			minChildW = max(minChildW, cm)
-		} else if strings.TrimSpace(c.text) != "" {
-			cm, _ := l.preferredCell(&node{tag: "span", parent: n, children: []*node{c}}, minStyle, basis)
-			minChildW = max(minChildW, cm)
+			inFlowNodes = append(inFlowNodes, c)
+		} else {
+			if strings.TrimSpace(c.text) != "" {
+				cm, _ := l.preferredCell(&node{tag: "span", parent: n, children: []*node{c}}, minStyle, basis)
+				minChildW = max(minChildW, cm)
+			}
+			inFlowNodes = append(inFlowNodes, c)
 		}
 	}
 	minStyle.width = px(minChildW)
+	cleanNode := *n
+	cleanNode.children = inFlowNodes
 
 	savedOps := len(l.ops)
 	savedAbs := len(l.absolute)
 	savedHidden := l.activeHidden
 	l.activeHidden = s.visibilityHidden
-	endY := l.blockStyled(n, 0, 0, minChildW, int(math.Round(parentH)), minStyle)
+	endY := l.blockStyled(&cleanNode, 0, 0, minChildW, int(math.Round(parentH)), minStyle)
+	for _, oof := range oofNodes {
+		l.queueAbsolute(oof.node, oof.style, 0, 0)
+	}
 	l.activeHidden = savedHidden
 	if savedOps < len(l.ops) {
 		it.subOps = append([]operation(nil), l.ops[savedOps+1:]...)
@@ -1053,51 +1076,98 @@ func (l *layout) layoutMathSpace(n *node, s style, availW, parentH float64) *mat
 
 func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stretch mathStretchConstraint, isMathRoot bool) *mathItem {
 	it := &mathItem{node: n, style: s}
-	_ = stretch
-	_ = isMathRoot
 
+	addSpace := true
+	if !isMathRoot {
+		_, _, thisIsEmb := l.coreEmbellishedOperator(n, s)
+		addSpace = !thisIsEmb
+	}
+
+	type inFlowEntry struct {
+		node     *node
+		style    style
+		item     *mathItem
+		isEmb    bool
+		lspacePx float64
+		rspacePx float64
+	}
 	type rawChild struct {
 		item      *mathItem
+		inFlowIdx int
 		outOfFlow bool
 	}
 	var all []rawChild
-	var inFlow []*mathItem
+	var inFlow []inFlowEntry
 
 	for _, c := range n.children {
 		if c.tag == "" || c.pseudo != "" {
 			continue
 		}
 		cs := l.mathStyled(c, s)
-		if cs.display == "none" || cs.position == "absolute" || cs.fixed {
-			if cs.display != "none" {
-				oofItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
-				all = append(all, rawChild{item: oofItem, outOfFlow: true})
-			}
+		if cs.display == "none" {
 			continue
 		}
-		chItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
-		all = append(all, rawChild{item: chItem, outOfFlow: false})
-		inFlow = append(inFlow, chItem)
+		if cs.position == "absolute" || cs.fixed {
+			oofItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
+			all = append(all, rawChild{item: oofItem, inFlowIdx: -1, outOfFlow: true})
+			continue
+		}
+		coreMo, coreSt, isEmb := l.coreEmbellishedOperator(c, cs)
+		var lspacePx, rspacePx float64
+		childStretch := mathStretchConstraint{}
+		if isEmb {
+			opProps := l.resolveCoreOperatorProps(coreMo, coreSt, c, n, s)
+			lspacePx = opProps.lspacePx
+			rspacePx = opProps.rspacePx
+			if stretch.axis != mathStretchNone {
+				childStretch = stretch
+			}
+		}
+		chItem := l.layoutMathElement(c, cs, availW, parentH, childStretch, false)
+		idx := len(inFlow)
+		inFlow = append(inFlow, inFlowEntry{
+			node:     c,
+			style:    cs,
+			item:     chItem,
+			isEmb:    isEmb,
+			lspacePx: lspacePx,
+			rspacePx: rspacePx,
+		})
+		all = append(all, rawChild{item: chItem, inFlowIdx: idx, outOfFlow: false})
 	}
 
 	maxAsc, maxDesc := 0.0, 0.0
 	maxInkAsc, maxInkDesc := 0.0, 0.0
 	minW, maxW, curX := 0.0, 0.0, 0.0
-	for _, ch := range inFlow {
-		maxAsc = max(maxAsc, ch.ascent)
-		maxDesc = max(maxDesc, ch.descent)
-		maxInkAsc = max(maxInkAsc, ch.inkAscent)
-		maxInkDesc = max(maxInkDesc, ch.inkDescent)
-		minW += ch.minInline
-		maxW += ch.maxInline
-	}
-
 	inlineOffsets := make([]float64, len(inFlow))
+
 	for i, ch := range inFlow {
+		maxAsc = max(maxAsc, ch.item.ascent)
+		maxDesc = max(maxDesc, ch.item.descent)
+		maxInkAsc = max(maxInkAsc, ch.item.inkAscent)
+		maxInkDesc = max(maxInkDesc, ch.item.inkDescent)
+
+		ls, rs := 0.0, 0.0
+		if ch.isEmb && addSpace {
+			ls = ch.lspacePx
+			rs = ch.rspacePx
+		}
+		minW += ls + ch.item.minInline + rs
+		maxW += ls + ch.item.maxInline + rs
+
+		curX += ls
 		inlineOffsets[i] = curX
-		curX += ch.inlineSize
+		curX += ch.item.inlineSize + rs
 	}
 	totalInline := curX
+
+	if len(inFlow) > 0 {
+		last := inFlow[len(inFlow)-1]
+		if !last.isEmb && last.item.hasItalicCorrection && last.item.italicCorrection != 0 {
+			it.italicCorrection = last.item.italicCorrection
+			it.hasItalicCorrection = true
+		}
+	}
 
 	it.minInline = minW
 	it.maxInline = maxW
@@ -1107,25 +1177,24 @@ func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stret
 	it.inkAscent = maxInkAsc
 	it.inkDescent = maxInkDesc
 
-	inIdx := 0
 	for _, rc := range all {
 		if rc.outOfFlow {
 			it.children = append(it.children, placedMathChild{item: rc.item, outOfFlow: true})
 			continue
 		}
-		off := inlineOffsets[inIdx]
-		inIdx++
+		ch := inFlow[rc.inFlowIdx]
+		off := inlineOffsets[rc.inFlowIdx]
 		dx := off
 		if s.direction == "rtl" {
-			dx = totalInline - (off + rc.item.inlineSize)
+			dx = totalInline - (off + ch.item.inlineSize)
 		}
-		dy := maxAsc - rc.item.ascent
-		it.children = append(it.children, placedMathChild{item: rc.item, dx: dx, dy: dy})
+		dy := maxAsc - ch.item.ascent
+		it.children = append(it.children, placedMathChild{item: ch.item, dx: dx, dy: dy})
 	}
 	return it
 }
 
-func (l *layout) emitOutOfFlowMathChild(it *mathItem, staticX, staticY float64, depth int, cbW, cbH float64) {
+func (l *layout) emitOutOfFlowMathChild(it *mathItem, staticX, staticY float64, depth, rootID int, cbW, cbH float64) {
 	s := it.style
 	mx, my := staticX, staticY
 	cb := l.frame.initial
@@ -1154,10 +1223,10 @@ func (l *layout) emitOutOfFlowMathChild(it *mathItem, staticX, staticY float64, 
 			my = float64(cb.Max.Y) - v - it.blockSize()
 		}
 	}
-	l.emitMathItem(it, mx, my, depth, cbW, cbH)
+	l.emitMathItem(it, mx, my, depth, rootID, cbW, cbH)
 }
 
-func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth int, cbW, cbH float64) {
+func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, cbW, cbH float64) {
 	if l.err != nil || it == nil {
 		return
 	}
@@ -1212,7 +1281,12 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth int, cbW, cbH 
 	}
 
 	nextDepth := depth
+	nextRootID := rootID
 	if !it.anon && it.node != nil && it.node.mathNS {
+		if it.node.tag == "math" {
+			depth = 1
+			nextRootID = it.node.id
+		}
 		bg := s.bg
 		if s.hidden {
 			bg = color.RGBA{}
@@ -1223,14 +1297,16 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth int, cbW, cbH 
 			srcID = l.activeSource
 		}
 		box := Box{
-			Bounds:    borderRect,
-			Tag:       it.node.tag,
-			Anchor:    anchor,
-			SourceID:  srcID,
-			Color:     bg,
-			LinkID:    s.linkID,
-			MathDepth: depth,
-			radii:     s.rounded(borderRect),
+			Bounds:     borderRect,
+			Tag:        it.node.tag,
+			Anchor:     anchor,
+			SourceID:   srcID,
+			Color:      bg,
+			LinkID:     s.linkID,
+			MathDepth:  depth,
+			MathNodeID: it.node.id,
+			MathRootID: nextRootID,
+			radii:      s.rounded(borderRect),
 		}
 		var bgImg image.Image
 		if !s.hidden && s.bgImage != "" && s.bgImage != "none" && borderRect.Dx() > 0 && borderRect.Dy() > 0 {
@@ -1314,10 +1390,10 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth int, cbW, cbH 
 	rawCY := by0 + b[0] + p[0]
 	for _, ch := range it.children {
 		if ch.outOfFlow {
-			l.emitOutOfFlowMathChild(ch.item, rawCX, rawCY, nextDepth, it.contentW, it.contentH)
+			l.emitOutOfFlowMathChild(ch.item, rawCX, rawCY, nextDepth, nextRootID, it.contentW, it.contentH)
 			continue
 		}
-		l.emitMathItem(ch.item, cx+ch.dx, cy+ch.dy, nextDepth, it.contentW, it.contentH)
+		l.emitMathItem(ch.item, cx+ch.dx, cy+ch.dy, nextDepth, nextRootID, it.contentW, it.contentH)
 	}
 
 	// Emit extra graphical items (fraction bar, radical overbar) per §3.1.4
