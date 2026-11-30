@@ -1342,11 +1342,58 @@ func resolveContent(v string) (string, bool) {
 // @namespace) are skipped up to ';'. Cascade layers preserve document-wide
 // order. @supports evaluates bounded renderer capabilities. Other block
 // at-rules are skipped with brace matching.
+type fontFaceRule struct {
+	family string
+	urls   []string
+}
+
+func parseFontFaceRule(body string) (fontFaceRule, bool) {
+	var ff fontFaceRule
+	for _, part := range splitDeclarations(body) {
+		rawK, rawV, ok := strings.Cut(part, ":")
+		if !ok {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(rawK))
+		v, _ := importance(strings.TrimSpace(rawV))
+		switch k {
+		case "font-family":
+			fam := strings.Trim(strings.TrimSpace(v), "'\"")
+			if fam != "" && len(fam) <= 256 {
+				ff.family = fam
+			}
+		case "src":
+			rest := v
+			for len(rest) > 0 {
+				idx := strings.Index(strings.ToLower(rest), "url(")
+				if idx < 0 {
+					break
+				}
+				rest = rest[idx:]
+				end := closingParen(rest, 3)
+				if end < 0 {
+					break
+				}
+				u := strings.Trim(strings.TrimSpace(rest[4:end]), "'\"")
+				if u != "" && len(u) <= 512 && len(ff.urls) < 8 {
+					ff.urls = append(ff.urls, u)
+				}
+				rest = rest[end+1:]
+			}
+		}
+	}
+	return ff, ff.family != "" && len(ff.urls) > 0
+}
+
 func parseCSS(s string, budget int) ([]rule, error) {
 	return parseCSSLayers(s, budget, &cssLayers{})
 }
 
 func parseCSSLayers(s string, budget int, layers *cssLayers) ([]rule, error) {
+	return parseCSSLayersWithFaces(s, budget, layers, nil)
+}
+
+func parseCSSLayersWithFaces(s string, budget int, layers *cssLayers, fontFaces *[]fontFaceRule) ([]rule, error) {
 	for {
 		a := strings.Index(s, "/*")
 		if a < 0 {
@@ -1360,13 +1407,13 @@ func parseCSSLayers(s string, budget int, layers *cssLayers) ([]rule, error) {
 		s = s[:a] + s[a+2+b+2:]
 	}
 	var out []rule
-	if err := parseCSSBlock(s, nil, 0, &out, budget, layers, nil); err != nil {
+	if err := parseCSSBlock(s, nil, 0, &out, budget, layers, nil, fontFaces); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func parseCSSBlock(s string, media []string, depth int, out *[]rule, budget int, layers *cssLayers, layer *cssLayer) error {
+func parseCSSBlock(s string, media []string, depth int, out *[]rule, budget int, layers *cssLayers, layer *cssLayer, fontFaces *[]fontFaceRule) error {
 	for {
 		s = strings.TrimLeftFunc(s, cssSpace)
 		if len(s) == 0 {
@@ -1405,8 +1452,14 @@ func parseCSSBlock(s string, media []string, depth int, out *[]rule, budget int,
 			prelude := strings.TrimSpace(s[1:idx])
 			inner := s[idx+1 : idx+closeRel]
 			s = s[idx+closeRel+1:]
+			if strings.EqualFold(prelude, "font-face") && fontFaces != nil && len(*fontFaces) < 128 {
+				if ff, ok := parseFontFaceRule(inner); ok {
+					*fontFaces = append(*fontFaces, ff)
+				}
+				continue
+			}
 			if isSupportsAtRule(prelude) && depth < maxMediaDepth && Supports(strings.TrimSpace(prelude[8:])) {
-				if err := parseCSSBlock(inner, media, depth+1, out, budget, layers, layer); err != nil {
+				if err := parseCSSBlock(inner, media, depth+1, out, budget, layers, layer, fontFaces); err != nil {
 					return err
 				}
 			}
@@ -1416,7 +1469,7 @@ func parseCSSBlock(s string, media []string, depth int, out *[]rule, budget int,
 					nextMedia := make([]string, len(media)+1)
 					copy(nextMedia, media)
 					nextMedia[len(media)] = query
-					if err := parseCSSBlock(inner, nextMedia, depth+1, out, budget, layers, layer); err != nil {
+					if err := parseCSSBlock(inner, nextMedia, depth+1, out, budget, layers, layer, fontFaces); err != nil {
 						return err
 					}
 				}
@@ -1432,7 +1485,7 @@ func parseCSSBlock(s string, media []string, depth int, out *[]rule, budget int,
 					if err != nil {
 						return err
 					}
-					if err := parseCSSBlock(inner, media, depth+1, out, budget, layers, next); err != nil {
+					if err := parseCSSBlock(inner, media, depth+1, out, budget, layers, next, fontFaces); err != nil {
 						return err
 					}
 				}

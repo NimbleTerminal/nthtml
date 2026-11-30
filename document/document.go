@@ -81,6 +81,9 @@ type Options struct {
 	HoverSource string
 	// Fonts defaults to ntfonts.Embedded; missing families fall back to Go fonts.
 	Fonts FaceSource
+	// WebFonts is an optional allowlist of OpenType/TrueType/WOFF font bytes
+	// keyed by @font-face src url(...) path. Nil disables @font-face url loads.
+	WebFonts map[string][]byte
 	// FallbackFaces are tried in order after CSS families and before bundled
 	// fallback fonts. Sources may serve Regular when a requested variant is absent.
 	// Faces larger than 4 MiB are ignored and cached as misses for this render.
@@ -147,6 +150,7 @@ type Document struct {
 	hoverSource     string
 	root            *node
 	rules           []rule
+	fontFaces       []fontFaceRule
 	ruleIndex       *ruleIndex
 	layers          *cssLayers
 	layerOrder      map[*cssLayer]*cssLayer
@@ -357,7 +361,7 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 			for _, c := range n.children {
 				s.WriteString(c.text)
 			}
-			rs, e := parseCSSLayers(s.String(), l.Rules-len(d.rules), layers)
+			rs, e := parseCSSLayersWithFaces(s.String(), l.Rules-len(d.rules), layers, &d.fontFaces)
 			if e != nil {
 				return e
 			}
@@ -635,13 +639,15 @@ func (d *Document) forInteraction(ctx context.Context, width int, scheme, hover 
 		return c
 	}
 	cp := &Document{
-		root:   clone(d.root, nil),
-		state:  state,
-		layers: d.layers, hoverSource: hover,
-		rules:    d.rules,
-		limits:   d.limits,
-		hasMedia: d.hasMedia,
-		nodeSeq:  d.nodeSeq,
+		root:        clone(d.root, nil),
+		state:       state,
+		layers:      d.layers,
+		hoverSource: hover,
+		rules:       d.rules,
+		fontFaces:   d.fontFaces,
+		limits:      d.limits,
+		hasMedia:    d.hasMedia,
+		nodeSeq:     d.nodeSeq,
 	}
 	if hover != "" {
 		var mark func(*node)

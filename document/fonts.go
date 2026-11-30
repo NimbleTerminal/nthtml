@@ -128,7 +128,11 @@ func (l *layout) layoutFace(f font.Face) font.Face {
 	if m := l.layoutFaces[rec.key]; m != nil {
 		return m
 	}
-	m, err := opentype.NewFace(rec.parsed, &opentype.FaceOptions{Size: float64(rec.key.size), DPI: 72, Hinting: faceHinting(rec.key)})
+	hinting := faceHinting(rec.key)
+	if rec.math != nil && rec.math.hasMath {
+		hinting = font.HintingNone
+	}
+	m, err := opentype.NewFace(rec.parsed, &opentype.FaceOptions{Size: float64(rec.key.size), DPI: 72, Hinting: hinting})
 	if err != nil {
 		return f
 	}
@@ -171,6 +175,9 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 	if l.fonts == nil {
 		l.fonts = map[string]*opentype.Font{}
 	}
+	if l.mathFonts == nil {
+		l.mathFonts = map[string]*mathFont{}
+	}
 	if f := l.faces[k]; f != nil {
 		return f
 	}
@@ -197,6 +204,7 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 	}
 	key := fmt.Sprintf("%d/%s/%s", k.source, k.family, variant)
 	parsed, known := l.fonts[key]
+	mf := l.mathFonts[key]
 	if !known {
 		if len(l.fonts) >= 64 {
 			if fallback {
@@ -206,33 +214,51 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 			}
 			return nil
 		}
-		source := l.opts.Fonts
-		if source == nil {
-			source = ntfonts.Embedded
+		var data []byte
+		var err error
+		if k.source == 0 && l.d != nil && len(l.d.fontFaces) > 0 && len(l.opts.WebFonts) > 0 {
+			for i := len(l.d.fontFaces) - 1; i >= 0 && data == nil; i-- {
+				ff := l.d.fontFaces[i]
+				if !strings.EqualFold(ff.family, k.family) {
+					continue
+				}
+				for _, u := range ff.urls {
+					if raw, ok := l.opts.WebFonts[u]; ok && len(raw) > 0 {
+						data = raw
+						break
+					}
+				}
+			}
 		}
-		if k.source == -1 {
-			source = MinimalFonts
-		}
-		if k.source == -2 {
-			source = ntfonts.Embedded
-		}
-		if k.source > 0 {
-			if k.source > len(l.opts.FallbackFaces) {
+		if data == nil {
+			source := l.opts.Fonts
+			if source == nil {
+				source = ntfonts.Embedded
+			}
+			if k.source == -1 {
+				source = MinimalFonts
+			}
+			if k.source == -2 {
+				source = ntfonts.Embedded
+			}
+			if k.source > 0 {
+				if k.source > len(l.opts.FallbackFaces) {
+					return nil
+				}
+				source = l.opts.FallbackFaces[k.source-1].Source
+			}
+			if source == nil {
+				l.fonts[key] = nil
 				return nil
 			}
-			source = l.opts.FallbackFaces[k.source-1].Source
-		}
-		if source == nil {
-			l.fonts[key] = nil
-			return nil
-		}
-		data, err := source.Face(k.family, variant)
-		if err != nil && variant != "Regular" {
-			data, err = source.Face(k.family, "Regular")
-		}
-		if err != nil {
-			l.fonts[key] = nil
-			return nil
+			data, err = source.Face(k.family, variant)
+			if err != nil && variant != "Regular" {
+				data, err = source.Face(k.family, "Regular")
+			}
+			if err != nil {
+				l.fonts[key] = nil
+				return nil
+			}
 		}
 		if len(data) > 4<<20 {
 			l.fonts[key] = nil
@@ -242,15 +268,23 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 			}
 			return nil
 		}
-		if l.fontBytes+len(data) > 16<<20 {
+		sfntBytes, unpackErr := unpackFontData(data)
+		if unpackErr != nil {
+			l.fonts[key] = nil
+			if !fallback {
+				l.err = fmt.Errorf("nthtml: font %s: %w", key, unpackErr)
+			}
+			return nil
+		}
+		if l.fontBytes+len(sfntBytes) > 16<<20 {
 			if !fallback {
 				l.err = limitError("font bytes")
 			}
 			l.fontStopped = true
 			return nil
 		}
-		l.fontBytes += len(data)
-		parsed, err = opentype.Parse(data)
+		l.fontBytes += len(sfntBytes)
+		parsed, err = opentype.Parse(sfntBytes)
 		if err != nil {
 			l.fonts[key] = nil
 			if !fallback {
@@ -258,12 +292,18 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 			}
 			return nil
 		}
+		mf, _ = parseMathFont(sfntBytes)
 		l.fonts[key] = parsed
+		l.mathFonts[key] = mf
 	}
 	if parsed == nil {
 		return nil
 	}
-	f, err := opentype.NewFace(parsed, &opentype.FaceOptions{Size: float64(k.size), DPI: 72 * cmp.Or(l.scale, 1), Hinting: faceHinting(k)})
+	hinting := faceHinting(k)
+	if mf != nil && mf.hasMath {
+		hinting = font.HintingNone
+	}
+	f, err := opentype.NewFace(parsed, &opentype.FaceOptions{Size: float64(k.size), DPI: 72 * cmp.Or(l.scale, 1), Hinting: hinting})
 	if err != nil {
 		if !fallback {
 			l.err = err
@@ -277,6 +317,6 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 	if l.faceInfo == nil {
 		l.faceInfo = map[font.Face]faceRecord{}
 	}
-	l.faceInfo[f] = faceRecord{key: k, parsed: parsed}
+	l.faceInfo[f] = faceRecord{key: k, parsed: parsed, math: mf}
 	return f
 }

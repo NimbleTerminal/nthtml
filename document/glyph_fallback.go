@@ -18,6 +18,7 @@ import (
 type faceRecord struct {
 	key    faceKey
 	parsed *opentype.Font
+	math   *mathFont
 }
 type coverageKey struct {
 	parsed *opentype.Font

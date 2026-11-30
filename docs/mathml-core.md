@@ -1,0 +1,86 @@
+# MathML Core Layout Plan
+
+Status: active implementation plan for W3C MathML Core inside `nthtml`.
+
+## 1. Architecture Overview
+
+MathML Core is implemented directly inside `document` as native CSS display modes (`display: inline math` and `display: block math`, plus `mtable`/`mtr`/`mtd` integration), using normatively specified layout algorithms from [W3C MathML Core](https://w3c.github.io/mathml-core/). No third-party math layout library is added, and non-math block/inline layout paths remain untouched.
+
+- **Plan path**: `docs/mathml-core.md`
+- **Vendored WPT suite**: `internal/conformance/testdata/wpt/mathml/` and `internal/conformance/testdata/wpt/fonts/math/` (pinned to WPT commit `ffe56d4420d270941329689aff42d925f615d0b4`, matching `internal/conformance/manifest.json`)
+- **Manifest & expectations**: `internal/conformance/mathml-manifest.json` (SHA-256 hashes and mode classification) and `internal/conformance/mathml-expectations.json` (baseline pass/fail/unsupported expectations, reasons, and Chrome oracle outcomes)
+
+## 2. Scope and Implementation Order
+
+### Step 1: OpenType `MATH` Table Reader & Web Fonts (`document/math_font.go`, `document/woff.go`)
+- Audit result: `golang.org/x/image/font/opentype` and `sfnt` parse TrueType and CFF (`OTTO`) outlines and metrics, and `golang.org/x/image/vector` rasterizes `sfnt.Segments` by glyph index, but neither parses the OpenType `MATH` table or WOFF 1.0 containers. Neither library needs to be replaced or forked.
+- Add a pure-Go binary reader over the SFNT byte slice for:
+  - `MATH` header (`MathConstants`, `MathGlyphInfo`, `MathVariants`)
+  - All `MathConstants` design-unit values and scale percentages, with spec Section 5.1 fallbacks to `post.underlineThickness` (`Default rule thickness`) and `OS/2` (`sxHeight`, `ySubscriptYOffset`, `ySuperscriptYOffset`, `USE_TYPO_METRICS`)
+  - `MathGlyphInfo`: `MathItalicsCorrectionInfo`, `MathTopAccentAttachment`, `ExtendedShapeCoverage`, and `MathKernInfo` (all four corners and height-indexed kern tables)
+  - `MathVariants`: `minConnectorOverlap`, vertical/horizontal `MathGlyphConstruction` size variants, and `GlyphAssembly` part records + extender repetition/overlap solver (MathML Core §5.3.1–5.3.2)
+- Add a bounded stdlib (`compress/zlib`) WOFF 1.0 unpacker and `@font-face` (`font-family` + `src: url(...)`) support backed by allowlisted `Options.WebFonts` / `FaceSource`, enabling WPT `fonts/math/*.woff` web fonts offline in native Go and WASM.
+- Add direct `sfnt.GlyphIndex` measurement (exact ink bounding boxes) and `vector.Rasterizer` glyph-ID painting so unmapped variant/assembly glyphs render at exact coordinates and scales.
+
+### Step 2: Vendor WPT `mathml/` and `fonts/math/`
+- Vendor unmodified files from WPT `ffe56d4420d270941329689aff42d925f615d0b4`:
+  - `mathml/` (all presentation-markup, relations, crashtests, support files)
+  - `fonts/math/` (all 81 `.woff` test fonts)
+  - Minimal WPT harness support files (`/common/blank.html`, `/common/reftest-wait.js`, `/common/subset-tests.js`, `/resources/testharness.js`, `/resources/testharnessreport.js`, `/resources/testdriver.js`, `/resources/testdriver-vendor.js`, `/css/support/*.js`) for offline CDP execution.
+- Record SHA-256 checksums for every vendored file in `internal/conformance/mathml-manifest.json`.
+
+### Step 3: Harness Support & Baseline (`internal/conformance/mathml.go`, `cmd/nthtml-mathml`)
+- Classify all 618 WPT `mathml/` tests:
+  - **Reftests** (282 total: static reftests run offline comparing `nthtml` test vs reference exact RGBA pixels; dynamic-DOM/event reftests recorded as `UNSUPPORTED` with reason).
+  - **Testharness tests** (209 total: static-`<math>` geometry tests run in **extracted geometry** mode comparing `nthtml` layout boxes against headless Chromium `getBoundingClientRect()` measurements captured via offline CDP, alongside Chromium's own `testharness.js` pass/fail status; pure WebIDL/script-mutating tests recorded as `UNSUPPORTED`).
+  - **Crashtests** (127 total: verify `Parse`, `Render`, and `TTY` complete without panic or unexpected error within resource limits).
+- Over 74% of the full suite runs under the three modes without modifying any fixture.
+- Capture initial baseline into `internal/conformance/mathml-expectations.json` and commit before implementing MathML layout.
+
+### Step 4: MathML Core Layout (Element Family by Family)
+Each stage is tested against its WPT family, the MathML baseline, and all existing `nthtml` suites, then committed with pass counts:
+1. **DOM & Parsing**: HTML foreign-content handling inside `<math>` (void/self-closing tags, text/HTML integration points, breakout tags, preserving `intent`, `arg`, and unknown attributes on `node.attrs`), XHTML `http://www.w3.org/1998/Math/MathML` namespace acceptance in `internal/conformance/xhtml.go`.
+2. **`<math>` Root**: `display="block"` vs `display="inline"`, `display: block math` (block-level, horizontally centered math content box) and `display: inline math` (inline-level, alphabetic baseline aligned with surrounding line box), margin/padding/border box wrapping without margin collapsing.
+3. **Tokens & Operator Dictionary**: `<mtext>`, `<mi>` (`mathvariant="normal"` and `text-transform: math-auto` Unicode Mathematical Alphanumeric italic mapping per Appendix C.1), `<mn>`, `<ms>`, `<mspace>` (`width`, `height`, `depth`), `<mo>` and the normative Appendix B.1 Operator Dictionary + B.2 inline stretch axis table + §3.2.4.1–3.2.4.2 embellished operator & space-like element resolution.
+4. **`<mrow>` & Grouping**: `<mrow>`, `<mstyle>`, `<semantics>` (`annotation`/`annotation-xml` hidden after first child), `<maction>`, `<a>` (preserving links/hit regions), unknown MathML elements as `<mrow>`, operator `lspace`/`rspace` and slanted italic correction spacing.
+5. **Fractions (`<mfrac>`)**: Nonzero `linethickness` (axis-aligned vinculum bar, `NumeratorShift`, `DenominatorShift`, gaps, 1px inline padding) and zero `linethickness` stack layout (`StackTop*`, `StackBottom*`, `StackGapMin`).
+6. **Radicals (`<msqrt>`, `<mroot>`)**: Anonymous `<mrow>` base for `<msqrt>`, U+221A surd stretching + overbar rule + `RadicalExtraAscender`, and `<mroot>` degree index kerning (`RadicalKernBeforeDegree`, `RadicalKernAfterDegree`, `RadicalDegreeBottomRaisePercent`).
+7. **Scripts & Limits (`<msub>`, `<msup>`, `<msubsup>`, `<munder>`, `<mover>`, `<munderover>`, `<mmultiscripts>`)**: Sub/superscript shifts, `SubSuperscriptGapMin`, italic correction handling (`LargeOpItalicCorrection` vs `ItalicCorrection`), `movablelimits` delegation when `math-style: compact`, inline operator stretching in under/over scripts, `accent`/`accentunder` rules, `TopAccentAttachment`, and `<mmultiscripts>`/`<mprescripts>` prescript/postscript pairs.
+8. **Stretchy & Large Operators**: Block-axis stretching in `<mrow>`/anonymous `<mrow>` (`symmetric`, `minsize`, `maxsize`, axis centering `Δ`), inline-axis stretching in `<munder>`/`<mover>`/`<munderover>`, `largeop` (`DisplayOperatorMinHeight`), OpenType `MathVariants` size variants & glyph assemblies, plus Appendix B.4 Unicode assembly fallback when a font lacks `MathVariants`.
+9. **`<mpadded>`, `<mphantom>`, `<merror>`**: `<mpadded>` (`width`, `height`, `depth`, `lspace`, `voffset`), `<mphantom>` (`visibility: hidden` while preserving non-space-like operator spacing), `<merror>` (`1px solid red` border, `lightYellow` background).
+10. **Tables (`<mtable>`, `<mtr>`, `<mtd>`)**: `inline-table` centered on the math axis (`AxisHeight`), `columnspan`/`rowspan` mapping, anonymous `<mrow>` per `<mtd>` (enabling vertical operator stretching inside cells), default `0.5ex 0.4em` padding and centered alignment.
+11. **Math CSS Extensions & UA Stylesheet**: Full cascade/computed-value support (`@supports` included) for `math-style` (`normal` | `compact`), `math-shift` (`normal` | `compact`), `math-depth` (`0`, `<integer>`, `add(<integer>)`, `auto-add`), `font-size: math` (`scriptPercentScaleDown` / `scriptScriptPercentScaleDown` / `0.71^E` with `float64` precision), `text-transform: math-auto`, legacy attributes (`mathcolor`, `mathbackground`, `mathsize`, `displaystyle`, `scriptlevel`, `dir`), and complete Appendix A UA stylesheet rules.
+
+### Step 5: Embedded Default Math Font
+- Compare SIL OFL-1.1 licensed **Latin Modern Math** (~724 KB OTF) vs **STIX Two Math** (~1.5 MB OTF) on glyph/MATH coverage and WASM bundle delta.
+- Embed the selected font for `font-family: math` (and math symbol fallback), add its OFL license to `licenses/fonts/` and `scripts/build-web.sh`, and measure exact `web/app.wasm` byte delta against the 19,037,928-byte baseline.
+
+### Step 6: Terminal Surface
+- Rasterized rendering via `document.Render` / `Result.Paint` (Kitty graphics / Sixel / iTerm2 inline images in `Model` and `gloss`) works automatically as the primary surface.
+- Ensure `Document.TTY` extracts readable inline/block text for `<math>` without crashing.
+- Document a proposed (unbuilt) 2D Unicode cell-grid math fallback and golden test layout in Section 3 below.
+
+## 3. Terminal Cell-Grid Fallback Proposal (Design Only — Not Built)
+
+When a terminal lacks pixel graphics (pure cell-grid `TTY` mode), math formulas can degrade from rasterized images to a bounded 2D Unicode box-drawing canvas (`mathCellBox{width, height, baseline int; cells [][]rune}`):
+
+1. **Box Model in Character Cells**:
+   - Tokens (`mi`, `mn`, `mo`, `mtext`, `ms`) map Mathematical Alphanumeric codepoints or ASCII equivalents to display-width cells (`ansi.StringWidth`), preserving single-line spacing around infix operators (`a + b`).
+   - Simple scripts (`x^2`, `a_i`) emit Unicode superscript/subscript runes (`⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ`, `₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓ`) when all script runes have single-line Unicode mappings, avoiding multi-row expansion inside prose paragraphs; multi-token scripts place sub/superscripts on `baseline+1` / `baseline-1` rows.
+   - `<mfrac>` stacks centered numerator and denominator separated by a horizontal `─` (`U+2500`) vinculum aligned to `baseline`, or renders inline `num/den` when `display="inline"` inside flowing text.
+   - `<msqrt>`/`<mroot>` uses `√` / `⎷` + `│` + top `─` overbar (`┌───` / `√x+1`).
+   - Stretchy fences and `<mtable>` use Unicode bracket pieces from MathML Core Appendix B.4 (`⎡⎢⎣`, `⎤⎥⎦`, `⎛⎜⎝`, `⎞⎟⎠`, `⎧⎨⎩`, `⎫⎬⎭`).
+   - Inline `<math>` that fits in height 1 splices directly into `ttyFlow`; multi-row `<math>` flushes the current paragraph and emits a centered or indented block.
+2. **Where Goldens Would Live**:
+   - Golden `.html` input and `.tty.golden` expected cell-grid outputs (at fixed column widths such as `80` and `40`, with ANSI SGR stripped and styled variants) would live under `document/testdata/mathml-tty/` alongside unit tests in `document/tty_math_test.go`, plus `.tape` visual recordings if needed via `ntrecord`.
+
+## 4. Non-Core MathML & `w3c/mathml-polyfills` Mapping
+
+The following legacy MathML 3 features are intentionally out of scope for MathML Core and covered by [w3c/mathml-polyfills](https://github.com/w3c/mathml-polyfills):
+
+| Non-Core Feature | `w3c/mathml-polyfills` Transform | Mechanism |
+| :--- | :--- | :--- |
+| `<menclose>` (`longdiv`, `actuarial`, `box`, `roundedbox`, `circle`, `updiagonalstrike`, `phasorangle`, `madruwb`, etc.) | `menclose.js` | Rewrites `<menclose notation="...">` into `<mpadded>` / `<mrow>` / `<msqrt>` overlaid with inline `<svg>` lines/ellipses or CSS borders. |
+| `<mfenced>` (`open`, `close`, `separators`) | `mfenced.js` | Rewrites `<mfenced open="(" close=")" separators=",">` into an explicit `<mrow><mo>(</mo>...<mo>,</mo>...<mo>)</mo></mrow>`. |
+| Automatic line breaking (`linebreak="newline"`, `goodbreak`, `badbreak`, `indentalign`, `indentshift`) | `linebreaking` / CSS inline fallback polyfill | Splits top-level `<mrow>` terms into inline `<math>` fragments wrapped in standard CSS inline formatting so browser line breaking wraps between operators. |
+| Elementary math (`<mstack>`, `<mlongdiv>`, `<msgroup>`, `<msrow>`, `<mscarries>`, `<mscarry>`, `<msline>`) | `elementary-math.js` | Transforms digit stacks, carries, and division bars into standard `<mtable>` / `<mtr>` / `<mtd>` grids with CSS borders. |

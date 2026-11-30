@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/font/sfnt"
 )
 
 // Box describes a painted rectangle or text run in document pixel coordinates.
@@ -87,6 +88,8 @@ type layout struct {
 	fontStopped                 bool
 	faces                       map[faceKey]font.Face
 	fonts                       map[string]*opentype.Font
+	mathFonts                   map[string]*mathFont
+	sfntBuf                     sfnt.Buffer
 	fontBytes                   int
 	err                         error
 	// scale is device pixels per CSS pixel for the faces drawn; zero is one.

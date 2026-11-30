@@ -162,6 +162,7 @@ func (p *Painter) Paint(ctx context.Context, area image.Rectangle, scale float64
 	if err := l.paint(img, p.selected, area, scale); err != nil {
 		p.clearFaces()
 		l.fonts = make(map[string]*opentype.Font)
+		l.mathFonts = nil
 		l.fontBytes = 0
 		return nil, err
 	}
