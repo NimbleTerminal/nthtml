@@ -17,6 +17,12 @@ const (
 	lengthNone
 	lengthEM
 	lengthREM
+	lengthEX
+	lengthCH
+	lengthCAP
+	lengthIC
+	lengthLH
+	lengthRLH
 	lengthVW
 	lengthVH
 	lengthVMin
@@ -71,6 +77,21 @@ func (n *cssMathNode) computed(fontSize, rootSize, vw, vh int) *cssMathNode {
 			cp.unit = lengthPX
 		case lengthREM:
 			cp.val *= float64(rootSize)
+			cp.unit = lengthPX
+		case lengthEX, lengthCH:
+			cp.val *= 0.5 * float64(fontSize)
+			cp.unit = lengthPX
+		case lengthCAP:
+			cp.val *= 0.7 * float64(fontSize)
+			cp.unit = lengthPX
+		case lengthIC:
+			cp.val *= float64(fontSize)
+			cp.unit = lengthPX
+		case lengthLH:
+			cp.val *= float64(normalLine(fontSize))
+			cp.unit = lengthPX
+		case lengthRLH:
+			cp.val *= float64(normalLine(rootSize))
 			cp.unit = lengthPX
 		case lengthVW:
 			cp.val *= float64(vw) / 100
@@ -594,6 +615,21 @@ func (l cssLength) computedViewport(fontSize, rootSize, vw, vh int) cssLength {
 	case lengthREM:
 		l.value *= float64(rootSize)
 		l.unit = lengthPX
+	case lengthEX, lengthCH:
+		l.value *= 0.5 * float64(fontSize)
+		l.unit = lengthPX
+	case lengthCAP:
+		l.value *= 0.7 * float64(fontSize)
+		l.unit = lengthPX
+	case lengthIC:
+		l.value *= float64(fontSize)
+		l.unit = lengthPX
+	case lengthLH:
+		l.value *= float64(normalLine(fontSize))
+		l.unit = lengthPX
+	case lengthRLH:
+		l.value *= float64(normalLine(rootSize))
+		l.unit = lengthPX
 	case lengthVW:
 		l.value *= float64(vw) / 100
 		l.unit = lengthPX
@@ -614,5 +650,146 @@ func (l cssLength) absolute() bool {
 	if l.expr != nil {
 		return !l.expr.hasPercent()
 	}
-	return l.unit == lengthPX || l.unit == lengthEM || l.unit == lengthREM || l.unit == lengthVW || l.unit == lengthVH || l.unit == lengthVMin || l.unit == lengthVMax
+	switch l.unit {
+	case lengthPX, lengthEM, lengthREM, lengthEX, lengthCH, lengthCAP, lengthIC, lengthLH, lengthRLH, lengthVW, lengthVH, lengthVMin, lengthVMax:
+		return true
+	}
+	return false
+}
+
+// trimASCIIWhitespace trims HTML/MathML ASCII whitespace (U+0009, U+000A, U+000C, U+000D, U+0020)
+// without stripping non-ASCII space characters like U+00A0 or U+1680.
+func trimASCIIWhitespace(s string) string {
+	start := 0
+	for start < len(s) && isASCIISpaceByte(s[start]) {
+		start++
+	}
+	end := len(s)
+	for end > start && isASCIISpaceByte(s[end-1]) {
+		end--
+	}
+	return s[start:end]
+}
+
+func isASCIISpaceByte(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
+}
+
+func asciiLower(s string) string {
+	var b []byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			if b == nil {
+				b = []byte(s)
+			}
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	if b == nil {
+		return s
+	}
+	return string(b)
+}
+
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if ca >= 'A' && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if cb >= 'A' && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
+}
+
+// parseStrictLength parses a strict CSS <length-percentage> (for MathML Core
+// attributes), rejecting unitless nonzero numbers and non-ASCII case folding.
+func parseStrictLength(raw string, allowNegative, allowPercent bool) (cssLength, bool) {
+	s := asciiLower(trimASCIIWhitespace(raw))
+	if s == "" {
+		return cssLength{}, false
+	}
+	// Reject non-ASCII characters (prevents Unicode folding tricks).
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return cssLength{}, false
+		}
+	}
+	if strings.HasPrefix(s, "calc(") && strings.HasSuffix(s, ")") {
+		inner := s[5 : len(s)-1]
+		if a, b, ok := strings.Cut(inner, " + "); ok {
+			la, oka := parseStrictLength(a, true, allowPercent)
+			lb, okb := parseStrictLength(b, true, allowPercent)
+			if oka && okb && la.expr == nil && lb.expr == nil {
+				u := lengthPX
+				if la.unit == lengthPercent || lb.unit == lengthPercent {
+					u = lengthPercent
+				}
+				return cssLength{
+					unit: u,
+					expr: &cssMathNode{
+						kind: mathAdd,
+						args: []*cssMathNode{
+							{kind: mathDimension, val: la.value, unit: la.unit},
+							{kind: mathDimension, val: lb.value, unit: lb.unit},
+						},
+					},
+				}, true
+			}
+		}
+	}
+	if isMathFunc(s) {
+		l, ok := parseMathLength(s)
+		if !ok || (!allowPercent && l.unit == lengthPercent) {
+			return cssLength{}, false
+		}
+		return l, true
+	}
+	unit := lengthUnset
+	factor := 1.0
+	for _, u := range []struct {
+		suffix string
+		unit   lengthUnit
+		factor float64
+	}{
+		{"vmin", lengthVMin, 1}, {"vmax", lengthVMax, 1}, {"vw", lengthVW, 1}, {"vh", lengthVH, 1}, {"vi", lengthVW, 1}, {"vb", lengthVH, 1},
+		{"rlh", lengthRLH, 1}, {"rem", lengthREM, 1}, {"cap", lengthCAP, 1}, {"em", lengthEM, 1}, {"ex", lengthEX, 1}, {"ch", lengthCH, 1}, {"ic", lengthIC, 1}, {"lh", lengthLH, 1},
+		{"px", lengthPX, 1}, {"pt", lengthPX, 96.0 / 72}, {"pc", lengthPX, 16}, {"in", lengthPX, 96}, {"cm", lengthPX, 96.0 / 2.54}, {"mm", lengthPX, 96.0 / 25.4}, {"q", lengthPX, 96.0 / 101.6}, {"%", lengthPercent, 1},
+	} {
+		if strings.HasSuffix(s, u.suffix) {
+			s = s[:len(s)-len(u.suffix)]
+			unit, factor = u.unit, u.factor
+			break
+		}
+	}
+	// CSS Values 4: no whitespace allowed between number and unit!
+	if len(s) == 0 || len(s) > 64 || !cssNumber.MatchString(s) {
+		return cssLength{}, false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > 65536 {
+		return cssLength{}, false
+	}
+	if !allowNegative && v < 0 {
+		return cssLength{}, false
+	}
+	if unit == lengthUnset {
+		if v != 0 {
+			return cssLength{}, false
+		}
+		unit = lengthPX
+	}
+	if unit == lengthPercent && !allowPercent {
+		return cssLength{}, false
+	}
+	return cssLength{value: v * factor, unit: unit}, true
 }

@@ -40,6 +40,9 @@ func (l *layout) preferredCell(n *node, s style, basis int) (minimum, preferred 
 }
 
 func (l *layout) measurePreferredCell(n *node, s style, basis int) (int, int) {
+	if s.display == "block math" || s.display == "inline math" {
+		return l.mathIntrinsicWidths(n, s, basis)
+	}
 	s = l.controlSize(n, s)
 	line, word, minimum, preferred := 0, 0, 0, 0
 	pending, hasContent := false, false
@@ -59,11 +62,11 @@ func (l *layout) measurePreferredCell(n *node, s style, basis int) (int, int) {
 				flushLine()
 				return
 			}
-			if n.svg != "" || n.tag == "img" || st.display == "inline-block" || st.display == "inline-flex" || st.display == "inline-grid" {
+			if n.svg != "" || n.tag == "img" || st.display == "inline-block" || st.display == "inline-flex" || st.display == "inline-grid" || st.display == "inline math" || st.display == "inline-table" {
 				if n.tag == "img" && !l.imgHasBox(n, st) {
 					return
 				}
-				if st.display != "inline" && st.display != "inline-block" && st.display != "inline-flex" && st.display != "inline-grid" {
+				if st.display != "inline" && st.display != "inline-block" && st.display != "inline-flex" && st.display != "inline-grid" && st.display != "inline math" && st.display != "inline-table" {
 					flushLine()
 					a, b := l.preferredCell(n, st, basis)
 					minimum = max(minimum, a)

@@ -3,6 +3,7 @@ package document
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type fontToken struct {
@@ -220,6 +221,56 @@ func applyTextTransform(s, mode string) string {
 			}
 		}
 		return out.String()
+	case "math-auto":
+		r, w := utf8.DecodeRuneInString(s)
+		if r != utf8.RuneError && w == len(s) {
+			if mr := mathAutoRune(r); mr != r {
+				return string(mr)
+			}
+		}
+		return s
 	}
 	return s
+}
+
+// mathAutoRune implements MathML Core Appendix C.1 italic mappings for
+// single-character text-transform: math-auto.
+func mathAutoRune(r rune) rune {
+	switch {
+	case r >= 'A' && r <= 'Z':
+		return 0x1D434 + (r - 'A')
+	case r == 'h':
+		return 0x210E
+	case r >= 'a' && r <= 'z':
+		return 0x1D44E + (r - 'a')
+	case r == 0x0131:
+		return 0x1D6A4
+	case r == 0x0237:
+		return 0x1D6A5
+	case r >= 0x0391 && r <= 0x03A1:
+		return 0x1D6E2 + (r - 0x0391)
+	case r == 0x03F4:
+		return 0x1D6F3
+	case r >= 0x03A3 && r <= 0x03A9:
+		return 0x1D6F4 + (r - 0x03A3)
+	case r == 0x2207:
+		return 0x1D6FB
+	case r >= 0x03B1 && r <= 0x03C9:
+		return 0x1D6FC + (r - 0x03B1)
+	case r == 0x2202:
+		return 0x1D715
+	case r == 0x03F5:
+		return 0x1D716
+	case r == 0x03D1:
+		return 0x1D717
+	case r == 0x03F0:
+		return 0x1D718
+	case r == 0x03D5:
+		return 0x1D719
+	case r == 0x03F1:
+		return 0x1D71A
+	case r == 0x03D6:
+		return 0x1D71B
+	}
+	return r
 }

@@ -93,7 +93,7 @@ func (l *layout) margins(n *node, s style, w, parentHeight int) blockMargins {
 	if s.display == "none" {
 		return blockMargins{through: true}
 	}
-	if marginBoundary(n) || s.display == "inline-block" || s.display == "flex" || s.display == "inline-flex" || s.display == "grid" || s.display == "inline-grid" || s.overflow == "hidden" || s.overflow == "clip" || s.position == "absolute" || s.floatSide == "left" || s.floatSide == "right" || s.clear != "" && s.clear != "none" {
+	if marginBoundary(n) || s.display == "block math" || s.display == "inline math" || s.display == "inline-table" || s.display == "inline-block" || s.display == "flex" || s.display == "inline-flex" || s.display == "grid" || s.display == "inline-grid" || s.overflow == "hidden" || s.overflow == "clip" || s.position == "absolute" || s.floatSide == "left" || s.floatSide == "right" || s.clear != "" && s.clear != "none" {
 		return info
 	}
 	cw := max(1, width-padding[1]-padding[3]-s.borderH())

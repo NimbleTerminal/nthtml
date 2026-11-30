@@ -189,6 +189,8 @@ type mathFont struct {
 	underlineThickness    int16
 	hasXHeight            bool
 	xHeight               int16
+	hasCapHeight          bool
+	capHeight             int16
 	hasSubscriptYOffset   bool
 	subscriptYOffset      int16
 	hasSuperscriptYOffset bool
@@ -272,6 +274,10 @@ func parseMathFont(sfntData []byte) (*mathFont, error) {
 		if ver >= 2 && len(os2) >= 88 {
 			mf.xHeight = i16(os2, 86)
 			mf.hasXHeight = true
+		}
+		if ver >= 2 && len(os2) >= 90 {
+			mf.capHeight = i16(os2, 88)
+			mf.hasCapHeight = true
 		}
 	}
 	if gsub, ok := sfntTable(sfntData, "GSUB"); ok {
@@ -1171,4 +1177,105 @@ func (mf *mathFont) drawGlyphID(buf *sfnt.Buffer, dst draw.Image, col color.RGBA
 	mask := image.NewAlpha(image.Rect(0, 0, w, h))
 	z.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
 	draw.DrawMask(dst, glyphRect, image.NewUniform(col), image.Point{}, mask, image.Pt(glyphRect.Min.X-minX, glyphRect.Min.Y-minY), draw.Over)
+}
+
+func (mf *mathFont) exUnit(buf *sfnt.Buffer, fontSize float64) float64 {
+	if mf != nil && mf.upem > 0 {
+		if mf.hasXHeight && mf.xHeight > 0 {
+			return float64(mf.xHeight) * fontSize / mf.upem
+		}
+		if mf.sfnt != nil {
+			if gid, err := mf.sfnt.GlyphIndex(buf, 'x'); err == nil && gid != 0 {
+				_, asc, _ := mf.glyphMetricsDesign(buf, gid)
+				if asc > 0 {
+					return asc * fontSize / mf.upem
+				}
+			}
+		}
+	}
+	return 0.5 * fontSize
+}
+
+func (mf *mathFont) capUnit(buf *sfnt.Buffer, fontSize float64) float64 {
+	if mf != nil && mf.upem > 0 {
+		if mf.hasCapHeight && mf.capHeight > 0 {
+			return float64(mf.capHeight) * fontSize / mf.upem
+		}
+		if mf.sfnt != nil {
+			if gid, err := mf.sfnt.GlyphIndex(buf, 'O'); err == nil && gid != 0 {
+				_, asc, _ := mf.glyphMetricsDesign(buf, gid)
+				if asc > 0 {
+					return asc * fontSize / mf.upem
+				}
+			}
+		}
+	}
+	return 0.7 * fontSize
+}
+
+func (mf *mathFont) chUnit(buf *sfnt.Buffer, fontSize float64) float64 {
+	if mf != nil && mf.upem > 0 && mf.sfnt != nil {
+		if gid, err := mf.sfnt.GlyphIndex(buf, '0'); err == nil && gid != 0 {
+			adv, _, _ := mf.glyphMetricsDesign(buf, gid)
+			return adv * fontSize / mf.upem
+		}
+	}
+	return 0.5 * fontSize
+}
+
+func (mf *mathFont) icUnit(buf *sfnt.Buffer, fontSize float64) float64 {
+	if mf != nil && mf.upem > 0 && mf.sfnt != nil {
+		if gid, err := mf.sfnt.GlyphIndex(buf, '水'); err == nil && gid != 0 {
+			adv, _, _ := mf.glyphMetricsDesign(buf, gid)
+			return adv * fontSize / mf.upem
+		}
+	}
+	return fontSize
+}
+
+// scaleMathFontSize implements MathML Core §4.5 font-size: math scaling from
+// inherited math-depth A to computed math-depth B using the inherited font's
+// OpenType MATH table if available.
+func scaleMathFontSize(inheritedPx float64, a, b int, inheritedMathFont *mathFont) float64 {
+	if a == b || inheritedPx <= 0 {
+		return inheritedPx
+	}
+	invert := false
+	if b < a {
+		a, b = b, a
+		invert = true
+	}
+	e := b - a
+	s := 1.0
+	if inheritedMathFont != nil && inheritedMathFont.hasMath {
+		c := inheritedMathFont.constants(inheritedPx)
+		s1 := c.scriptPercentScaleDown
+		s2 := c.scriptScriptPercentScaleDown
+		if s1 <= 0 {
+			s1 = 0.71
+		}
+		if s2 <= 0 {
+			s2 = 0.5041
+		}
+		if a <= 0 && b >= 2 {
+			s *= s2
+			e -= 2
+		} else if a == 1 {
+			s *= s2 / s1
+			e -= 1
+		} else if b == 1 {
+			s *= s1
+			e -= 1
+		}
+	}
+	if e > 0 {
+		s *= math.Pow(0.71, float64(e))
+	}
+	if invert {
+		if s > 0 {
+			return inheritedPx / s
+		}
+		return inheritedPx
+	}
+	return inheritedPx * s
 }

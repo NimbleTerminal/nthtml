@@ -51,11 +51,19 @@ type Result struct {
 	bg     color.RGBA
 	size   image.Point
 }
+type mathGlyphPaintOp struct {
+	mf         *mathFont
+	ppemPx     float64
+	relX, relY float64
+	placements []mathGlyphPlacement
+}
+
 type operation struct {
-	runs   []glyphRun
-	owner  *positionFrame
-	box    Box
-	source image.Image
+	runs       []glyphRun
+	mathGlyphs *mathGlyphPaintOp
+	owner      *positionFrame
+	box        Box
+	source     image.Image
 }
 type layout struct {
 	floats                      *floatArea
@@ -474,6 +482,8 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 			}
 		}
 		w = used
+	} else if s.display == "block math" || s.display == "inline math" {
+		cy = l.layoutBlockMath(n, x, start, w, cx, cy, cw, height, basisWidth, opStart, s)
 	} else if s.display == "flex" || s.display == "inline-flex" {
 		cy = l.flex(n, cx, cy, cw, height, s)
 	} else if s.display == "grid" || s.display == "inline-grid" {
@@ -627,7 +637,7 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 					inline = append(inline, c)
 					continue
 				}
-			} else if c.tag == "" || cs.display == "inline" || cs.display == "inline-block" || cs.display == "inline-flex" || cs.display == "inline-grid" || c.tag == "br" {
+			} else if c.tag == "" || cs.display == "inline" || cs.display == "inline-block" || cs.display == "inline-flex" || cs.display == "inline-grid" || cs.display == "inline math" || cs.display == "inline-table" || c.tag == "br" {
 				inline = append(inline, c)
 				continue
 			}
@@ -689,7 +699,8 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 		if srcID == "" {
 			srcID = l.activeSource
 		}
-		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Color: bg, LinkID: s.linkID, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
+		mDepth := l.ops[opStart].box.MathDepth
+		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Color: bg, LinkID: s.linkID, MathDepth: mDepth, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
 		if !s.hidden && s.bgImage != "" && s.bgImage != "none" {
 			l.ops[opStart].source = l.renderBackgroundImage(w, cy-start, s)
 		}
@@ -876,6 +887,13 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 		padding [4]int
 		startOp int
 	}
+	type lineItemSpan struct {
+		startOp, endOp  int
+		ascent, descent int
+		isMath          bool
+	}
+	var lineItems []lineItemSpan
+	hasLineMath := false
 	var activeSpans []*activeSpan
 	paintSpanBorder := func(sp *activeSpan) {
 		if !sp.st.hasBorder() || sp.st.hidden {
@@ -955,6 +973,64 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 	}
 	finishLine := func(wrapped bool) {
 		prepareLine()
+		if hasLineMath && len(lineItems) > 0 {
+			// Align alphabetic baselines of inline math, inline-blocks, and text runs on this line.
+			maxAsc, maxDesc := 0, 0
+			covered := make([]bool, len(l.ops)-lineStart)
+			for _, it := range lineItems {
+				maxAsc = max(maxAsc, it.ascent)
+				maxDesc = max(maxDesc, it.descent)
+				for idx := max(lineStart, it.startOp); idx < min(len(l.ops), it.endOp); idx++ {
+					covered[idx-lineStart] = true
+				}
+			}
+			for idx := lineStart; idx < len(l.ops); idx++ {
+				if covered[idx-lineStart] || l.ops[idx].owner != l.frame {
+					continue
+				}
+				b := l.ops[idx].box
+				if b.Tag == "text" && b.Baseline > 0 {
+					asc := (b.Bounds.Min.Y - y) + b.Baseline
+					desc := b.Bounds.Max.Y - (y + asc)
+					maxAsc = max(maxAsc, asc)
+					maxDesc = max(maxDesc, desc)
+				}
+			}
+			if maxAsc > 0 {
+				for _, it := range lineItems {
+					dy := maxAsc - it.ascent
+					if dy != 0 {
+						for idx := max(lineStart, it.startOp); idx < min(len(l.ops), it.endOp); idx++ {
+							if l.ops[idx].owner == l.frame {
+								l.ops[idx].box.translate(image.Pt(0, dy))
+							}
+						}
+					}
+				}
+				for idx := lineStart; idx < len(l.ops); idx++ {
+					if covered[idx-lineStart] || l.ops[idx].owner != l.frame {
+						continue
+					}
+					b := l.ops[idx].box
+					if b.Tag == "text" && b.Baseline > 0 {
+						asc := (b.Bounds.Min.Y - y) + b.Baseline
+						dy := maxAsc - asc
+						if dy != 0 {
+							l.ops[idx].box.translate(image.Pt(0, dy))
+						}
+					} else if b.Tag == "span" || b.Tag == "underline" || b.Tag == "strike" {
+						asc := l.baseline(s)
+						dy := maxAsc - asc
+						if dy > 0 {
+							l.ops[idx].box.translate(image.Pt(0, dy))
+						}
+					}
+				}
+				lineHeight = max(lineHeight, maxAsc+maxDesc)
+			}
+		}
+		lineItems = nil
+		hasLineMath = false
 		for _, sp := range activeSpans {
 			paintSpanBorder(sp)
 		}
@@ -1218,12 +1294,57 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 				prefix = ""
 				return
 			}
-			if st.display == "inline-block" || st.display == "inline-flex" || st.display == "inline-grid" {
-				ib, outerW := l.resolveInlineBlock(n, st, baseW)
+			if st.display == "inline math" {
+				prepareLine()
+				if pendingSpace && prefix == "" {
+					prefix = " "
+				}
+				space := 0
+				if pendingSpace && hasText {
+					space = l.glyphAdvanceStyled(pendingSpaceStyle, l.face(pendingSpaceStyle), ' ')
+				}
+				outerW, asc, desc := l.measureInlineMath(n, st, baseW)
+				if (s.whiteSpace != "nowrap" && !s.pre || spaceWraps) && px > x && px+space+pendingLeft+outerW > x+w {
+					wrapLine()
+					prepareLine()
+					space = 0
+				}
+				paintSpace(px, space)
+				px += space + pendingLeft
+				pendingLeft = 0
+				pendingSpace = false
+				pendingSpaceBg = color.RGBA{}
+				spaceWraps = false
+				startOp := len(l.ops)
+				usedW, usedAsc, usedDesc := l.placeInlineMath(n, px, y, baseW, parentH, st)
+				lineItems = append(lineItems, lineItemSpan{
+					startOp: startOp,
+					endOp:   len(l.ops),
+					ascent:  usedAsc,
+					descent: usedDesc,
+					isMath:  true,
+				})
+				hasLineMath = true
+				_ = asc
+				_ = desc
+				px += usedW
+				lineHeight = max(lineHeight, usedAsc+usedDesc)
+				hasText = true
+				prefix = ""
+				return
+			}
+			if st.display == "inline-block" || st.display == "inline-flex" || st.display == "inline-grid" || st.display == "inline-table" {
+				ibStyle := st
+				if st.display == "inline-table" {
+					ibStyle.display = "inline-block"
+				}
+				ib, outerW := l.resolveInlineBlock(n, ibStyle, baseW)
 				if st.display == "inline-flex" {
 					ib.display = "flex"
 				} else if st.display == "inline-grid" {
 					ib.display = "grid"
+				} else if st.display == "inline-table" {
+					ib.display = "table"
 				}
 				prepareLine()
 				if pendingSpace && prefix == "" {
@@ -1244,7 +1365,24 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 				pendingSpace = false
 				pendingSpaceBg = color.RGBA{}
 				spaceWraps = false
+				startOp := len(l.ops)
 				endY := l.blockStyled(n, px, y, max(1, outerW), parentH, ib)
+				ibAsc := endY - y
+				ibDesc := 0
+				for idx := len(l.ops) - 1; idx >= startOp; idx-- {
+					tb := l.ops[idx].box
+					if tb.Tag == "text" && tb.Baseline > 0 {
+						ibAsc = (tb.Bounds.Min.Y - y) + tb.Baseline
+						ibDesc = (endY - y) - ibAsc
+						break
+					}
+				}
+				lineItems = append(lineItems, lineItemSpan{
+					startOp: startOp,
+					endOp:   len(l.ops),
+					ascent:  ibAsc,
+					descent: ibDesc,
+				})
 				px += outerW
 				lineHeight = max(lineHeight, endY-y)
 				hasText = true

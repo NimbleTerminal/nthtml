@@ -129,6 +129,7 @@ type Options struct {
 }
 
 type node struct {
+	mathNS        bool
 	popoverOpen   bool
 	hovered       bool
 	decl          map[string]string
@@ -198,6 +199,15 @@ func hasAuthorColorDecl(decl map[string]string) bool {
 
 func hasPresentationalColorAttr(n *node) bool {
 	if n == nil {
+		return false
+	}
+	if n.mathNS {
+		if _, ok := cssColor(strings.TrimSpace(n.attrs["mathcolor"]), color.RGBA{}); ok {
+			return true
+		}
+		if _, ok := cssColor(strings.TrimSpace(n.attrs["mathbackground"]), color.RGBA{}); ok {
+			return true
+		}
 		return false
 	}
 	switch n.tag {
@@ -275,26 +285,49 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 			if count > l.Nodes {
 				return nil, limitError(fmt.Sprintf("more than %d nodes", l.Nodes))
 			}
-			if closesParagraph(t.Data) {
+			inMath := false
+			if t.Data == "math" {
+				inMath = true
+			} else if parent.mathNS {
+				if isMathTextIntegrationPoint(parent) {
+					inMath = t.Data == "mglyph" || t.Data == "malignmark"
+				} else if isMathHTMLIntegrationPoint(parent) {
+					inMath = false
+				} else if isMathBreakoutTag(t) {
+					for len(stack) > 1 {
+						top := stack[len(stack)-1]
+						if !top.mathNS || isMathTextIntegrationPoint(top) || isMathHTMLIntegrationPoint(top) {
+							break
+						}
+						stack = stack[:len(stack)-1]
+					}
+					parent = stack[len(stack)-1]
+					inMath = false
+				} else {
+					inMath = true
+				}
+			}
+			if !inMath && !parent.mathNS && closesParagraph(t.Data) {
 				// HTML's implied </p>: <p>text<h2>… ends the paragraph before
 				// the heading instead of nesting the heading inside it.
 				for i := len(stack) - 1; i > 0; i-- {
-					if stack[i].tag == "p" {
+					if stack[i].tag == "p" && !stack[i].mathNS {
 						stack = stack[:i]
 						parent = stack[len(stack)-1]
 						break
 					}
-					if paragraphScopeBoundary(stack[i].tag) {
+					if paragraphScopeBoundary(stack[i].tag) || stack[i].mathNS {
 						break
 					}
 				}
 			}
-			n := &node{parent: parent, id: count, tag: t.Data, attrs: map[string]string{}}
+			n := &node{mathNS: inMath, parent: parent, id: count, tag: t.Data, attrs: map[string]string{}}
 			for _, a := range t.Attr {
 				n.attrs[a.Key] = a.Val
 			}
 			parent.children = append(parent.children, n)
 			if n.tag == "svg" {
+				n.mathNS = false
 				var source strings.Builder
 				source.WriteString(raw)
 				depth := 0
@@ -329,7 +362,7 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 				continue
 			}
 
-			if tt != html.SelfClosingTagToken && !strings.Contains(" area base br col embed hr img input link meta param source track wbr ", " "+t.Data+" ") {
+			if tt != html.SelfClosingTagToken && (inMath || !strings.Contains(" area base br col embed hr img input link meta param source track wbr ", " "+t.Data+" ")) {
 				if len(stack) >= l.Depth {
 					return nil, limitError(fmt.Sprintf("nesting deeper than %d", l.Depth))
 				}
@@ -488,7 +521,7 @@ func (d *Document) applyCascade(ctx context.Context, width int, scheme string, c
 			if !strings.Contains(" document script style head meta link title template ", " "+n.tag+" ") && (hasAuthorColorDecl(n.decl) || hasPresentationalColorAttr(n)) {
 				d.hasAuthorColors = true
 			}
-			if hasFirstLine && n.tag != "document" {
+			if hasFirstLine && n.tag != "document" && !n.mathNS {
 				if fl := d.cascadeCandidates(n, "first-line", candidates); len(fl) > 0 {
 					flVars := resolveElementVars(fl, vars)
 					fl = resolveDeclaredValues(fl, flVars, d.usedScheme(scheme))
@@ -622,6 +655,7 @@ func (d *Document) forInteraction(ctx context.Context, width int, scheme, hover 
 			return nil
 		}
 		c := &node{
+			mathNS:      n.mathNS,
 			parent:      parent,
 			id:          n.id,
 			tag:         n.tag,
@@ -791,6 +825,44 @@ func closesParagraph(tag string) bool {
 // scope, so a paragraph outside a table cell or button is left alone.
 func paragraphScopeBoundary(tag string) bool {
 	return strings.Contains(" html table td th caption applet marquee object template button ", " "+tag+" ")
+}
+
+func isMathTextIntegrationPoint(n *node) bool {
+	if n == nil || !n.mathNS {
+		return false
+	}
+	switch n.tag {
+	case "mi", "mo", "mn", "ms", "mtext":
+		return true
+	}
+	return false
+}
+
+func isMathHTMLIntegrationPoint(n *node) bool {
+	if n == nil || !n.mathNS || n.tag != "annotation-xml" {
+		return false
+	}
+	enc := n.attrs["encoding"]
+	return asciiEqualFold(enc, "text/html") || asciiEqualFold(enc, "application/xhtml+xml")
+}
+
+// isMathBreakoutTag implements HTML5 §13.2.6.5 ("Any other start tag" vs breakout list)
+// when parsing inside foreign MathML content.
+func isMathBreakoutTag(t html.Token) bool {
+	switch t.Data {
+	case "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed",
+		"h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta",
+		"nobr", "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup",
+		"table", "tt", "u", "ul", "var":
+		return true
+	case "font":
+		for _, a := range t.Attr {
+			if a.Key == "color" || a.Key == "face" || a.Key == "size" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // matchingWorkCap bounds selector matching for one cascade. It scales with

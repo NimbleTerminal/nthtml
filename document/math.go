@@ -1,0 +1,1072 @@
+package document
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"strings"
+	"unicode/utf8"
+)
+
+type mathStretchAxis uint8
+
+const (
+	mathStretchNone mathStretchAxis = iota
+	mathStretchInline
+	mathStretchBlock
+)
+
+type mathStretchConstraint struct {
+	axis          mathStretchAxis
+	inlineTarget  float64
+	ascentTarget  float64
+	descentTarget float64
+}
+
+type mathRuleRect struct {
+	x, y, w, h float64
+	col        color.RGBA
+}
+
+type placedMathChild struct {
+	item      *mathItem
+	dx, dy    float64 // offset of child's margin-box top-left relative to parent's content-box top-left
+	outOfFlow bool
+}
+
+// mathItem represents a laid-out box inside a MathML formatting context.
+// All primary size/baseline fields (inlineSize, ascent, descent, inkAscent,
+// inkDescent, minInline, maxInline, italicCorrection, topAccent) describe the
+// element's MARGIN BOX as required by MathML Core §3.1.2.
+type mathItem struct {
+	node  *node
+	style style
+	anon  bool
+
+	minInline  float64
+	maxInline  float64
+	inlineSize float64
+	ascent     float64
+	descent    float64
+	inkAscent  float64
+	inkDescent float64
+
+	italicCorrection    float64
+	hasItalicCorrection bool
+	topAccent           float64
+	hasTopAccent        bool
+
+	margin  [4]float64 // top, right, bottom, left
+	border  [4]float64
+	padding [4]float64
+
+	contentW      float64
+	contentH      float64
+	contentAscent float64
+	mathShiftX    float64 // horizontal offset of math content inside content box (e.g. centering)
+
+	children   []placedMathChild
+	extraRules []mathRuleRect
+
+	// Token / operator painting
+	textStr    string
+	textW      float64
+	textBase   float64
+	glyphPaint *mathGlyphPaintOp
+
+	// Non-math CSS layout operations captured at (0, 0) for HTML integration points,
+	// overridden display (block/flex/grid), or <mtable>.
+	subOps []operation
+	subAbs []capturedAbsBox
+}
+
+type capturedAbsBox struct {
+	box       absoluteBox
+	relAnchor int
+}
+
+func (it *mathItem) blockSize() float64 {
+	return it.ascent + it.descent
+}
+
+func (l *layout) firstMathFont(s style) *mathFont {
+	if s.size <= 0 && s.mathFontSize <= 0 {
+		s.size = 16
+	} else if s.size <= 0 {
+		s.size = max(1, int(math.Round(s.mathFontSize)))
+	}
+	f := l.face(s)
+	if rec, ok := l.faceInfo[f]; ok {
+		return rec.math
+	}
+	return nil
+}
+
+func (l *layout) mathStyled(n *node, parent style) style {
+	parentMF := l.firstMathFont(parent)
+	return l.d.styledWithMathFont(n, parent, parentMF, l.firstMathFont)
+}
+
+func resolveFloatLength(cl cssLength, basisPx float64) (float64, bool) {
+	if cl.expr != nil {
+		if cl.unit == lengthPercent && basisPx < 0 {
+			return 0, false
+		}
+		return cl.expr.eval(max(0, basisPx)), true
+	}
+	switch cl.unit {
+	case lengthPX:
+		return cl.value, true
+	case lengthPercent:
+		if basisPx < 0 {
+			return 0, false
+		}
+		return cl.value * basisPx / 100.0, true
+	}
+	return 0, false
+}
+
+func resolveMathBoxEdges(s style, basisW float64) (margin, border, padding [4]float64) {
+	for i := range 4 {
+		if v, ok := resolveFloatLength(s.margin[i], basisW); ok {
+			margin[i] = v
+		}
+		if v, ok := resolveFloatLength(s.padding[i], basisW); ok && v > 0 {
+			padding[i] = v
+		}
+		border[i] = float64(s.bw[i])
+	}
+	return margin, border, padding
+}
+
+// wrapMathContentBox applies MathML Core §3.1.2 content/padding/border/margin wrapping
+// around a raw math content box. centerInContent centers the math content horizontally
+// inside a wider definite content box (used by block <math>, <mfrac>, <munder>, <mover>, <munderover>).
+func wrapMathContentBox(it *mathItem, s style, basisW, parentH float64, centerInContent bool) {
+	m, b, p := resolveMathBoxEdges(s, basisW)
+	it.margin, it.border, it.padding = m, b, p
+	hExtra := p[1] + p[3] + b[1] + b[3]
+	vExtra := p[0] + p[2] + b[0] + b[2]
+
+	cw := it.inlineSize
+	if v, ok := resolveFloatLength(s.width, basisW); ok {
+		if s.borderBox {
+			cw = max(0, v-hExtra)
+		} else {
+			cw = max(0, v)
+		}
+	}
+	if v, ok := resolveFloatLength(s.maxWidth, basisW); ok {
+		if s.borderBox {
+			v = max(0, v-hExtra)
+		}
+		cw = min(cw, max(0, v))
+	}
+	if v, ok := resolveFloatLength(s.minWidth, basisW); ok {
+		if s.borderBox {
+			v = max(0, v-hExtra)
+		}
+		cw = max(cw, max(0, v))
+	}
+
+	mathH := it.ascent + it.descent
+	ch := mathH
+	hasDefiniteH := false
+	if v, ok := resolveFloatLength(s.height, parentH); ok {
+		hasDefiniteH = true
+		if s.borderBox {
+			ch = max(0, v-vExtra)
+		} else {
+			ch = max(0, v)
+		}
+	}
+	if v, ok := resolveFloatLength(s.maxHeight, parentH); ok {
+		hasDefiniteH = true
+		if s.borderBox {
+			v = max(0, v-vExtra)
+		}
+		ch = min(ch, max(0, v))
+	}
+	if v, ok := resolveFloatLength(s.minHeight, parentH); ok {
+		hasDefiniteH = true
+		if s.borderBox {
+			v = max(0, v-vExtra)
+		}
+		ch = max(ch, max(0, v))
+	}
+
+	contentAsc := it.ascent
+	contentDesc := it.descent
+	if hasDefiniteH {
+		contentDesc = ch - contentAsc
+	}
+	contentInkAsc := it.inkAscent
+	contentInkDesc := it.inkDescent
+
+	if centerInContent && cw != it.inlineSize {
+		it.mathShiftX = (cw - it.inlineSize) / 2.0
+	} else if s.direction == "rtl" && cw != it.inlineSize {
+		// Align inline-start (right edge in RTL) of math content box with content box.
+		it.mathShiftX = cw - it.inlineSize
+	}
+
+	it.contentW = cw
+	it.contentH = ch
+	it.contentAscent = contentAsc
+
+	// Min/max content inline sizes on margin box
+	minCW := it.minInline
+	maxCW := it.maxInline
+	if v, ok := resolveFloatLength(s.width, -1); ok {
+		wContent := v
+		if s.borderBox {
+			wContent = max(0, v-hExtra)
+		}
+		minCW, maxCW = wContent, wContent
+	}
+	if v, ok := resolveFloatLength(s.maxWidth, -1); ok {
+		if s.borderBox {
+			v = max(0, v-hExtra)
+		}
+		minCW = min(minCW, max(0, v))
+		maxCW = min(maxCW, max(0, v))
+	}
+	if v, ok := resolveFloatLength(s.minWidth, -1); ok {
+		if s.borderBox {
+			v = max(0, v-hExtra)
+		}
+		minCW = max(minCW, max(0, v))
+		maxCW = max(maxCW, max(0, v))
+	}
+
+	inlineMarginExtra := hExtra + m[1] + m[3]
+	it.minInline = max(0, minCW+inlineMarginExtra)
+	it.maxInline = max(0, maxCW+inlineMarginExtra)
+	it.inlineSize = max(0, cw+inlineMarginExtra)
+
+	// Padding box baselines == content box baselines; border box updates ink if border > 0.
+	borderAsc := contentAsc + p[0] + b[0]
+	borderDesc := contentDesc + p[2] + b[2]
+	if hasDefiniteH && borderDesc < 0 {
+		borderDesc = 0
+	}
+	inkAsc := contentInkAsc
+	inkDesc := contentInkDesc
+	if b[0] > 0 {
+		inkAsc = borderAsc
+	}
+	if b[2] > 0 {
+		inkDesc = borderDesc
+	}
+
+	it.ascent = borderAsc + m[0]
+	it.descent = borderDesc + m[2]
+	it.inkAscent = inkAsc
+	it.inkDescent = inkDesc
+
+	inlineStartExtra := p[3] + b[3] + m[3]
+	inlineEndExtra := p[1] + b[1] + m[1]
+	if s.direction == "rtl" {
+		inlineStartExtra, inlineEndExtra = inlineEndExtra, inlineStartExtra
+	}
+	if it.hasTopAccent {
+		it.topAccent += inlineStartExtra
+	}
+	if it.hasItalicCorrection && it.italicCorrection != 0 {
+		it.italicCorrection += inlineEndExtra
+	}
+}
+
+func (l *layout) mathIntrinsicWidths(n *node, s style, basis int) (int, int) {
+	if n != nil && n.mathNS {
+		var parentSt style
+		if n.parent != nil {
+			parentSt = s
+		}
+		_ = parentSt
+	}
+	it := l.layoutMathElement(n, s, float64(basis), -1, mathStretchConstraint{}, true)
+	return max(0, int(math.Ceil(it.minInline-1e-6))), max(0, int(math.Ceil(it.maxInline-1e-6)))
+}
+
+func (l *layout) measureInlineMath(n *node, s style, basisW int) (outerW, ascent, descent int) {
+	// Re-style with exact mathFont metrics if needed.
+	it := l.layoutMathElement(n, s, float64(basisW), -1, mathStretchConstraint{}, false)
+	asc := int(math.Round(it.ascent))
+	desc := int(math.Round(it.descent))
+	return max(0, int(math.Round(it.inlineSize))), asc, desc
+}
+
+func (l *layout) placeInlineMath(n *node, x, y, basisW, parentH int, s style) (outerW, ascent, descent int) {
+	pH := float64(-1)
+	if parentH >= 0 {
+		pH = float64(parentH)
+	}
+	it := l.layoutMathElement(n, s, float64(basisW), pH, mathStretchConstraint{}, false)
+	l.emitMathItem(it, float64(x), float64(y), 1, float64(basisW), pH)
+	asc := int(math.Round(it.ascent))
+	desc := int(math.Round(it.descent))
+	return max(0, int(math.Round(it.inlineSize))), asc, desc
+}
+
+func (l *layout) layoutBlockMath(n *node, borderX, borderY, borderW, cx, cy, cw, definiteH, basisW, opStart int, s style) int {
+	pH := float64(-1)
+	if definiteH >= 0 {
+		pH = float64(definiteH)
+	}
+	// Mark the <math> root Box emitted by blockStyled with MathDepth = 1.
+	if n.mathNS && n.tag == "math" && opStart < len(l.ops) {
+		l.ops[opStart].box.MathDepth = 1
+	}
+	// Lay out the inner math content as an anonymous <mrow> of n's children,
+	// then center it horizontally within cw when display is block math.
+	inner := l.layoutMathMrow(n, s, float64(cw), pH, mathStretchConstraint{}, true)
+	shiftX := 0.0
+	if s.display == "block math" {
+		shiftX = (float64(cw) - inner.inlineSize) / 2.0
+	}
+	childDepth := 1
+	if n.mathNS && n.tag == "math" {
+		childDepth = 2
+	}
+	for _, ch := range inner.children {
+		if ch.outOfFlow {
+			l.emitOutOfFlowMathChild(ch.item, float64(cx), float64(cy), childDepth, float64(cw), pH)
+			continue
+		}
+		l.emitMathItem(ch.item, float64(cx)+shiftX+ch.dx, float64(cy)+ch.dy, childDepth, float64(cw), pH)
+	}
+	_ = borderX
+	_ = borderY
+	_ = borderW
+	_ = basisW
+	usedH := int(math.Round(inner.ascent + inner.descent))
+	return cy + max(0, usedH)
+}
+
+func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, stretch mathStretchConstraint, isRoot bool) *mathItem {
+	if l.err != nil {
+		return &mathItem{node: n, style: s}
+	}
+	if e := l.ctx.Err(); e != nil {
+		l.err = e
+		return &mathItem{node: n, style: s}
+	}
+	// Non-math display override inside <math> (e.g. <mrow style="display: block"> or <mtable>)
+	if s.display != "block math" && s.display != "inline math" {
+		return l.layoutNonMathBoxInMath(n, s, availW, parentH)
+	}
+
+	var it *mathItem
+	centerInContent := false
+	switch n.tag {
+	case "mtext", "mi", "mn", "ms", "annotation", "annotation-xml":
+		it = l.layoutMathToken(n, s, availW, parentH)
+	case "mo":
+		it = l.layoutMathOperator(n, s, availW, parentH, stretch)
+	case "mspace":
+		it = l.layoutMathSpace(n, s, availW, parentH)
+	default:
+		// Grouping elements: math, mrow, mstyle, semantics, maction, merror, mphantom, mprescripts, a, unknown
+		it = l.layoutMathMrow(n, s, availW, parentH, stretch, n.tag == "math")
+		if n.tag == "math" && s.display == "block math" {
+			centerInContent = true
+		}
+	}
+	wrapMathContentBox(it, s, availW, parentH, centerInContent)
+	_ = isRoot
+	return it
+}
+
+func (l *layout) layoutNonMathBoxInMath(n *node, s style, availW, parentH float64) *mathItem {
+	it := &mathItem{node: n, style: s}
+	basis := max(1, int(math.Round(max(1, availW))))
+	minW, prefW := l.preferredCell(n, s, basis)
+	runStyle := s
+	if runStyle.display == "inline-table" {
+		runStyle.display = "table"
+	} else if runStyle.display == "inline" || runStyle.display == "inline-block" {
+		runStyle.display = "inline-block"
+	}
+	// Zero outer margin/padding/border on the inner capture when we only want its border-box?
+	// Easier: run blockStyled directly with zeroed margin and let wrapMathContentBox handle margin,
+	// OR capture the inner content directly!
+	innerSt := runStyle
+	innerSt.margin = [4]cssLength{}
+	innerSt.padding = [4]cssLength{}
+	innerSt.bw = [4]int{}
+	innerSt.borderStyle = [4]string{}
+	innerSt.bg = color.RGBA{}
+	innerSt.bgImage = ""
+
+	m, b, p := resolveMathBoxEdges(s, availW)
+	hExtra := int(math.Round(p[1] + p[3] + b[1] + b[3] + m[1] + m[3]))
+	contentTargetW := max(1, prefW-hExtra)
+	if v, ok := resolveFloatLength(s.width, availW); ok {
+		if s.borderBox {
+			contentTargetW = max(1, int(math.Round(v-(p[1]+p[3]+b[1]+b[3]))))
+		} else {
+			contentTargetW = max(1, int(math.Round(v)))
+		}
+	}
+	innerSt.width = px(contentTargetW)
+
+	savedOps := len(l.ops)
+	savedAbs := len(l.absolute)
+	savedHidden := l.activeHidden
+	l.activeHidden = s.visibilityHidden
+	endY := l.blockStyled(n, 0, 0, contentTargetW, int(math.Round(parentH)), innerSt)
+	l.activeHidden = savedHidden
+	if savedOps < len(l.ops) {
+		// Drop the synthetic outer op at savedOps so emitMathItem emits the single canonical Box{MathDepth: depth}.
+		it.subOps = append([]operation(nil), l.ops[savedOps+1:]...)
+		l.ops = l.ops[:savedOps]
+	}
+	if savedAbs < len(l.absolute) {
+		for _, ab := range l.absolute[savedAbs:] {
+			it.subAbs = append(it.subAbs, capturedAbsBox{
+				box:       ab,
+				relAnchor: ab.anchor - (savedOps + 1),
+			})
+		}
+		l.absolute = l.absolute[:savedAbs]
+	}
+
+	h := float64(max(0, endY))
+	mf := l.firstMathFont(s)
+	axisH := 0.0
+	if mf != nil {
+		axisH = mf.constants(s.mathFontSize).axisHeight
+	} else {
+		axisH = 0.25 * s.mathFontSize
+	}
+	it.minInline = max(0, float64(minW)-float64(hExtra))
+	it.maxInline = max(0, float64(prefW)-float64(hExtra))
+	it.inlineSize = float64(contentTargetW)
+	if n.mathNS && n.tag == "mtable" {
+		// MathML Core §3.5.1: The center of the table is aligned with the math axis.
+		it.ascent = h/2.0 + axisH
+		it.descent = h - it.ascent
+	} else {
+		// Use first text baseline if present, else bottom of box.
+		foundBase := false
+		for _, op := range it.subOps {
+			if op.box.Tag == "text" && op.box.Baseline > 0 {
+				it.ascent = float64(op.box.Bounds.Min.Y + op.box.Baseline)
+				it.descent = h - it.ascent
+				foundBase = true
+				break
+			}
+		}
+		if !foundBase {
+			it.ascent = h
+			it.descent = 0
+		}
+	}
+	it.inkAscent = it.ascent
+	it.inkDescent = it.descent
+	wrapMathContentBox(it, s, availW, parentH, false)
+	return it
+}
+
+func collapseMathTokenText(raw string) string {
+	var b strings.Builder
+	inSpace := false
+	for i := 0; i < len(raw); {
+		r, w := utf8.DecodeRuneInString(raw[i:])
+		i += w
+		if r < 0x80 && isASCIISpaceByte(byte(r)) {
+			inSpace = true
+			continue
+		}
+		if inSpace && b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		inSpace = false
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func tokenSimpleTextOnly(n *node) (string, bool) {
+	var sb strings.Builder
+	for _, c := range n.children {
+		if c.tag != "" {
+			if c.pseudo != "" {
+				// ::before / ::after content
+				for _, gc := range c.children {
+					if gc.tag != "" {
+						return "", false
+					}
+					sb.WriteString(gc.text)
+				}
+				continue
+			}
+			return "", false
+		}
+		sb.WriteString(c.text)
+	}
+	return collapseMathTokenText(sb.String()), true
+}
+
+func (l *layout) layoutMathToken(n *node, s style, availW, parentH float64) *mathItem {
+	it := &mathItem{node: n, style: s}
+	rawCollapsed, simple := tokenSimpleTextOnly(n)
+	if !simple {
+		return l.layoutMathTokenComplex(n, s, availW, parentH)
+	}
+	txt := applyTextTransform(rawCollapsed, s.textTransform)
+	if txt == "" || s.mathFontSize <= 0 {
+		return it
+	}
+	mf := l.firstMathFont(s)
+	fs := s.mathFontSize
+
+	// Single-rune measurement via mathFont gives exact ink ascent/descent,
+	// italic correction, and top accent attachment (§3.2.1.1).
+	r, rw := utf8.DecodeRuneInString(txt)
+	if rw == len(txt) && r != utf8.RuneError && mf != nil && mf.sfnt != nil {
+		if gid, err := mf.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && gid != 0 {
+			sh := mf.measureGlyph(&l.sfntBuf, gid, fs)
+			it.minInline = sh.width
+			it.maxInline = sh.width
+			it.inlineSize = sh.width
+			it.ascent = sh.inkAscent
+			it.descent = sh.inkDescent
+			it.inkAscent = sh.inkAscent
+			it.inkDescent = sh.inkDescent
+			if sh.italicCorrection != 0 {
+				it.italicCorrection = sh.italicCorrection
+				it.hasItalicCorrection = true
+			}
+			if sh.hasTopAccent {
+				it.topAccent = sh.topAccent
+				it.hasTopAccent = true
+			}
+			it.glyphPaint = &mathGlyphPaintOp{
+				mf:         mf,
+				ppemPx:     fs,
+				relX:       0,
+				relY:       sh.inkAscent,
+				placements: sh.placements,
+			}
+			return it
+		}
+	}
+
+	// Multi-character text or fallback font run measurement
+	if mf != nil && mf.sfnt != nil {
+		allFound := true
+		var placements []mathGlyphPlacement
+		penX := 0.0
+		maxAsc, maxDesc := 0.0, 0.0
+		for _, ch := range txt {
+			gid, err := mf.sfnt.GlyphIndex(&l.sfntBuf, ch)
+			if err != nil || gid == 0 {
+				allFound = false
+				break
+			}
+			adv, asc, desc := mf.glyphMetricsDesign(&l.sfntBuf, gid)
+			placements = append(placements, mathGlyphPlacement{glyph: gid, dx: penX, dy: 0})
+			penX += adv * fs / mf.upem
+			maxAsc = max(maxAsc, asc*fs/mf.upem)
+			maxDesc = max(maxDesc, desc*fs/mf.upem)
+		}
+		if allFound {
+			it.minInline = penX
+			it.maxInline = penX
+			it.inlineSize = penX
+			it.ascent = maxAsc
+			it.descent = maxDesc
+			it.inkAscent = maxAsc
+			it.inkDescent = maxDesc
+			it.glyphPaint = &mathGlyphPaintOp{
+				mf:         mf,
+				ppemPx:     fs,
+				relX:       0,
+				relY:       maxAsc,
+				placements: placements,
+			}
+			return it
+		}
+	}
+
+	// General text run fallback (handles multi-font glyph fallback and Ahem)
+	st := s
+	st.size = max(1, int(math.Round(fs)))
+	f := l.face(st)
+	w := float64(l.measureTextStyled(st, f, txt))
+	asc := float64(f.Metrics().Ascent.Ceil())
+	desc := float64(f.Metrics().Descent.Ceil())
+	runs := l.splitText(st, txt)
+	if len(runs) > 0 {
+		tb := Box{
+			Bounds:     image.Rect(0, 0, int(math.Ceil(w)), int(math.Ceil(asc+desc))),
+			Baseline:   int(math.Round(asc)),
+			FontSize:   st.size,
+			FontFamily: st.family,
+			Bold:       st.bold,
+			Italic:     st.italic,
+			Monospace:  st.mono,
+		}
+		ink := l.runsInk(runs, tb)
+		if !ink.Empty() {
+			asc = max(0, float64(tb.Baseline-ink.Min.Y))
+			desc = max(0, float64(ink.Max.Y-tb.Baseline))
+		}
+	}
+	it.minInline = w
+	it.maxInline = w
+	it.inlineSize = w
+	it.ascent = asc
+	it.descent = desc
+	it.inkAscent = asc
+	it.inkDescent = desc
+	it.textStr = txt
+	it.textW = w
+	it.textBase = asc
+	return it
+}
+
+func (l *layout) layoutMathTokenComplex(n *node, s style, availW, parentH float64) *mathItem {
+	// MathML Core §3.2.1.1: Token containing phrasing elements is laid out as a block box
+	// for its math content box (under <mrow>'s min-content / 0 available inline size),
+	// and then wrapped once by wrapMathContentBox in layoutMathElement.
+	it := &mathItem{node: n, style: s}
+	basis := max(1, int(math.Round(max(1, availW))))
+	minStyle := s
+	minStyle.display = "block"
+	minStyle.margin = [4]cssLength{}
+	minStyle.padding = [4]cssLength{}
+	minStyle.bw = [4]int{}
+	minStyle.borderStyle = [4]string{}
+	minStyle.width = cssLength{}
+	minStyle.minWidth = cssLength{}
+	minStyle.maxWidth = cssLength{}
+	minStyle.height = cssLength{}
+	minStyle.minHeight = cssLength{}
+	minStyle.maxHeight = cssLength{}
+	minStyle.bg = color.RGBA{}
+	minStyle.bgImage = ""
+
+	minW, prefW := l.preferredCell(n, minStyle, basis)
+	minChildW := 1
+	for _, c := range displayedChildren(n) {
+		if c.tag != "" {
+			cs := l.d.styled(c, minStyle)
+			if cs.display == "none" || cs.position == "absolute" {
+				continue
+			}
+			cm, _ := l.preferredCell(c, cs, basis)
+			minChildW = max(minChildW, cm)
+		} else if strings.TrimSpace(c.text) != "" {
+			cm, _ := l.preferredCell(&node{tag: "span", parent: n, children: []*node{c}}, minStyle, basis)
+			minChildW = max(minChildW, cm)
+		}
+	}
+	minStyle.width = px(minChildW)
+
+	savedOps := len(l.ops)
+	savedAbs := len(l.absolute)
+	savedHidden := l.activeHidden
+	l.activeHidden = s.visibilityHidden
+	endY := l.blockStyled(n, 0, 0, minChildW, int(math.Round(parentH)), minStyle)
+	l.activeHidden = savedHidden
+	if savedOps < len(l.ops) {
+		it.subOps = append([]operation(nil), l.ops[savedOps+1:]...)
+		l.ops = l.ops[:savedOps]
+	}
+	if savedAbs < len(l.absolute) {
+		for _, ab := range l.absolute[savedAbs:] {
+			it.subAbs = append(it.subAbs, capturedAbsBox{
+				box:       ab,
+				relAnchor: ab.anchor - (savedOps + 1),
+			})
+		}
+		l.absolute = l.absolute[:savedAbs]
+	}
+
+	actualW := 0
+	foundBase := false
+	baseAsc := 0.0
+	for _, op := range it.subOps {
+		if op.box.Tag == "position-anchor" {
+			continue
+		}
+		actualW = max(actualW, op.box.Bounds.Max.X)
+		if !foundBase && op.box.Tag == "text" && op.box.Baseline > 0 {
+			baseAsc = float64(op.box.Bounds.Min.Y + op.box.Baseline)
+			foundBase = true
+		}
+	}
+	h := float64(max(0, endY))
+	if !foundBase {
+		baseAsc = h
+	}
+	it.minInline = float64(max(0, min(minW, actualW)))
+	if actualW > 0 && it.minInline == 0 {
+		it.minInline = float64(actualW)
+	}
+	it.maxInline = float64(max(actualW, prefW))
+	it.inlineSize = float64(actualW)
+	it.ascent = baseAsc
+	it.descent = h - baseAsc
+	it.inkAscent = it.ascent
+	it.inkDescent = it.descent
+	return it
+}
+
+func styleWithDisplay(s style, disp string) style {
+	s.display = disp
+	return s
+}
+
+func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, stretch mathStretchConstraint) *mathItem {
+	// Family 4a: basic operator measurement via token layout (extended with Operator Dictionary,
+	// RTL glyph mirroring, largeop, and stretchy variants/assemblies in Families 4b & 4g).
+	_ = stretch
+	return l.layoutMathToken(n, s, availW, parentH)
+}
+
+func (l *layout) layoutMathSpace(n *node, s style, availW, parentH float64) *mathItem {
+	it := &mathItem{node: n, style: s}
+	mf := l.firstMathFont(s)
+	reqAsc := 0.0
+	if hAttr, ok := n.attrs["height"]; ok {
+		if hl, valid := parseStrictLength(hAttr, true, false); valid {
+			cl := s.computeMathLen(hl, mf)
+			if v, ok := resolveFloatLength(cl, -1); ok && v > 0 {
+				reqAsc = v
+			}
+		}
+	}
+	reqW := 0.0
+	if v, ok := resolveFloatLength(s.width, availW); ok && v > 0 {
+		reqW = v
+	}
+	reqBlock := 0.0
+	if v, ok := resolveFloatLength(s.height, parentH); ok && v > 0 {
+		reqBlock = v
+	}
+	it.minInline = reqW
+	it.maxInline = reqW
+	it.inlineSize = reqW
+	it.ascent = reqAsc
+	it.descent = reqBlock - reqAsc
+	it.inkAscent = it.ascent
+	it.inkDescent = it.descent
+	return it
+}
+
+func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stretch mathStretchConstraint, isMathRoot bool) *mathItem {
+	it := &mathItem{node: n, style: s}
+	_ = stretch
+	_ = isMathRoot
+
+	type rawChild struct {
+		item      *mathItem
+		outOfFlow bool
+	}
+	var all []rawChild
+	var inFlow []*mathItem
+
+	for _, c := range n.children {
+		if c.tag == "" || c.pseudo != "" {
+			continue
+		}
+		cs := l.mathStyled(c, s)
+		if cs.display == "none" {
+			continue
+		}
+		if cs.position == "absolute" {
+			oofItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
+			all = append(all, rawChild{item: oofItem, outOfFlow: true})
+			continue
+		}
+		chItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
+		all = append(all, rawChild{item: chItem, outOfFlow: false})
+		inFlow = append(inFlow, chItem)
+	}
+
+	maxAsc, maxDesc := 0.0, 0.0
+	maxInkAsc, maxInkDesc := 0.0, 0.0
+	minW, maxW, curX := 0.0, 0.0, 0.0
+	for _, ch := range inFlow {
+		maxAsc = max(maxAsc, ch.ascent)
+		maxDesc = max(maxDesc, ch.descent)
+		maxInkAsc = max(maxInkAsc, ch.inkAscent)
+		maxInkDesc = max(maxInkDesc, ch.inkDescent)
+		minW += ch.minInline
+		maxW += ch.maxInline
+	}
+
+	inlineOffsets := make([]float64, len(inFlow))
+	for i, ch := range inFlow {
+		inlineOffsets[i] = curX
+		curX += ch.inlineSize
+	}
+	totalInline := curX
+
+	it.minInline = minW
+	it.maxInline = maxW
+	it.inlineSize = totalInline
+	it.ascent = maxAsc
+	it.descent = maxDesc
+	it.inkAscent = maxInkAsc
+	it.inkDescent = maxInkDesc
+
+	inIdx := 0
+	for _, rc := range all {
+		if rc.outOfFlow {
+			it.children = append(it.children, placedMathChild{item: rc.item, outOfFlow: true})
+			continue
+		}
+		off := inlineOffsets[inIdx]
+		inIdx++
+		dx := off
+		if s.direction == "rtl" {
+			dx = totalInline - (off + rc.item.inlineSize)
+		}
+		dy := maxAsc - rc.item.ascent
+		it.children = append(it.children, placedMathChild{item: rc.item, dx: dx, dy: dy})
+	}
+	return it
+}
+
+func (l *layout) emitOutOfFlowMathChild(it *mathItem, staticX, staticY float64, depth int, cbW, cbH float64) {
+	s := it.style
+	mx, my := staticX, staticY
+	cb := l.frame.initial
+	if s.fixed {
+		cb = image.Rect(0, 0, l.opts.Width, viewportHeight(l.opts))
+	}
+	hasLeft := s.inset[3].unit != lengthUnset && s.inset[3].unit != lengthAuto
+	hasRight := s.inset[1].unit != lengthUnset && s.inset[1].unit != lengthAuto
+	hasTop := s.inset[0].unit != lengthUnset && s.inset[0].unit != lengthAuto
+	hasBottom := s.inset[2].unit != lengthUnset && s.inset[2].unit != lengthAuto
+	if hasLeft {
+		if v, ok := resolveFloatLength(s.inset[3], float64(cb.Dx())); ok {
+			mx = float64(cb.Min.X) + v
+		}
+	} else if hasRight && cb.Dx() > 0 {
+		if v, ok := resolveFloatLength(s.inset[1], float64(cb.Dx())); ok {
+			mx = float64(cb.Max.X) - v - it.inlineSize
+		}
+	}
+	if hasTop {
+		if v, ok := resolveFloatLength(s.inset[0], float64(cb.Dy())); ok {
+			my = float64(cb.Min.Y) + v
+		}
+	} else if hasBottom && cb.Dy() > 0 {
+		if v, ok := resolveFloatLength(s.inset[2], float64(cb.Dy())); ok {
+			my = float64(cb.Max.Y) - v - it.blockSize()
+		}
+	}
+	l.emitMathItem(it, mx, my, depth, cbW, cbH)
+}
+
+func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth int, cbW, cbH float64) {
+	if l.err != nil || it == nil {
+		return
+	}
+	s := it.style
+	prevHidden := l.activeHidden
+	l.activeHidden = s.visibilityHidden
+	defer func() { l.activeHidden = prevHidden }()
+
+	if it.node != nil {
+		if name := anchorName(it.node); name != "" {
+			prevSrc := l.activeSource
+			l.activeSource = name
+			defer func() { l.activeSource = prevSrc }()
+		}
+	}
+
+	m, b, p := it.margin, it.border, it.padding
+	bx0 := mx + m[3]
+	by0 := my + m[0]
+	bw := it.contentW + p[1] + p[3] + b[1] + b[3]
+	bh := it.contentH + p[0] + p[2] + b[0] + b[2]
+
+	if s.position == "relative" {
+		shift := relativeOffset(s, int(math.Round(cbW)), int(math.Round(cbH)))
+		bx0 += float64(shift.X)
+		by0 += float64(shift.Y)
+	}
+
+	borderRect := image.Rect(
+		int(math.Round(bx0)),
+		int(math.Round(by0)),
+		int(math.Round(bx0+bw)),
+		int(math.Round(by0+bh)),
+	)
+
+	opStart := len(l.ops)
+	var elemFrame *positionFrame
+	if s.position == "relative" || s.position == "absolute" {
+		prevFrame := l.frame
+		elemFrame = &positionFrame{
+			parent:     prevFrame,
+			node:       it.node,
+			op:         opStart,
+			zIndex:     s.zIndex,
+			border:     s.bw,
+			containing: true,
+			initial:    borderRect,
+		}
+		prevFrame.children = append(prevFrame.children, elemFrame)
+		l.frame = elemFrame
+		defer func() { l.frame = prevFrame }()
+	}
+
+	nextDepth := depth
+	if !it.anon && it.node != nil && it.node.mathNS {
+		bg := s.bg
+		if s.hidden {
+			bg = color.RGBA{}
+		}
+		anchor := anchorName(it.node)
+		srcID := anchor
+		if srcID == "" {
+			srcID = l.activeSource
+		}
+		box := Box{
+			Bounds:    borderRect,
+			Tag:       it.node.tag,
+			Anchor:    anchor,
+			SourceID:  srcID,
+			Color:     bg,
+			LinkID:    s.linkID,
+			MathDepth: depth,
+			radii:     s.rounded(borderRect),
+		}
+		var bgImg image.Image
+		if !s.hidden && s.bgImage != "" && s.bgImage != "none" && borderRect.Dx() > 0 && borderRect.Dy() > 0 {
+			bgImg = l.renderBackgroundImage(borderRect.Dx(), borderRect.Dy(), s)
+		}
+		l.add(box, bgImg)
+		nextDepth = depth + 1
+	}
+
+	cx := bx0 + b[3] + p[3] + it.mathShiftX
+	cy := by0 + b[0] + p[0]
+
+	// Emit token glyphs / text
+	if it.glyphPaint != nil && !s.hidden && s.fg.A > 0 {
+		gp := *it.glyphPaint
+		gp.relX += cx - float64(borderRect.Min.X)
+		gp.relY += cy - float64(borderRect.Min.Y)
+		inkPad := int(math.Ceil(gp.ppemPx)) + 4
+		inkRect := borderRect.Inset(-inkPad)
+		l.ops = append(l.ops, operation{
+			box: Box{
+				Bounds:    borderRect,
+				InkBounds: inkRect,
+				Tag:       "glyph",
+				Color:     s.fg,
+				LinkID:    s.linkID,
+				SourceID:  l.activeSource,
+			},
+			mathGlyphs: &gp,
+			owner:      l.frame,
+		})
+		if s.underline {
+			uy := int(math.Round(cy + it.contentAscent + 1))
+			l.add(Box{Bounds: image.Rect(int(math.Round(cx)), uy, int(math.Round(cx+it.inlineSize-(m[1]+m[3]+b[1]+b[3]+p[1]+p[3]))), uy+1), Color: s.fg, Tag: "underline", LinkID: s.linkID}, nil)
+		}
+	} else if it.textStr != "" && !s.hidden && s.fg.A > 0 {
+		tx0 := int(math.Round(cx))
+		ty0 := int(math.Round(cy))
+		tx1 := int(math.Round(cx + it.textW))
+		ty1 := int(math.Round(cy + it.contentH))
+		l.add(Box{
+			Bounds:     image.Rect(tx0, ty0, max(tx0, tx1), max(ty0, ty1)),
+			Tag:        "text",
+			Text:       it.textStr,
+			Baseline:   int(math.Round(it.textBase)),
+			FontSize:   max(1, int(math.Round(s.mathFontSize))),
+			Bold:       s.bold,
+			Italic:     s.italic,
+			Underline:  s.underline,
+			Strike:     s.strike,
+			Monospace:  s.mono,
+			FontFamily: s.family,
+			Color:      s.fg,
+			LinkID:     s.linkID,
+		}, nil)
+	}
+
+	// Emit captured non-math sub-operations (HTML integration points, <mtable>, etc.)
+	if len(it.subOps) > 0 {
+		baseOp := len(l.ops)
+		dx := int(math.Round(cx))
+		dy := int(math.Round(cy))
+		for _, op := range it.subOps {
+			cpOp := op
+			cpOp.box.translate(image.Pt(dx, dy))
+			cpOp.owner = l.frame
+			l.ops = append(l.ops, cpOp)
+		}
+		for _, cab := range it.subAbs {
+			ab := cab.box
+			ab.anchor = max(baseOp, min(len(l.ops)-1, baseOp+cab.relAnchor))
+			if !ab.style.fixed && elemFrame != nil {
+				ab.scope = elemFrame
+			}
+			l.absolute = append(l.absolute, ab)
+		}
+	}
+
+	// Emit children in DOM order
+	rawCX := bx0 + b[3] + p[3]
+	rawCY := by0 + b[0] + p[0]
+	for _, ch := range it.children {
+		if ch.outOfFlow {
+			l.emitOutOfFlowMathChild(ch.item, rawCX, rawCY, nextDepth, it.contentW, it.contentH)
+			continue
+		}
+		l.emitMathItem(ch.item, cx+ch.dx, cy+ch.dy, nextDepth, it.contentW, it.contentH)
+	}
+
+	// Emit extra graphical items (fraction bar, radical overbar) per §3.1.4
+	if !s.hidden {
+		for _, r := range it.extraRules {
+			if r.col.A == 0 || r.w <= 0 || r.h <= 0 {
+				continue
+			}
+			rx0 := int(math.Round(rawCX + r.x))
+			ry0 := int(math.Round(rawCY + r.y))
+			rw := max(1, int(math.Round(r.w)))
+			rh := max(1, int(math.Round(r.h)))
+			l.add(Box{Bounds: image.Rect(rx0, ry0, rx0+rw, ry0+rh), Color: r.col, Tag: "rule", LinkID: s.linkID}, nil)
+		}
+	}
+
+	// Clip overflow if hidden/clip
+	if s.overflow == "hidden" || s.overflow == "clip" {
+		clip := image.Rect(
+			borderRect.Min.X+s.bw[3],
+			borderRect.Min.Y+s.bw[0],
+			borderRect.Max.X-s.bw[1],
+			borderRect.Max.Y-s.bw[2],
+		)
+		if clip.Empty() {
+			clip = image.Rect(-1, -1, 0, 0)
+		}
+		for idx := opStart + 1; idx < len(l.ops); idx++ {
+			if l.ops[idx].box.Clip.Empty() {
+				l.ops[idx].box.Clip = clip
+			} else {
+				inter := l.ops[idx].box.Clip.Intersect(clip)
+				if inter.Empty() {
+					inter = image.Rect(-1, -1, 0, 0)
+				}
+				l.ops[idx].box.Clip = inter
+			}
+		}
+	}
+
+	if !it.anon && !s.hidden && s.hasBorder() {
+		l.paintBorders(borderRect, s)
+	}
+}

@@ -214,7 +214,7 @@ func supportsLonghand(k, v string) bool {
 		_, ok := parseInset(v)
 		return ok
 	case "font-size":
-		if oneOf(v, "xx-small x-small small medium large x-large xx-large smaller larger") {
+		if v == "math" || oneOf(v, "xx-small x-small small medium large x-large xx-large smaller larger") {
 			return true
 		}
 		_, ok := parseLength(v, false, false)
@@ -266,7 +266,14 @@ func supportsLonghand(k, v string) bool {
 		n, e := strconv.ParseFloat(v, 64)
 		return ok || e == nil && n >= 0 && n <= 1000
 	case "text-transform":
-		return oneOf(v, "none uppercase lowercase capitalize")
+		return oneOf(v, "none uppercase lowercase capitalize math-auto")
+	case "direction":
+		return oneOf(v, "ltr rtl")
+	case "math-style", "math-shift":
+		return oneOf(v, "normal compact")
+	case "math-depth":
+		_, ok := parseMathDepthValue(v, 0, "normal")
+		return ok
 	case "text-align":
 		return oneOf(v, "left right center justify start end")
 	case "white-space":
@@ -380,11 +387,14 @@ func oneOf(v, values string) bool {
 	return false
 }
 func supportedDisplay(v string) bool {
-	return oneOf(v, "none block inline inline-block flex inline-flex grid inline-grid -webkit-box -webkit-inline-box")
+	_, ok := normalizeDisplayValue(v)
+	return ok
 }
 func supportedPosition(v string) bool { return oneOf(v, "static relative absolute fixed") }
 func supportedProperty(k string) bool {
 	switch k {
+	case "direction", "math-style", "math-shift", "math-depth":
+		return true
 	case "background-image", "background-size", "background-position", "background-position-x", "background-position-y", "background-repeat", "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius", "border-collapse", "border-spacing", "font-family", "word-spacing", "letter-spacing", "text-indent", "list-style-type", "caption-side", "text-overflow", "text-decoration-line", "justify-items", "justify-self", "float", "clear", "grid-column-start", "grid-column-end", "overflow-wrap", "word-wrap", "fill", "stroke", "object-fit", "vertical-align":
 		return true
 	case "display", "position", "color", "background-color", "width", "height", "min-width", "min-height", "max-width", "max-height", "top", "right", "bottom", "left", "font-size", "font-weight", "font-style", "font-variant", "line-height", "margin-top", "margin-right", "margin-bottom", "margin-left", "padding-top", "padding-right", "padding-bottom", "padding-left", "row-gap", "column-gap", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "z-index", "opacity", "aspect-ratio", "grid-template-columns", "text-transform", "text-align", "white-space", "visibility", "box-sizing", "overflow", "overflow-x", "overflow-y", "flex-direction", "flex-wrap", "justify-content", "align-items", "flex-grow", "flex-shrink", "flex-basis", "color-scheme", "content":

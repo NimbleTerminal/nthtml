@@ -171,7 +171,7 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			}
 			return nil
 		}
-		if n.tag == "pre" || s.display != "inline" && s.display != "inline-block" && (s.whiteSpace != parent.whiteSpace || s.overflowWrap != parent.overflowWrap) && n.tag != "table" {
+		if n.tag == "pre" || s.display != "inline" && s.display != "inline-block" && s.display != "inline math" && s.display != "inline-table" && (s.whiteSpace != parent.whiteSpace || s.overflowWrap != parent.overflowWrap) && n.tag != "table" {
 			if err := f.flush(); err != nil {
 				return err
 			}

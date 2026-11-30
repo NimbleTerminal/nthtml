@@ -39,7 +39,10 @@ type style struct {
 	inset                                      [4]cssLength
 	borderSet                                  [4]bool
 	borderStyle                                [4]string
-	rootSize                                   int
+	rootSize, rootLine                         int
+	direction, mathStyle, mathShift            string
+	mathDepth                                  int
+	mathFontSize                               float64
 	minWidth, minHeight, maxHeight             cssLength
 	textIndent                                 cssLength
 	whiteSpace, overflowWrap, textTransform    string
@@ -198,7 +201,7 @@ func isCSSKeyword(v string) bool {
 
 func isInheritedProperty(k string) bool {
 	switch k {
-	case "color", "font-family", "font-size", "font-style", "font-variant", "font-weight", "line-height", "word-spacing", "letter-spacing", "text-indent", "text-transform", "list-style-type", "caption-side", "white-space", "overflow-wrap", "word-wrap", "border-collapse", "border-spacing", "text-align", "visibility":
+	case "color", "direction", "font-family", "font-size", "font-style", "font-variant", "font-weight", "line-height", "math-depth", "math-shift", "math-style", "word-spacing", "letter-spacing", "text-indent", "text-transform", "list-style-type", "caption-side", "white-space", "overflow-wrap", "word-wrap", "border-collapse", "border-spacing", "text-align", "visibility":
 		return true
 	}
 	return false
@@ -286,7 +289,7 @@ func logicalAliases(k string) []string {
 	case "inset-inline":
 		return []string{"left", "right"}
 	}
-	for _, m := range [...]struct{ logical, physical string }{{"border-block-start", "border-top"}, {"border-block-end", "border-bottom"}, {"border-inline-start", "border-left"}, {"border-inline-end", "border-right"}} {
+	for _, m := range [...]struct{ logical, physical string }{{"border-block-start", "border-top"}, {"border-block-end", "border-bottom"}} {
 		if rest, ok := strings.CutPrefix(k, m.logical); ok && (rest == "" || rest == "-width" || rest == "-style" || rest == "-color") {
 			return []string{m.physical + rest}
 		}
@@ -294,7 +297,7 @@ func logicalAliases(k string) []string {
 	for _, m := range [...]struct {
 		logical  string
 		physical [2]string
-	}{{"border-block", [2]string{"border-top", "border-bottom"}}, {"border-inline", [2]string{"border-left", "border-right"}}} {
+	}{{"border-block", [2]string{"border-top", "border-bottom"}}} {
 		if rest, ok := strings.CutPrefix(k, m.logical); ok && (rest == "" || rest == "-width" || rest == "-style" || rest == "-color") {
 			return []string{m.physical[0] + rest, m.physical[1] + rest}
 		}
@@ -909,10 +912,29 @@ func declarations(s string) map[string]string {
 			}
 		}
 		if k == "font-size" {
-			if _, ok := fontSizeKeyword(v, 16); !ok {
-				if _, ok := parseLength(v, false, false); !ok {
-					continue
+			if !asciiEqualFold(v, "math") {
+				if _, ok := fontSizeKeyword(v, 16); !ok {
+					if _, ok := parseLength(v, false, false); !ok {
+						continue
+					}
 				}
+			}
+		}
+		if k == "direction" {
+			v = asciiLower(v)
+			if v != "ltr" && v != "rtl" {
+				continue
+			}
+		}
+		if k == "math-style" || k == "math-shift" {
+			v = asciiLower(v)
+			if v != "normal" && v != "compact" {
+				continue
+			}
+		}
+		if k == "math-depth" {
+			if _, ok := parseMathDepthValue(v, 0, "normal"); !ok {
+				continue
 			}
 		}
 		if k == "line-height" {
@@ -981,6 +1003,10 @@ func declarations(s string) map[string]string {
 					put(side, sides[j])
 				} else {
 					put(k+"-"+side, sides[j])
+					if j == 1 || j == 3 {
+						delete(m, "\x02"+k+"-is")
+						delete(m, "\x02"+k+"-ie")
+					}
 				}
 			}
 		case "margin-block", "padding-block", "margin-inline", "padding-inline":
@@ -1017,6 +1043,8 @@ func declarations(s string) map[string]string {
 			} else {
 				put(base+"-left", first)
 				put(base+"-right", second)
+				put("\x02"+base+"-is", first)
+				put("\x02"+base+"-ie", second)
 			}
 		case "margin-block-start", "margin-block-end", "margin-inline-start", "margin-inline-end":
 			if _, ok := parseInset(v); !ok {
@@ -1029,8 +1057,10 @@ func declarations(s string) map[string]string {
 				put("margin-bottom", v)
 			case "margin-inline-start":
 				put("margin-left", v)
+				put("\x02margin-is", v)
 			case "margin-inline-end":
 				put("margin-right", v)
+				put("\x02margin-ie", v)
 			}
 		case "padding-block-start", "padding-block-end", "padding-inline-start", "padding-inline-end":
 			if _, ok := parseLength(v, false, false); !ok {
@@ -1043,8 +1073,63 @@ func declarations(s string) map[string]string {
 				put("padding-bottom", v)
 			case "padding-inline-start":
 				put("padding-left", v)
+				put("\x02padding-is", v)
 			case "padding-inline-end":
 				put("padding-right", v)
+				put("\x02padding-ie", v)
+			}
+		case "border-inline", "border-inline-start", "border-inline-end":
+			if values, ok := borderValues(v); ok {
+				for sub, value := range values {
+					if k == "border-inline" || k == "border-inline-start" {
+						put("border-left-"+sub, value)
+						put("\x02bis-"+sub, value)
+					}
+					if k == "border-inline" || k == "border-inline-end" {
+						put("border-right-"+sub, value)
+						put("\x02bie-"+sub, value)
+					}
+				}
+			}
+		case "border-inline-width", "border-inline-style", "border-inline-color",
+			"border-inline-start-width", "border-inline-start-style", "border-inline-start-color",
+			"border-inline-end-width", "border-inline-end-style", "border-inline-end-color":
+			sub := "color"
+			if strings.HasSuffix(k, "-width") {
+				sub = "width"
+				if _, ok := borderWidth(v); !ok {
+					continue
+				}
+			} else if strings.HasSuffix(k, "-style") {
+				sub = "style"
+				if !isBorderStyle(v) {
+					continue
+				}
+				v = strings.ToLower(v)
+			} else {
+				if _, ok := cssColor(v, color.RGBA{}); !ok {
+					continue
+				}
+			}
+			if strings.HasPrefix(k, "border-inline-start-") {
+				put("border-left-"+sub, v)
+				put("\x02bis-"+sub, v)
+			} else if strings.HasPrefix(k, "border-inline-end-") {
+				put("border-right-"+sub, v)
+				put("\x02bie-"+sub, v)
+			} else {
+				parts, ok := cssTokens(v)
+				if !ok || len(parts) < 1 || len(parts) > 2 {
+					continue
+				}
+				first, second := parts[0], parts[0]
+				if len(parts) == 2 {
+					second = parts[1]
+				}
+				put("border-left-"+sub, first)
+				put("border-right-"+sub, second)
+				put("\x02bis-"+sub, first)
+				put("\x02bie-"+sub, second)
 			}
 		case "border":
 			if values, ok := borderValues(v); ok {
@@ -1052,6 +1137,10 @@ func declarations(s string) map[string]string {
 					for sub, value := range values {
 						put("border-"+side+"-"+sub, value)
 					}
+				}
+				for _, sub := range []string{"width", "style", "color"} {
+					delete(m, "\x02bis-"+sub)
+					delete(m, "\x02bie-"+sub)
 				}
 			}
 		case "border-top", "border-right", "border-bottom", "border-left":
@@ -1286,6 +1375,19 @@ func declarations(s string) map[string]string {
 						continue
 					}
 				}
+			}
+			if k == "margin-left" {
+				delete(m, "\x02margin-is")
+			} else if k == "margin-right" {
+				delete(m, "\x02margin-ie")
+			} else if k == "padding-left" {
+				delete(m, "\x02padding-is")
+			} else if k == "padding-right" {
+				delete(m, "\x02padding-ie")
+			} else if rest, ok := strings.CutPrefix(k, "border-left-"); ok {
+				delete(m, "\x02bis-"+rest)
+			} else if rest, ok := strings.CutPrefix(k, "border-right-"); ok {
+				delete(m, "\x02bie-"+rest)
 			}
 			put(k, v)
 		}
@@ -2067,6 +2169,10 @@ func htmlFontSize(s string) (int, bool) {
 }
 
 func (d *Document) styled(n *node, parent style) style {
+	return d.styledWithMathFont(n, parent, nil, nil)
+}
+
+func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont, resolveSelfMF func(style) *mathFont) style {
 	vw, vh := parent.vw, parent.vh
 	if vw <= 0 {
 		if d != nil && d.cascadedWidth > 0 {
@@ -2078,272 +2184,337 @@ func (d *Document) styled(n *node, parent style) style {
 	if vh <= 0 {
 		vh = 600
 	}
-	s := style{lineMode: parent.lineMode, wordSpacing: parent.wordSpacing, letterSpacing: parent.letterSpacing, textIndent: parent.textIndent, textTransform: parent.textTransform, smallCaps: parent.smallCaps, listStyleType: parent.listStyleType, captionSide: parent.captionSide, rootSize: parent.rootSize, whiteSpace: parent.whiteSpace, overflowWrap: parent.overflowWrap, spacing: parent.spacing, cellPadding: parent.cellPadding, hasCellPadding: parent.hasCellPadding, tableCellBorder: parent.tableCellBorder, centerBlock: parent.centerBlock, collapse: parent.collapse, family: parent.family, italic: parent.italic, underline: parent.underline, strike: parent.strike, lineMultiplier: parent.lineMultiplier, mono: parent.mono, pre: parent.pre, hidden: parent.visibilityHidden, explicitFg: parent.explicitFg, linkID: parent.linkID, size: parent.size, line: parent.line, fg: parent.fg, defaultFg: parent.defaultFg, defaultLink: parent.defaultLink, bold: parent.bold, align: parent.align, flexShrink: 1, display: "inline", vw: vw, vh: vh, opacity: parent.effectiveOpacity(), ownOpacity: 1, opacitySet: parent.opacitySet, svgFill: parent.svgFill, svgStroke: parent.svgStroke}
+	parentDir := parent.direction
+	if parentDir == "" {
+		parentDir = "ltr"
+	}
+	parentMathStyle := parent.mathStyle
+	if parentMathStyle == "" {
+		parentMathStyle = "normal"
+	}
+	parentMathShift := parent.mathShift
+	if parentMathShift == "" {
+		parentMathShift = "normal"
+	}
+	parentMathFS := parent.mathFontSize
+	if parentMathFS <= 0 && parent.size > 0 {
+		parentMathFS = float64(parent.size)
+	}
+	s := style{lineMode: parent.lineMode, wordSpacing: parent.wordSpacing, letterSpacing: parent.letterSpacing, textIndent: parent.textIndent, textTransform: parent.textTransform, smallCaps: parent.smallCaps, listStyleType: parent.listStyleType, captionSide: parent.captionSide, rootSize: parent.rootSize, rootLine: parent.rootLine, direction: parentDir, mathStyle: parentMathStyle, mathShift: parentMathShift, mathDepth: parent.mathDepth, mathFontSize: parentMathFS, whiteSpace: parent.whiteSpace, overflowWrap: parent.overflowWrap, spacing: parent.spacing, cellPadding: parent.cellPadding, hasCellPadding: parent.hasCellPadding, tableCellBorder: parent.tableCellBorder, centerBlock: parent.centerBlock, collapse: parent.collapse, family: parent.family, italic: parent.italic, underline: parent.underline, strike: parent.strike, lineMultiplier: parent.lineMultiplier, mono: parent.mono, pre: parent.pre, hidden: parent.visibilityHidden, explicitFg: parent.explicitFg, linkID: parent.linkID, size: parent.size, line: parent.line, fg: parent.fg, defaultFg: parent.defaultFg, defaultLink: parent.defaultLink, bold: parent.bold, align: parent.align, flexShrink: 1, display: "inline", vw: vw, vh: vh, opacity: parent.effectiveOpacity(), ownOpacity: 1, opacitySet: parent.opacitySet, svgFill: parent.svgFill, svgStroke: parent.svgStroke}
 	fgInherited := true
 	rawBW := [4]int{3, 3, 3, 3}
-	if n.tag == "svg" {
-		s.width, _ = parseLength(n.attrs["width"], true, false)
-		s.height, _ = parseLength(n.attrs["height"], true, false)
+	uaFontSizeMath := false
+	var uaPaddingInline cssLength
+	var hasUAPaddingInline bool
+	var presMathSize cssLength
+	var hasPresMathSize bool
+
+	if asciiEqualFold(n.attrs["dir"], "rtl") {
+		s.direction = "rtl"
+	} else if asciiEqualFold(n.attrs["dir"], "ltr") {
+		s.direction = "ltr"
 	}
-	switch n.tag {
-	case "document", "html", "body", "address", "article", "aside", "blockquote", "center", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "legend", "li", "listing", "main", "menu", "nav", "ol", "p", "plaintext", "pre", "search", "section", "summary", "ul", "xmp", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption":
-		s.display = "block"
-	case "area", "base", "basefont", "datalist", "head", "link", "meta", "noembed", "noframes", "param", "rp", "script", "style", "template", "title", "colgroup", "col":
-		s.display = "none"
-	}
-	switch n.tag {
-	case "h1":
-		s.size = 32
-		if parent.lineMode == 0 {
-			s.line = 40
-		}
-		s.bold = true
-		s.margin = [4]cssLength{px(12), {}, px(12), {}}
-	case "h2":
-		s.size = 24
-		if parent.lineMode == 0 {
-			s.line = 32
-		}
-		s.bold = true
-		s.margin = [4]cssLength{px(10), {}, px(10), {}}
-	case "h3":
-		s.size = 20
-		if parent.lineMode == 0 {
-			s.line = 28
-		}
-		s.bold = true
-		s.margin = [4]cssLength{px(8), {}, px(8), {}}
-	case "h4":
-		s.size = 16
-		if parent.lineMode == 0 {
-			s.line = 22
-		}
-		s.bold = true
-		s.margin = [4]cssLength{px(8), {}, px(8), {}}
-	case "h5":
-		s.size = 14
-		if parent.lineMode == 0 {
-			s.line = 20
-		}
-		s.bold = true
-		s.margin = [4]cssLength{px(8), {}, px(8), {}}
-	case "h6":
-		s.size = 12
-		if parent.lineMode == 0 {
-			s.line = 18
-		}
-		s.bold = true
-		s.margin = [4]cssLength{px(8), {}, px(8), {}}
-	case "body":
-		s.margin = uniform(8)
-	case "p", "dl":
-		s.margin = [4]cssLength{{value: 1, unit: lengthEM}, {}, {value: 1, unit: lengthEM}, {}}
-	case "blockquote":
-		s.margin = [4]cssLength{{value: 1, unit: lengthEM}, px(40), {value: 1, unit: lengthEM}, px(40)}
-	case "dt":
-		s.bold = true
-	case "dd":
-		s.margin = [4]cssLength{{}, {}, {}, px(40)}
-	case "hr":
-		s.margin = [4]cssLength{px(8), {}, px(8), {}}
-		s.height = px(1)
-		s.bg = color.RGBA{180, 188, 200, 255}
-	case "ul", "ol":
-		s.margin = [4]cssLength{px(8), {}, px(8), {}}
-	case "center":
-		s.align = "center"
-		s.centerBlock = true
-	case "table":
-		s.align = ""
-		s.centerBlock = false
-		s.vertical = "middle"
-		s.hasCellPadding = false
-		s.cellPadding = 0
-		s.tableCellBorder = false
-		if cs := strings.TrimSpace(n.attrs["cellspacing"]); cs != "" {
-			if v, err := strconv.Atoi(strings.TrimSuffix(strings.ToLower(cs), "px")); err == nil && v >= 0 && v <= 256 {
-				s.spacing = [2]int{v, v}
+
+	if n.mathNS {
+		applyMathMLUARules(n, parent, &s, &rawBW, &uaFontSizeMath, &uaPaddingInline, &hasUAPaddingInline)
+		applyMathMLPresentationalHints(n, parent, &s, &fgInherited, &presMathSize, &hasPresMathSize)
+		if n.tag == "a" {
+			s.linkID = 0
+			if SafeURL(n.attrs["href"]) != "" {
+				s.linkID = n.id
+				s.underline = true
+				fgInherited = false
+				if s.defaultLink.A > 0 {
+					s.fg = s.defaultLink
+					s.explicitFg = true
+				} else {
+					s.fg = color.RGBA{40, 92, 186, 255}
+					s.explicitFg = false
+				}
 			}
 		}
-		if cp := strings.TrimSpace(n.attrs["cellpadding"]); cp != "" {
-			if v, err := strconv.Atoi(strings.TrimSuffix(strings.ToLower(cp), "px")); err == nil && v >= 0 && v <= 256 {
-				s.hasCellPadding = true
-				s.cellPadding = v
-			}
+		if value, ok := n.attrs["hidden"]; ok && !strings.EqualFold(value, "until-found") {
+			s.display = "none"
 		}
-		if bAttr, hasB := n.attrs["border"]; hasB {
-			bTrim := strings.TrimSpace(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(bAttr)), "px"))
-			v, err := strconv.Atoi(bTrim)
-			if bTrim == "" || (err == nil && v > 0) {
-				s.tableCellBorder = true
+		if hasAttr(n, "popover") && !n.popoverOpen {
+			s.display = "none"
+		}
+	} else {
+		if n.tag == "svg" {
+			s.width, _ = parseLength(n.attrs["width"], true, false)
+			s.height, _ = parseLength(n.attrs["height"], true, false)
+		}
+		switch n.tag {
+		case "document", "html", "body", "address", "article", "aside", "blockquote", "center", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "legend", "li", "listing", "main", "menu", "nav", "ol", "p", "plaintext", "pre", "search", "section", "summary", "ul", "xmp", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption":
+			s.display = "block"
+		case "area", "base", "basefont", "datalist", "head", "link", "meta", "noembed", "noframes", "param", "rp", "script", "style", "template", "title", "colgroup", "col":
+			s.display = "none"
+		}
+		switch n.tag {
+		case "h1":
+			s.size = 32
+			if parent.lineMode == 0 {
+				s.line = 40
+			}
+			s.bold = true
+			s.margin = [4]cssLength{px(12), {}, px(12), {}}
+		case "h2":
+			s.size = 24
+			if parent.lineMode == 0 {
+				s.line = 32
+			}
+			s.bold = true
+			s.margin = [4]cssLength{px(10), {}, px(10), {}}
+		case "h3":
+			s.size = 20
+			if parent.lineMode == 0 {
+				s.line = 28
+			}
+			s.bold = true
+			s.margin = [4]cssLength{px(8), {}, px(8), {}}
+		case "h4":
+			s.size = 16
+			if parent.lineMode == 0 {
+				s.line = 22
+			}
+			s.bold = true
+			s.margin = [4]cssLength{px(8), {}, px(8), {}}
+		case "h5":
+			s.size = 14
+			if parent.lineMode == 0 {
+				s.line = 20
+			}
+			s.bold = true
+			s.margin = [4]cssLength{px(8), {}, px(8), {}}
+		case "h6":
+			s.size = 12
+			if parent.lineMode == 0 {
+				s.line = 18
+			}
+			s.bold = true
+			s.margin = [4]cssLength{px(8), {}, px(8), {}}
+		case "body":
+			s.margin = uniform(8)
+		case "p", "dl":
+			s.margin = [4]cssLength{{value: 1, unit: lengthEM}, {}, {value: 1, unit: lengthEM}, {}}
+		case "blockquote":
+			s.margin = [4]cssLength{{value: 1, unit: lengthEM}, px(40), {value: 1, unit: lengthEM}, px(40)}
+		case "dt":
+			s.bold = true
+		case "dd":
+			s.margin = [4]cssLength{{}, {}, {}, px(40)}
+		case "hr":
+			s.margin = [4]cssLength{px(8), {}, px(8), {}}
+			s.height = px(1)
+			s.bg = color.RGBA{180, 188, 200, 255}
+		case "ul", "ol":
+			s.margin = [4]cssLength{px(8), {}, px(8), {}}
+		case "center":
+			s.align = "center"
+			s.centerBlock = true
+		case "table":
+			s.align = ""
+			s.centerBlock = false
+			s.vertical = "middle"
+			s.hasCellPadding = false
+			s.cellPadding = 0
+			s.tableCellBorder = false
+			if cs := strings.TrimSpace(n.attrs["cellspacing"]); cs != "" {
+				if v, err := strconv.Atoi(strings.TrimSuffix(strings.ToLower(cs), "px")); err == nil && v >= 0 && v <= 256 {
+					s.spacing = [2]int{v, v}
+				}
+			}
+			if cp := strings.TrimSpace(n.attrs["cellpadding"]); cp != "" {
+				if v, err := strconv.Atoi(strings.TrimSuffix(strings.ToLower(cp), "px")); err == nil && v >= 0 && v <= 256 {
+					s.hasCellPadding = true
+					s.cellPadding = v
+				}
+			}
+			if bAttr, hasB := n.attrs["border"]; hasB {
+				bTrim := strings.TrimSpace(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(bAttr)), "px"))
+				v, err := strconv.Atoi(bTrim)
+				if bTrim == "" || (err == nil && v > 0) {
+					s.tableCellBorder = true
+					rawBW = [4]int{1, 1, 1, 1}
+					s.borderStyle = [4]string{"solid", "solid", "solid", "solid"}
+				}
+			}
+		case "thead", "tbody", "tfoot", "tr":
+			s.vertical = parent.vertical
+		case "td", "th":
+			s.vertical = parent.vertical
+			if parent.hasCellPadding {
+				s.padding = uniform(parent.cellPadding)
+			} else {
+				s.padding = [4]cssLength{{}, px(4), {}, px(4)}
+			}
+			if parent.tableCellBorder {
 				rawBW = [4]int{1, 1, 1, 1}
 				s.borderStyle = [4]string{"solid", "solid", "solid", "solid"}
 			}
 		}
-	case "thead", "tbody", "tfoot", "tr":
-		s.vertical = parent.vertical
-	case "td", "th":
-		s.vertical = parent.vertical
-		if parent.hasCellPadding {
-			s.padding = uniform(parent.cellPadding)
-		} else {
-			s.padding = [4]cssLength{{}, px(4), {}, px(4)}
-		}
-		if parent.tableCellBorder {
-			rawBW = [4]int{1, 1, 1, 1}
-			s.borderStyle = [4]string{"solid", "solid", "solid", "solid"}
-		}
-	}
-	replacedDefaults(n, &s, &rawBW)
-	controlDefaults(n, &s, &rawBW)
-	if value, ok := n.attrs["hidden"]; ok && !strings.EqualFold(value, "until-found") {
-		s.display = "none"
-	}
-	if hasAttr(n, "popover") && !n.popoverOpen && !(n.tag == "dialog" && hasAttr(n, "open")) {
-		s.display = "none"
-	}
-	if n.tag == "dialog" || n.popoverOpen {
-		if !hasAttr(n, "open") && !n.popoverOpen {
+		replacedDefaults(n, &s, &rawBW)
+		controlDefaults(n, &s, &rawBW)
+		if value, ok := n.attrs["hidden"]; ok && !strings.EqualFold(value, "until-found") {
 			s.display = "none"
 		}
-		rawBW = [4]int{1, 1, 1, 1}
-		s.borderStyle = [4]string{"solid", "solid", "solid", "solid"}
-		s.padding = uniform(16)
-	}
-	if parent.centerBlock && s.display == "block" {
-		s.margin[1] = cssLength{unit: lengthAuto}
-		s.margin[3] = cssLength{unit: lengthAuto}
-	}
-	// Presentational HTML attributes (§15.3) apply below any author CSS rule.
-	switch n.tag {
-	case "body", "table", "thead", "tbody", "tfoot", "tr", "td", "th":
-		if c, ok := htmlColor(n.attrs["bgcolor"]); ok {
-			s.bg = c
+		if hasAttr(n, "popover") && !n.popoverOpen && !(n.tag == "dialog" && hasAttr(n, "open")) {
+			s.display = "none"
 		}
-	}
-	if n.tag == "body" {
-		if c, ok := htmlColor(n.attrs["text"]); ok {
-			s.fg = c
-			s.defaultFg = c
-			s.explicitFg = true
-			fgInherited = false
+		if n.tag == "dialog" || n.popoverOpen {
+			if !hasAttr(n, "open") && !n.popoverOpen {
+				s.display = "none"
+			}
+			rawBW = [4]int{1, 1, 1, 1}
+			s.borderStyle = [4]string{"solid", "solid", "solid", "solid"}
+			s.padding = uniform(16)
 		}
-		if c, ok := htmlColor(n.attrs["link"]); ok {
-			s.defaultLink = c
-		}
-	}
-	switch n.tag {
-	case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "tr", "thead", "tbody", "tfoot", "caption":
-		switch al := strings.ToLower(strings.TrimSpace(n.attrs["align"])); al {
-		case "left", "right", "justify":
-			s.align = al
-			s.centerBlock = false
-		case "center":
-			s.align = "center"
-			s.centerBlock = true
-		}
-	case "table":
-		switch strings.ToLower(strings.TrimSpace(n.attrs["align"])) {
-		case "center":
+		if parent.centerBlock && s.display == "block" {
 			s.margin[1] = cssLength{unit: lengthAuto}
 			s.margin[3] = cssLength{unit: lengthAuto}
-		case "left":
-			s.margin[1] = cssLength{unit: lengthAuto}
-			s.margin[3] = cssLength{}
-		case "right":
-			s.margin[1] = cssLength{}
-			s.margin[3] = cssLength{unit: lengthAuto}
 		}
-	}
-	switch n.tag {
-	case "td", "th", "tr", "thead", "tbody", "tfoot":
-		switch val := strings.ToLower(strings.TrimSpace(n.attrs["valign"])); val {
-		case "top", "middle", "bottom", "baseline":
-			s.vertical = val
-		}
-	}
-	switch n.tag {
-	case "table", "td", "th":
-		if w, ok := htmlLength(n.attrs["width"]); ok {
-			s.width = w
-		}
-		if h, ok := htmlLength(n.attrs["height"]); ok {
-			s.height = h
-		}
-	case "tr":
-		if h, ok := htmlLength(n.attrs["height"]); ok {
-			s.height = h
-		}
-	}
-	if n.tag == "font" {
-		if c, ok := htmlColor(n.attrs["color"]); ok {
-			s.fg = c
-			s.explicitFg = true
-			fgInherited = false
-		}
-		if face := strings.TrimSpace(n.attrs["face"]); face != "" {
-			s.family = face
-			s.mono = strings.EqualFold(face, "monospace") || strings.EqualFold(face, "Go Mono") || strings.EqualFold(face, "IBM Plex Mono")
-		}
-		if sz, ok := htmlFontSize(n.attrs["size"]); ok {
-			s.size = sz
-		}
-	}
-	if n.tag == "big" {
-		s.size = max(1, parent.size*6/5)
-	}
-	if n.tag == "small" && parent.size > 0 {
-		s.size = max(1, (parent.size*85+50)/100)
-	}
-	if (n.tag == "sub" || n.tag == "sup") && parent.size > 0 {
-		s.size = max(1, (parent.size*80+50)/100)
-		s.vertical = n.tag
-	}
-	if n.tag == "mark" {
-		s.bg = color.RGBA{255, 243, 163, 255}
-		s.fg = color.RGBA{0, 0, 0, 255}
-		s.explicitFg = true
-		fgInherited = false
-	}
-	if n.tag == "em" || n.tag == "i" || n.tag == "cite" || n.tag == "dfn" || n.tag == "var" || n.tag == "address" {
-		s.italic = true
-	}
-	if n.tag == "u" || n.tag == "ins" || n.tag == "abbr" && hasAttr(n, "title") {
-		s.underline = true
-	}
-	if n.tag == "s" || n.tag == "del" || n.tag == "strike" {
-		s.strike = true
-	}
-	if n.tag == "pre" {
-		s.family = "Go Mono"
-		s.mono = true
-		s.pre = true
-		s.whiteSpace = "pre-wrap"
-		s.margin = [4]cssLength{px(8), {}, px(8), {}}
-	}
-	if n.tag == "code" || n.tag == "kbd" || n.tag == "samp" || n.tag == "tt" {
-		s.family = "Go Mono"
-		s.mono = true
-	}
-	if n.tag == "a" {
-		s.linkID = 0
-		if SafeURL(n.attrs["href"]) != "" {
-			s.linkID = n.id
-			s.underline = true
-			fgInherited = false
-			if s.defaultLink.A > 0 {
-				s.fg = s.defaultLink
-				s.explicitFg = true
-			} else {
-				s.fg = color.RGBA{40, 92, 186, 255}
-				s.explicitFg = false
+		// Presentational HTML attributes (§15.3) apply below any author CSS rule.
+		switch n.tag {
+		case "body", "table", "thead", "tbody", "tfoot", "tr", "td", "th":
+			if c, ok := htmlColor(n.attrs["bgcolor"]); ok {
+				s.bg = c
 			}
 		}
-	}
-	if n.tag == "strong" || n.tag == "b" || n.tag == "th" {
-		s.bold = true
+		if n.tag == "body" {
+			if c, ok := htmlColor(n.attrs["text"]); ok {
+				s.fg = c
+				s.defaultFg = c
+				s.explicitFg = true
+				fgInherited = false
+			}
+			if c, ok := htmlColor(n.attrs["link"]); ok {
+				s.defaultLink = c
+			}
+		}
+		switch n.tag {
+		case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "tr", "thead", "tbody", "tfoot", "caption":
+			switch al := strings.ToLower(strings.TrimSpace(n.attrs["align"])); al {
+			case "left", "right", "justify":
+				s.align = al
+				s.centerBlock = false
+			case "center":
+				s.align = "center"
+				s.centerBlock = true
+			}
+		case "table":
+			switch strings.ToLower(strings.TrimSpace(n.attrs["align"])) {
+			case "center":
+				s.margin[1] = cssLength{unit: lengthAuto}
+				s.margin[3] = cssLength{unit: lengthAuto}
+			case "left":
+				s.margin[1] = cssLength{unit: lengthAuto}
+				s.margin[3] = cssLength{}
+			case "right":
+				s.margin[1] = cssLength{}
+				s.margin[3] = cssLength{unit: lengthAuto}
+			}
+		}
+		switch n.tag {
+		case "td", "th", "tr", "thead", "tbody", "tfoot":
+			switch val := strings.ToLower(strings.TrimSpace(n.attrs["valign"])); val {
+			case "top", "middle", "bottom", "baseline":
+				s.vertical = val
+			}
+		}
+		switch n.tag {
+		case "table", "td", "th":
+			if w, ok := htmlLength(n.attrs["width"]); ok {
+				s.width = w
+			}
+			if h, ok := htmlLength(n.attrs["height"]); ok {
+				s.height = h
+			}
+		case "tr":
+			if h, ok := htmlLength(n.attrs["height"]); ok {
+				s.height = h
+			}
+		}
+		if n.tag == "font" {
+			if c, ok := htmlColor(n.attrs["color"]); ok {
+				s.fg = c
+				s.explicitFg = true
+				fgInherited = false
+			}
+			if face := strings.TrimSpace(n.attrs["face"]); face != "" {
+				s.family = face
+				s.mono = strings.EqualFold(face, "monospace") || strings.EqualFold(face, "Go Mono") || strings.EqualFold(face, "IBM Plex Mono")
+			}
+			if sz, ok := htmlFontSize(n.attrs["size"]); ok {
+				s.size = sz
+			}
+		}
+		if n.tag == "big" {
+			s.size = max(1, parent.size*6/5)
+		}
+		if n.tag == "small" && parent.size > 0 {
+			s.size = max(1, (parent.size*85+50)/100)
+		}
+		if (n.tag == "sub" || n.tag == "sup") && parent.size > 0 {
+			s.size = max(1, (parent.size*80+50)/100)
+			s.vertical = n.tag
+		}
+		if n.tag == "mark" {
+			s.bg = color.RGBA{255, 243, 163, 255}
+			s.fg = color.RGBA{0, 0, 0, 255}
+			s.explicitFg = true
+			fgInherited = false
+		}
+		if n.tag == "em" || n.tag == "i" || n.tag == "cite" || n.tag == "dfn" || n.tag == "var" || n.tag == "address" {
+			s.italic = true
+		}
+		if n.tag == "u" || n.tag == "ins" || n.tag == "abbr" && hasAttr(n, "title") {
+			s.underline = true
+		}
+		if n.tag == "s" || n.tag == "del" || n.tag == "strike" {
+			s.strike = true
+		}
+		if n.tag == "pre" {
+			s.family = "Go Mono"
+			s.mono = true
+			s.pre = true
+			s.whiteSpace = "pre-wrap"
+			s.margin = [4]cssLength{px(8), {}, px(8), {}}
+		}
+		if n.tag == "code" || n.tag == "kbd" || n.tag == "samp" || n.tag == "tt" {
+			s.family = "Go Mono"
+			s.mono = true
+		}
+		if n.tag == "a" {
+			s.linkID = 0
+			if SafeURL(n.attrs["href"]) != "" {
+				s.linkID = n.id
+				s.underline = true
+				fgInherited = false
+				if s.defaultLink.A > 0 {
+					s.fg = s.defaultLink
+					s.explicitFg = true
+				} else {
+					s.fg = color.RGBA{40, 92, 186, 255}
+					s.explicitFg = false
+				}
+			}
+		}
+		if n.tag == "strong" || n.tag == "b" || n.tag == "th" {
+			s.bold = true
+		}
+		s.mathFontSize = float64(s.size)
 	}
 	values := n.decl
+	resolveAuthorMathProps(n, parent, values, &s)
+	if hasUAPaddingInline {
+		if s.direction == "rtl" {
+			s.padding[1] = uaPaddingInline
+			s.padding[3] = uaPaddingInline
+		} else {
+			s.padding[3] = uaPaddingInline
+			s.padding[1] = uaPaddingInline
+		}
+	}
 	if cv := values["color"]; isCSSKeyword(cv) {
 		if resolveCSSKeyword("color", cv) == "inherit" {
 			s.fg = parent.fg
@@ -2364,22 +2535,57 @@ func (d *Document) styled(n *node, parent style) style {
 		fgInherited = !strings.EqualFold(strings.TrimSpace(cv), "currentcolor")
 	}
 	cssSized := false // font-size set by the cascade: line-height: normal follows the new size
-	if fsv := values["font-size"]; isCSSKeyword(fsv) {
-		if resolveCSSKeyword("font-size", fsv) == "inherit" {
-			s.size = parent.size
-		} else {
-			s.size = 16
+	if fsv, hasFSV := values["font-size"]; hasFSV {
+		if isCSSKeyword(fsv) {
+			if resolveCSSKeyword("font-size", fsv) == "inherit" {
+				s.size = parent.size
+				s.mathFontSize = parentMathFS
+			} else {
+				s.size = 16
+				s.mathFontSize = 16
+				cssSized = true
+			}
+		} else if asciiEqualFold(fsv, "math") {
+			s.mathFontSize = scaleMathFontSize(parentMathFS, parent.mathDepth, s.mathDepth, parentMF)
+			s.size = max(1, int(math.Round(s.mathFontSize)))
+			cssSized = true
+		} else if sz, ok := fontSizeKeyword(fsv, parent.size); ok {
+			s.size = sz
+			s.mathFontSize = float64(sz)
+			cssSized = true
+		} else if value, ok := parseLength(fsv, false, false); ok {
+			if n.mathNS {
+				s.mathFontSize = resolveMathFontSizeLength(value, parentMathFS, s.rootSize, s.rootLine, parent.line, s.vw, s.vh, parentMF)
+				if s.mathFontSize <= 0 {
+					s.size = 0
+				} else {
+					s.size = max(1, int(math.Round(s.mathFontSize)))
+				}
+			} else {
+				value = value.computedViewport(parent.size, s.rootSize, s.vw, s.vh)
+				s.size = value.resolve(parent.size, 128)
+				s.mathFontSize = float64(s.size)
+			}
 			cssSized = true
 		}
-	} else if sz, ok := fontSizeKeyword(fsv, parent.size); ok {
-		s.size = sz
+	} else if hasPresMathSize {
+		s.mathFontSize = resolveMathFontSizeLength(presMathSize, parentMathFS, s.rootSize, s.rootLine, parent.line, s.vw, s.vh, parentMF)
+		if s.mathFontSize <= 0 {
+			s.size = 0
+		} else {
+			s.size = max(1, int(math.Round(s.mathFontSize)))
+		}
 		cssSized = true
-	} else if value, ok := parseLength(fsv, false, false); ok {
-		value = value.computedViewport(parent.size, s.rootSize, s.vw, s.vh)
-		s.size = value.resolve(parent.size, 128)
+	} else if uaFontSizeMath {
+		s.mathFontSize = scaleMathFontSize(parentMathFS, parent.mathDepth, s.mathDepth, parentMF)
+		if s.mathFontSize <= 0 {
+			s.size = 0
+		} else {
+			s.size = max(1, int(math.Round(s.mathFontSize)))
+		}
 		cssSized = true
 	}
-	if n.tag == "html" {
+	if n.tag == "html" && !n.mathNS {
 		s.rootSize = s.size
 	}
 	keys := make([]string, 0, len(values))
@@ -2489,13 +2695,15 @@ func (d *Document) styled(n *node, parent style) style {
 			} else if kw == "initial" {
 				s.textTransform = ""
 			} else {
-				switch strings.ToLower(v) {
-				case "uppercase", "lowercase", "capitalize":
-					s.textTransform = strings.ToLower(v)
+				switch asciiLower(v) {
+				case "uppercase", "lowercase", "capitalize", "math-auto":
+					s.textTransform = asciiLower(v)
 				case "none":
 					s.textTransform = ""
 				}
 			}
+		case "direction", "math-style", "math-shift", "math-depth":
+			// Resolved in resolveAuthorMathProps before font-size.
 		case "list-style-type":
 			if kw == "inherit" {
 				s.listStyleType = parent.listStyleType
@@ -2872,15 +3080,11 @@ func (d *Document) styled(n *node, parent style) style {
 			}
 		case "display":
 			if kw == "inherit" {
-				s.display = parent.display
+				s.display = normalizeElementDisplay(n, parent.display)
 			} else if kw == "initial" {
-				s.display = "inline"
-			} else if supportedDisplay(v) && !strings.HasPrefix(v, "-webkit-") {
-				s.display = v
-			} else if v == "-webkit-box" {
-				s.display = "block" // the legacy flexbox used only as a line-clamp container
-			} else if v == "-webkit-inline-box" {
-				s.display = "inline-block"
+				s.display = normalizeElementDisplay(n, "inline")
+			} else if norm, ok := normalizeDisplayValue(v); ok {
+				s.display = normalizeElementDisplay(n, norm)
 			}
 		case "-webkit-line-clamp", "line-clamp":
 			if kw != "" {
@@ -3130,11 +3334,53 @@ func (d *Document) styled(n *node, parent style) style {
 			}
 		}
 	}
-	for i := range s.inset {
-		s.inset[i] = s.computeLen(s.inset[i])
+	var selfMF *mathFont
+	if n.mathNS && resolveSelfMF != nil {
+		selfMF = resolveSelfMF(s)
 	}
-	if n.tag == "document" || n.tag == "html" || n.tag == "li" || n.tag == "caption" || n.tag == "tr" || n.tag == "td" || n.tag == "th" || n.tag == "thead" || n.tag == "tbody" || n.tag == "tfoot" {
+	if s.lineMode == 2 {
+		s.line = min(512, int(float64(s.size)*s.lineMultiplier))
+	} else if s.lineMode == 1 && n.mathNS {
+		if lhv, ok := values["line-height"]; ok && !isCSSKeyword(lhv) && lhv != "normal" && !cssNumber.MatchString(lhv) {
+			if l, ok := parseLength(lhv, false, false); ok {
+				s.line = s.computeMathLen(l, selfMF).resolve(s.size, 512)
+			}
+		}
+	} else if s.lineMode == 0 {
+		switch {
+		case s.size == 0:
+			s.line = 0
+		case cssSized:
+			s.line = normalLine(s.size)
+		default:
+			s.line = max(s.line, s.size+2)
+		}
+	}
+	if n.tag == "html" && !n.mathNS {
+		s.rootLine = s.line
+	}
+	computePropLen := func(l cssLength) cssLength {
+		if n.mathNS {
+			return s.computeMathLen(l, selfMF)
+		}
+		return s.computeLen(l)
+	}
+	if s.direction == "rtl" && len(values) > 0 {
+		applyRTLLogicalOverrides(values, &s, &rawBW, computePropLen)
+	}
+	for i := range s.inset {
+		s.inset[i] = computePropLen(s.inset[i])
+	}
+	if !n.mathNS && (n.tag == "document" || n.tag == "html" || n.tag == "li" || n.tag == "caption" || n.tag == "tr" || n.tag == "td" || n.tag == "th" || n.tag == "thead" || n.tag == "tbody" || n.tag == "tfoot") {
 		s.position = "static"
+		s.floatSide = "none"
+	}
+	if n.mathNS && (n.tag == "mtr" || n.tag == "mtd") {
+		s.position = "static"
+		s.floatSide = "none"
+	}
+	if parent.display == "block math" || parent.display == "inline math" {
+		// MathML Core §2.2.2: float does not apply to children of math layout containers.
 		s.floatSide = "none"
 	}
 	if s.position == "relative" && s.display == "inline" && n.tag != "img" {
@@ -3148,7 +3394,19 @@ func (d *Document) styled(n *node, parent style) style {
 		s.floatSide = "none"
 	}
 	if (s.position == "absolute" || s.floatSide == "left" || s.floatSide == "right") && s.display != "none" {
-		s.display = "block"
+		switch s.display {
+		case "inline math", "block math":
+			s.display = "block math"
+		case "inline-table", "table":
+			s.display = "table"
+		default:
+			s.display = "block"
+		}
+	}
+	if n.mathNS {
+		// MathML Core §2.2.2: white-space is treated as nowrap on MathML elements.
+		s.whiteSpace = "nowrap"
+		s.pre = false
 	}
 	for i := range s.bw {
 		switch s.borderStyle[i] {
@@ -3158,15 +3416,36 @@ func (d *Document) styled(n *node, parent style) style {
 			s.bw[i] = 0
 		}
 	}
+	// Recompute rawBW via computePropLen for MathML when font-relative border-width was set.
+	if n.mathNS {
+		for i, side := range borderSides {
+			k := "border-" + side + "-width"
+			if s.direction == "rtl" {
+				if i == 1 && values["\x02bis-width"] != "" {
+					k = "\x02bis-width"
+				} else if i == 3 && values["\x02bie-width"] != "" {
+					k = "\x02bie-width"
+				}
+			}
+			if bv, ok := values[k]; ok && !isCSSKeyword(bv) {
+				if l, ok := borderWidth(bv); ok {
+					bw := computePropLen(l).resolve(0, 512)
+					if bw == 0 && l.value > 0 {
+						bw = 1
+					}
+					if s.borderStyle[i] == "solid" || s.borderStyle[i] == "dashed" || s.borderStyle[i] == "dotted" {
+						s.bw[i] = bw
+					}
+				}
+			}
+		}
+	}
 	for _, p := range []*cssLength{&s.width, &s.height, &s.maxWidth, &s.minWidth, &s.minHeight, &s.maxHeight} {
-		*p = s.computeLen(*p)
+		*p = computePropLen(*p)
 	}
 	for i := range s.margin {
-		s.margin[i] = s.computeLen(s.margin[i])
-		s.padding[i] = s.computeLen(s.padding[i])
-	}
-	if s.lineMode == 2 {
-		s.line = min(256, int(float64(s.size)*s.lineMultiplier))
+		s.margin[i] = computePropLen(s.margin[i])
+		s.padding[i] = computePropLen(s.padding[i])
 	}
 
 	if s.lineClamp > 0 && s.line > 0 {
@@ -3189,20 +3468,6 @@ func (d *Document) styled(n *node, parent style) style {
 		// renderer has no transforms, so it would otherwise paint the
 		// drawer open on top of the page (duckduckgo.com's side menu).
 		s.display = "none"
-	}
-	if s.lineMode == 0 {
-		switch {
-		case s.size == 0:
-			s.line = 0
-		case cssSized:
-			// line-height: normal follows the element's own size, as a
-			// browser's does; the inherited absolute line was computed
-			// for the parent's size (Hacker News' 7pt subtext rows kept
-			// the body's 22px lines).
-			s.line = normalLine(s.size)
-		default:
-			s.line = max(s.line, s.size+2)
-		}
 	}
 	return s
 }

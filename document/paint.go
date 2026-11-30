@@ -110,6 +110,15 @@ func (l *layout) paint(dst *image.RGBA, ops []operation, area image.Rectangle, s
 			continue
 		}
 		switch {
+		case op.mathGlyphs != nil:
+			if b.Color.A > 0 && !b.hidden {
+				g := op.mathGlyphs
+				for _, pl := range g.placements {
+					ox := (float64(b.Bounds.Min.X) + g.relX + pl.dx - float64(area.Min.X)) * scale
+					oy := (float64(b.Bounds.Min.Y) + g.relY + pl.dy - float64(area.Min.Y)) * scale
+					g.mf.drawGlyphID(&l.sfntBuf, opDst, b.Color, pl.glyph, ox, oy, g.ppemPx*scale)
+				}
+			}
 		case op.source != nil:
 			if b.Color.A > 0 {
 				draw.Draw(opDst, rect(b.Bounds), image.NewUniform(b.Color), image.Point{}, draw.Over)
