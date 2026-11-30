@@ -654,7 +654,7 @@ func (l *layout) layoutMathTokenComplex(n *node, s style, availW, parentH float6
 	for _, c := range displayedChildren(n) {
 		if c.tag != "" {
 			cs := l.d.styled(c, minStyle)
-			if cs.display == "none" || cs.position == "absolute" {
+			if cs.display == "none" || cs.position == "absolute" || cs.fixed {
 				continue
 			}
 			cm, _ := l.preferredCell(c, cs, basis)
@@ -722,10 +722,303 @@ func styleWithDisplay(s style, disp string) style {
 }
 
 func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, stretch mathStretchConstraint) *mathItem {
-	// Family 4a: basic operator measurement via token layout (extended with Operator Dictionary,
-	// RTL glyph mirroring, largeop, and stretchy variants/assemblies in Families 4b & 4g).
-	_ = stretch
-	return l.layoutMathToken(n, s, availW, parentH)
+	if s.mathFontSize <= 0 {
+		return &mathItem{node: n, style: s}
+	}
+	embNode, _, parentNode, parentStyle := l.outermostEmbellishedContext(n, s)
+	props := l.resolveCoreOperatorProps(n, s, embNode, parentNode, parentStyle)
+	if !props.isSingleChar {
+		return l.layoutMathToken(n, s, availW, parentH)
+	}
+
+	mf := l.firstMathFont(s)
+	fs := s.mathFontSize
+	rtl := s.direction == "rtl"
+	if mf == nil || mf.sfnt == nil {
+		return l.layoutMathToken(n, s, availW, parentH)
+	}
+	gid, ok := mf.glyphForDirection(&l.sfntBuf, props.singleChar, rtl)
+	if !ok {
+		return l.layoutMathToken(n, s, availW, parentH)
+	}
+
+	effRune := props.singleChar
+	if rtl {
+		if mr, mirrored, hasCP := bidiMirroredRune(props.singleChar); mirrored && hasCP {
+			effRune = mr
+		}
+	}
+
+	canStretchHoriz := func() (mathGlyphAssembly, bool, bool) {
+		if mf.canStretchGlyph(gid, true) {
+			return mathGlyphAssembly{}, false, true
+		}
+		if asm, ok := mf.buildUnicodeFallbackAssembly(&l.sfntBuf, effRune, true); ok {
+			return asm, true, true
+		}
+		return mathGlyphAssembly{}, false, false
+	}
+	canStretchVert := func() (mathGlyphAssembly, bool, bool) {
+		if mf.canStretchGlyph(gid, false) {
+			return mathGlyphAssembly{}, false, true
+		}
+		if asm, ok := mf.buildUnicodeFallbackAssembly(&l.sfntBuf, effRune, false); ok {
+			return asm, true, true
+		}
+		return mathGlyphAssembly{}, false, false
+	}
+	shapeOp := func(horizontal bool, targetPx float64, fallbackAsm mathGlyphAssembly, useFallbackAsm bool) (shapedMathGlyph, bool) {
+		if !useFallbackAsm {
+			return mf.shapeStretchyGlyph(&l.sfntBuf, gid, horizontal, targetPx, fs)
+		}
+		base := mf.measureGlyph(&l.sfntBuf, gid, fs)
+		baseSize := base.ascent + base.descent
+		if horizontal {
+			baseSize = base.width
+		}
+		if baseSize >= targetPx-1e-6 {
+			return base, true
+		}
+		savedMin := mf.minConnectorOverlap
+		mf.minConnectorOverlap = 0
+		shaped, valid := mf.shapeAssembly(&l.sfntBuf, fallbackAsm, horizontal, targetPx*mf.upem/fs, fs)
+		mf.minConnectorOverlap = savedMin
+		if !valid {
+			return base, true
+		}
+		return shaped, true
+	}
+	prefBlockWidth := func(fallbackAsm mathGlyphAssembly, useFallbackAsm bool) float64 {
+		if !useFallbackAsm {
+			return mf.preferredBlockStretchWidth(&l.sfntBuf, gid, fs)
+		}
+		adv, _, _ := mf.glyphMetricsDesign(&l.sfntBuf, gid)
+		maxW := adv
+		for _, p := range fallbackAsm.parts {
+			w, _, _ := mf.glyphMetricsDesign(&l.sfntBuf, p.glyph)
+			maxW = max(maxW, w)
+		}
+		return maxW * fs / mf.upem
+	}
+
+	measureUnstretchedGlyph := func() *mathItem {
+		sh := mf.measureGlyph(&l.sfntBuf, gid, fs)
+		it := &mathItem{
+			node:       n,
+			style:      s,
+			minInline:  sh.width,
+			maxInline:  sh.width,
+			inlineSize: sh.width,
+			ascent:     sh.inkAscent,
+			descent:    sh.inkDescent,
+			inkAscent:  sh.inkAscent,
+			inkDescent: sh.inkDescent,
+		}
+		if sh.italicCorrection != 0 {
+			it.italicCorrection = sh.italicCorrection
+			it.hasItalicCorrection = true
+		}
+		if sh.hasTopAccent {
+			it.topAccent = sh.topAccent
+			it.hasTopAccent = true
+		}
+		it.glyphPaint = &mathGlyphPaintOp{
+			mf:         mf,
+			ppemPx:     fs,
+			relX:       0,
+			relY:       sh.inkAscent,
+			placements: sh.placements,
+		}
+		return it
+	}
+
+	// MathML Core §3.2.4.3 step 2: stretchy operator
+	if props.stretchy {
+		if props.stretchAxis == mathStretchInline {
+			fbAsm, useFB, can := canStretchHoriz()
+			if !can {
+				return measureUnstretchedGlyph()
+			}
+			baseIt := measureUnstretchedGlyph()
+			if stretch.axis != mathStretchInline {
+				return baseIt
+			}
+			sh, ok := shapeOp(true, stretch.inlineTarget, fbAsm, useFB)
+			if !ok {
+				return baseIt
+			}
+			it := &mathItem{
+				node:       n,
+				style:      s,
+				minInline:  baseIt.minInline,
+				maxInline:  baseIt.maxInline,
+				inlineSize: sh.width,
+				ascent:     sh.inkAscent,
+				descent:    sh.inkDescent,
+				inkAscent:  sh.inkAscent,
+				inkDescent: sh.inkDescent,
+			}
+			if sh.italicCorrection != 0 {
+				it.italicCorrection = sh.italicCorrection
+				it.hasItalicCorrection = true
+			}
+			if sh.hasTopAccent {
+				it.topAccent = sh.topAccent
+				it.hasTopAccent = true
+			}
+			it.glyphPaint = &mathGlyphPaintOp{
+				mf:         mf,
+				ppemPx:     fs,
+				relX:       0,
+				relY:       sh.inkAscent,
+				placements: sh.placements,
+			}
+			return it
+		}
+
+		// Block stretch axis
+		fbAsm, useFB, can := canStretchVert()
+		if !can {
+			return measureUnstretchedGlyph()
+		}
+		prefW := prefBlockWidth(fbAsm, useFB)
+		if stretch.axis != mathStretchBlock {
+			it := measureUnstretchedGlyph()
+			it.minInline = prefW
+			it.maxInline = prefW
+			return it
+		}
+		axisH := mf.constants(fs).axisHeight
+		tAsc := stretch.ascentTarget
+		tDesc := stretch.descentTarget
+		if props.symmetric {
+			half := max(stretch.ascentTarget-axisH, stretch.descentTarget+axisH)
+			tAsc = half + axisH
+			tDesc = half - axisH
+		}
+		baseSh := mf.measureGlyph(&l.sfntBuf, gid, fs)
+		baseHeight := baseSh.inkAscent + baseSh.inkDescent
+		minSz := baseHeight // default minsize: 100%
+		if props.hasMinSize {
+			if v, ok := resolveFloatLength(props.minSize, baseHeight); ok {
+				minSz = v
+			}
+		}
+		if minSz < 0 {
+			minSz = 0
+		}
+		hasMax := false
+		maxSz := math.Inf(1)
+		if props.hasMaxSize {
+			if v, ok := resolveFloatLength(props.maxSize, baseHeight); ok {
+				hasMax = true
+				maxSz = v
+			}
+		}
+		if hasMax && maxSz < minSz {
+			maxSz = minSz
+		}
+		T := tAsc + tDesc
+		if T <= 0 {
+			tAsc = minSz/2.0 + axisH
+			tDesc = minSz - tAsc
+		} else if T < minSz {
+			tAsc = max(0, (tAsc-axisH)*minSz/T+axisH)
+			tDesc = minSz - tAsc
+		} else if hasMax && maxSz < T {
+			tAsc = max(0, (tAsc-axisH)*maxSz/T+axisH)
+			tDesc = maxSz - tAsc
+		}
+		sh, ok := shapeOp(false, tAsc+tDesc, fbAsm, useFB)
+		if !ok {
+			it := measureUnstretchedGlyph()
+			it.minInline = prefW
+			it.maxInline = prefW
+			return it
+		}
+		delta := ((sh.inkAscent - sh.inkDescent) - (tAsc - tDesc)) / 2.0
+		asc := sh.inkAscent - delta
+		desc := sh.inkDescent + delta
+		it := &mathItem{
+			node:       n,
+			style:      s,
+			minInline:  prefW,
+			maxInline:  prefW,
+			inlineSize: sh.width,
+			ascent:     asc,
+			descent:    desc,
+			inkAscent:  asc,
+			inkDescent: desc,
+		}
+		if sh.italicCorrection != 0 {
+			it.italicCorrection = sh.italicCorrection
+			it.hasItalicCorrection = true
+		}
+		// Painting shifted by Δ towards line-over: baseline is at relY = asc = sh.inkAscent - delta,
+		// while glyph's unshifted origin is at sh.inkAscent from glyph top -> shift glyph origin up by delta -> relY = asc + delta?
+		// Wait: verify! Unshifted glyph top is at y_baseline - sh.inkAscent, bottom is at y_baseline + sh.inkDescent.
+		// After shifting glyph towards line-under by Δ (wait: spec line 1154 says "shifted towards the line-under by a value Δ" AND line 1169 says "at position determined by the previous box metrics shifted by Δ towards the line-over"!).
+		// Let's check the algebra!
+		// Box top is at y_baseline - asc = y_baseline - (sh.inkAscent - Δ) = y_baseline - sh.inkAscent + Δ.
+		// Glyph top MUST match box top (since inkAscent = asc = sh.inkAscent - Δ and inkDescent = desc = sh.inkDescent + Δ, total height = sh.inkAscent + sh.inkDescent)!
+		// For glyph top (originY - sh.inkAscent) to equal box top (0 relative to content box!), originY relative to content box top MUST BE sh.inkAscent!!
+		it.glyphPaint = &mathGlyphPaintOp{
+			mf:         mf,
+			ppemPx:     fs,
+			relX:       0,
+			relY:       sh.inkAscent,
+			placements: sh.placements,
+		}
+		return it
+	}
+
+	// MathML Core §3.2.4.3 step 3: largeop when math-style == normal
+	if props.largeop && s.mathStyle == "normal" {
+		fbAsm, useFB, can := canStretchVert()
+		if !can {
+			return measureUnstretchedGlyph()
+		}
+		prefW := prefBlockWidth(fbAsm, useFB)
+		mc := mf.constants(fs)
+		sh, ok := shapeOp(false, mc.displayOperatorMinHeight, fbAsm, useFB)
+		if !ok {
+			it := measureUnstretchedGlyph()
+			it.minInline = prefW
+			it.maxInline = prefW
+			return it
+		}
+		delta := 0.0
+		if props.symmetric {
+			delta = ((sh.inkAscent - sh.inkDescent) - 2.0*mc.axisHeight) / 2.0
+		}
+		asc := sh.inkAscent - delta
+		desc := sh.inkDescent + delta
+		it := &mathItem{
+			node:       n,
+			style:      s,
+			minInline:  prefW,
+			maxInline:  prefW,
+			inlineSize: sh.width,
+			ascent:     asc,
+			descent:    desc,
+			inkAscent:  asc,
+			inkDescent: desc,
+		}
+		if sh.italicCorrection != 0 {
+			it.italicCorrection = sh.italicCorrection
+			it.hasItalicCorrection = true
+		}
+		it.glyphPaint = &mathGlyphPaintOp{
+			mf:         mf,
+			ppemPx:     fs,
+			relX:       0,
+			relY:       sh.inkAscent,
+			placements: sh.placements,
+		}
+		return it
+	}
+
+	return measureUnstretchedGlyph()
 }
 
 func (l *layout) layoutMathSpace(n *node, s style, availW, parentH float64) *mathItem {
@@ -775,12 +1068,11 @@ func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stret
 			continue
 		}
 		cs := l.mathStyled(c, s)
-		if cs.display == "none" {
-			continue
-		}
-		if cs.position == "absolute" {
-			oofItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
-			all = append(all, rawChild{item: oofItem, outOfFlow: true})
+		if cs.display == "none" || cs.position == "absolute" || cs.fixed {
+			if cs.display != "none" {
+				oofItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
+				all = append(all, rawChild{item: oofItem, outOfFlow: true})
+			}
 			continue
 		}
 		chItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)

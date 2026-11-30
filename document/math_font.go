@@ -184,6 +184,7 @@ type mathFont struct {
 	upem                  float64
 	hasMath               bool
 	hasMathConstants      bool
+	hasMathVariants       bool
 	raw                   mathConstantsRaw
 	hasUnderlineThickness bool
 	underlineThickness    int16
@@ -526,6 +527,7 @@ func (mf *mathFont) parseMathVariants(mv []byte) {
 	if 10+2*(vCount+hCount) > len(mv) {
 		return
 	}
+	mf.hasMathVariants = true
 	if vCount > 0 && vCovOff > 0 {
 		vGlyphs := parseCoverageGlyphs(mv, vCovOff)
 		n := min(vCount, len(vGlyphs))

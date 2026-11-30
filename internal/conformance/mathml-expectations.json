@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 237,
-    "PASS": 205,
+    "FAIL": 236,
+    "PASS": 206,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,8 +16,8 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 88,
-      "PASS": 13,
+      "FAIL": 87,
+      "PASS": 14,
       "UNSUPPORTED": 0
     },
     "reftest": {
@@ -1151,7 +1151,7 @@
     "mathml/presentation-markup/operators/display-operator-min-height-no-workaround.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=784x32 vs chrome=784x40",
+      "reason": "math[0] \u003cmo\u003e[0] geometry mismatch: nthtml=(360,8 32x32) vs chrome=(355,8 32x32)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-op-1-2.html": {
@@ -1302,7 +1302,7 @@
     "mathml/presentation-markup/operators/largeop-hit-testing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=28x48 vs chrome=58x87",
+      "reason": "math[0] size mismatch: nthtml=28x112 vs chrome=58x87",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-axis-height-1.html": {
@@ -1802,8 +1802,8 @@
     },
     "mathml/presentation-markup/operators/symmetric-largeop.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=784x30 vs chrome=784x90",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 2 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/radicals/dynamic-radical-paint-invalidation-001.html": {
@@ -2143,7 +2143,7 @@
     "mathml/presentation-markup/scripts/subsup-parameters-2.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=20x10 vs chrome=20x50",
+      "reason": "math[0] \u003cmspace\u003e[2] geometry mismatch: nthtml=(10,15 10x10) vs chrome=(10,40 10x10)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/underover-1.html": {
@@ -2590,7 +2590,7 @@
     "mathml/relations/css-styling/displaystyle-2.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=18x28 vs chrome=36x57",
+      "reason": "math[0] size mismatch: nthtml=18x68 vs chrome=36x57",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-3.html": {

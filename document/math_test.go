@@ -2,8 +2,12 @@ package document
 
 import (
 	"context"
+	"encoding/json"
+	"math"
+	"os"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestMathMLDOMForeignContentAndAttributes(t *testing.T) {
@@ -130,5 +134,70 @@ func TestMathMLSupportsAndTTY(t *testing.T) {
 	}
 	if !strings.Contains(ttyText, "1") {
 		t.Fatalf("expected primary <semantics> content in TTY, got %q", ttyText)
+	}
+}
+
+func TestMathMLOperatorDictionaryMatchesWPT(t *testing.T) {
+	raw, err := os.ReadFile("../internal/conformance/testdata/wpt/mathml/support/operator-dictionary.json")
+	if err != nil {
+		t.Fatalf("ReadFile operator-dictionary.json: %v", err)
+	}
+	var parsed struct {
+		Dictionary map[string]struct {
+			LSpace        *float64 `json:"lspace"`
+			RSpace        *float64 `json:"rspace"`
+			Stretchy      bool     `json:"stretchy"`
+			Symmetric     bool     `json:"symmetric"`
+			LargeOp       bool     `json:"largeop"`
+			MovableLimits bool     `json:"movablelimits"`
+			Horizontal    bool     `json:"horizontal"`
+		} `json:"dictionary"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if len(parsed.Dictionary) < 900 {
+		t.Fatalf("unexpectedly small WPT dictionary: %d entries", len(parsed.Dictionary))
+	}
+	for key, want := range parsed.Dictionary {
+		idx := strings.LastIndexByte(key, ' ')
+		if idx < 0 {
+			t.Fatalf("malformed key %q", key)
+		}
+		opStr, form := key[:idx], key[idx+1:]
+		if form != "infix" && form != "prefix" && form != "postfix" {
+			// Skip legacy "suffix" placeholder on U+00A0 in WPT JSON.
+			continue
+		}
+		if want.LSpace == nil || want.RSpace == nil {
+			continue
+		}
+		cat := lookupOperatorCategory(opStr, form)
+		spec := mathOpCategorySpecs[cat]
+		gotL := spec.lspaceEM * 18.0
+		gotR := spec.rspaceEM * 18.0
+		if key == "/ infix" {
+			// Current MathML Core Appendix B.1 places U+002F SOLIDUS (infix) in Category K (0, 0),
+			// updated from Category B (4, 4) in the older WPT operator-dictionary.json snapshot.
+			if cat != opCatK || gotL != 0 || gotR != 0 {
+				t.Errorf("%q (%s): got cat=%d (%v, %v), want opCatK (0, 0)", opStr, form, cat, gotL, gotR)
+			}
+			continue
+		}
+		if math.Abs(gotL-*want.LSpace) > 1e-6 || math.Abs(gotR-*want.RSpace) > 1e-6 {
+			t.Errorf("%q (%s): lspace/rspace = (%v, %v)/18em, want (%v, %v)/18em (cat=%d)", opStr, form, gotL, gotR, *want.LSpace, *want.RSpace, cat)
+		}
+		if spec.stretchy != want.Stretchy || spec.symmetric != want.Symmetric || spec.largeop != want.LargeOp || spec.movablelimits != want.MovableLimits {
+			t.Errorf("%q (%s): flags=(str=%v sym=%v lg=%v mov=%v), want (str=%v sym=%v lg=%v mov=%v)",
+				opStr, form,
+				spec.stretchy, spec.symmetric, spec.largeop, spec.movablelimits,
+				want.Stretchy, want.Symmetric, want.LargeOp, want.MovableLimits)
+		}
+		r, rw := utf8.DecodeRuneInString(opStr)
+		if rw == len(opStr) {
+			if gotH := hasInlineStretchAxis(r); gotH != want.Horizontal {
+				t.Errorf("%q (U+%04X): hasInlineStretchAxis = %v, want %v", opStr, r, gotH, want.Horizontal)
+			}
+		}
 	}
 }
