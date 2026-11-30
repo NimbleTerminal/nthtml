@@ -20,7 +20,7 @@ var entityName = regexp.MustCompile(`&([A-Za-z][A-Za-z0-9]*);`)
 // renderer. Original fixture bytes and hashes stay untouched. DTDs are never
 // fetched and custom entity declarations are rejected.
 func fixtureInput(ctx context.Context, name string, data []byte) ([]byte, error) {
-	if path.Ext(name) != ".xht" && path.Ext(name) != ".xhtml" {
+	if path.Ext(name) != ".xht" && path.Ext(name) != ".xhtml" && path.Ext(name) != ".xml" {
 		return data, nil
 	}
 	if len(data) > document.DefaultLimits.Bytes {
@@ -70,7 +70,7 @@ func fixtureInput(ctx context.Context, name string, data []byte) ([]byte, error)
 					return nil, fmt.Errorf("XHTML must have one root")
 				}
 			}
-			if t.Name.Space != "" && t.Name.Space != "http://www.w3.org/1999/xhtml" {
+			if t.Name.Space != "" && t.Name.Space != "http://www.w3.org/1999/xhtml" && t.Name.Space != "http://www.w3.org/1998/Math/MathML" {
 				return nil, fmt.Errorf("unreviewed XHTML namespace %q", t.Name.Space)
 			}
 			if t.Name.Local != strings.ToLower(t.Name.Local) {

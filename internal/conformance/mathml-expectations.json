@@ -1,0 +1,3470 @@
+{
+  "revision": "ffe56d4420d270941329689aff42d925f615d0b4",
+  "browser": "HeadlessChrome/158.0.8127.18",
+  "summary": {
+    "ERROR": 0,
+    "FAIL": 314,
+    "PASS": 128,
+    "UNSUPPORTED": 176
+  },
+  "by_mode": {
+    "crashtest": {
+      "ERROR": 0,
+      "FAIL": 0,
+      "PASS": 127,
+      "UNSUPPORTED": 0
+    },
+    "extracted-geometry": {
+      "ERROR": 0,
+      "FAIL": 101,
+      "PASS": 0,
+      "UNSUPPORTED": 0
+    },
+    "reftest": {
+      "ERROR": 0,
+      "FAIL": 213,
+      "PASS": 1,
+      "UNSUPPORTED": 0
+    },
+    "unsupported": {
+      "ERROR": 0,
+      "FAIL": 0,
+      "PASS": 0,
+      "UNSUPPORTED": 176
+    }
+  },
+  "cases": {
+    "mathml/crashtests/children-with-negative-block-sizes.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/children-with-negative-inline-sizes.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/chrome-bug-1287843.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/display-and-column-properties.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/dynamic-height-within-table-cell.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/first-letter-contributed-to-ancestor.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/fixed-pos-children.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/math-depth-overflow.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mathml-in-svg-001.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mmultiscripts-with-two-prescripts.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1028521-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1061027.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1092053.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1140268-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1221888-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1373767-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1376158.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1397439-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1403465.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1435015.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/151054-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1555757-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1555757-2.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1600635.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1701975-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/1993534-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/243159-2.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/289180-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/306902-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/307826-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/307839-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/307839-2.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/323733-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/323737-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/323738-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/323741-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/323742-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/336074-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/347355-1-inner.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/347355-1.gif": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/347355-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/347495-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/347506-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/347507-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/348492-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/348709-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/348811-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/348811-2.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/353612-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/355986-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/355993-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/364685-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/364686-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/366012-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/366564-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/367107-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/368430-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/368461-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/370791-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/370862-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/370884-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/372483-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/373472-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/373472-2.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/373533-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/373533-2.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/373533-3.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/375562-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/377824-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/379418-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/382208-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/382396-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/384649-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/385226-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/385265-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/385289-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/393760-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/394150-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/395450-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/397518-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/398038-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/399676-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/400445-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/400475-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/400904-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/402400-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/403156-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/404485-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/405187-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/405271-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/410728-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/411603-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/412237-1.xml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/413063-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/413274-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/416907-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/418007-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/420420-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/431072-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/443089-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/462929-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/463763-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/463763-2.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/467914-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/476547-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/541620-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/547843-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/557474-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/654928-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/655451-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/700031.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/713606-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/716349-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/767251.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/770710-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/848725-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/848725-2.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/947557-1.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mozilla/973322-1.xhtml": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mspace-mpadded-negative-dimensions.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mtd-as-multicol.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/mtd-blockify-children.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/multicol-inside-ms.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/multicol-on-token-elements.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/operator-and-first-letter.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/crashtests/scrollbar-caching-assert.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/presentation-markup/direction/direction-006.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-007.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-008.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-010.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-mpadded.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-overall-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-overall-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-overall.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction-token.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/direction/direction.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/default-mfrac-padding-style.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=5",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-bar-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires live JS DOM layout adjustment before screenshot"
+    },
+    "mathml/presentation-markup/fractions/frac-bar-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires live JS DOM layout adjustment before screenshot"
+    },
+    "mathml/presentation-markup/fractions/frac-bar-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-color-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-color-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-created-dynamically-2.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-created-dynamically-3.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-created-dynamically-4.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-created-dynamically.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-default-padding.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-invalid-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-invalid-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-invalid.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-legacy-bevelled-attribute.tentative.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-004.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-006.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-007.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-linethickness-008.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/fractions/frac-mrow-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-numalign-denomalign-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=20",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=13",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-3.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-gap-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-gap-002.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-gap-003.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-gap-004.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-gap-005.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-parameters-gap-006.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-rendering-from-in-flow.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/fractions/frac-visibility-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/menclose/legacy-menclose-radical-notation.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/legacy-orthogonal-pseudo-units.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=8",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-010.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-011.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-012.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-013.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-percentage-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-percentage-002.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mpadded/mpadded-rendering-from-in-flow.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/dynamic-mrow-like-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/mrow/inferred-mrow-baseline.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=14",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/inferred-mrow-stretchy.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=14",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/legacy-mfenced-element-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/legacy-mrow-like-elements-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=16",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/legacy-mrow-like-elements-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/legacy-mstyle-attributes.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=18",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/merror-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/mphantom-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/mrow-fallback-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/mrow/mrow-fallback-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/mrow/mrow-painting-order.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/mrow/mrow-painting-order-ref.html (254 differing pixels, max Δ=52)"
+    },
+    "mathml/presentation-markup/mrow/mrow-preferred-width.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=22",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/no-spacing.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=27",
+      "chrome_status": "FAIL",
+      "chrome_note": "Spacing around an \u003cmfrac\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 47; Spacing around an \u003cmsub\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75; Spacing around an \u003cmsup\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75"
+    },
+    "mathml/presentation-markup/mrow/semantics-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/semantics-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/semantics-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/semantics-004.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/semantics-005.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/spacing-002.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/spacing.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=12",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/mrow/stretch-along-block-axis-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/character-level-mirroring.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/display-operator-min-height-default-font.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=3",
+      "chrome_status": "FAIL",
+      "chrome_note": "Operators using largeop should be bigger: assert_greater_than: Test ∫ expected a number greater than 19.51875 but got 16.265625"
+    },
+    "mathml/presentation-markup/operators/display-operator-min-height-no-workaround.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-1-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-1-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-1-4.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/embellished-op-1-4-ref.html (0 differing pixels, max Δ=0)"
+    },
+    "mathml/presentation-markup/operators/embellished-op-1-5.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/embellished-op-1-5-ref.html (0 differing pixels, max Δ=0)"
+    },
+    "mathml/presentation-markup/operators/embellished-op-2-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-2-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-2-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-2-4.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-3-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-3-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-3-4.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-3-5.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-4-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-4-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-4-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-op-5-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/embellished-op-5-ref.html (1379 differing pixels, max Δ=255)"
+    },
+    "mathml/presentation-markup/operators/embellished-op-5-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/embellished-op-5-ref.html (1379 differing pixels, max Δ=255)"
+    },
+    "mathml/presentation-markup/operators/embellished-operator-001-crash.html": {
+      "mode": "crashtest",
+      "expected": "PASS",
+      "reason": "Completed parse, pixel layout, and TTY extraction within bounds without panic"
+    },
+    "mathml/presentation-markup/operators/embellished-operator-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=40",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-operator-002.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=32",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-operator-003.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=22",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-operator-004.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=10",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/embellished-operator-dynamic-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/embellished-operator-dynamic-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/largeop-hit-testing.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-axis-height-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=9",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-boolean-attributes-case-insensitive.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-dynamic-mozilla-347348.xhtml": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-fallback-font.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-font-relative-lengths-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-form-dynamic-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-form-dynamic.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-form-fallback.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-form-minus-plus.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-form.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-invisibleoperators-2.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-invisibleoperators.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-lspace-rspace-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/mo-lspace-rspace-2-ref.html (104 differing pixels, max Δ=255)"
+    },
+    "mathml/presentation-markup/operators/mo-lspace-rspace-3.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-lspace-rspace-4.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-lspace-rspace-5.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=12",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-lspace-rspace.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/mo-lspace-rspace-ref.html (66 differing pixels, max Δ=227)"
+    },
+    "mathml/presentation-markup/operators/mo-minsize-maxsize-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=9",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-movablelimits-and-embellished-operator.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-movablelimits-default.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-movablelimits-dynamic.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-movablelimits-from-in-flow.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-movablelimits.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-no-vertical-adjustment-for-basic-binary-operators.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-not-in-dictionary-lspace-rspace.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-not-in-dictionary-movablelimits.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-paint-lspace-rspace.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-single-char-and-children.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/mo-stretch-properties-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/mo-stretch-properties-dynamic-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/munderover-accent-dynamic-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/munderover-accentunder-dynamic-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/non-spacing-accent-1.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-12.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-13.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-4.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-5.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/op-dict-5-notref.html (0 differing pixels, max Δ=0)"
+    },
+    "mathml/presentation-markup/operators/op-dict-6.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-7.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/op-dict-7-notref.html (0 differing pixels, max Δ=0)"
+    },
+    "mathml/presentation-markup/operators/op-dict-8.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/op-dict-9.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-arabic-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-arabic-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-combining-default.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-combining.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=12",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-empty-and-three-chars.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-largeop-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-largeop-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-largeop-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-largeop-004.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-largeop-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-largeop-006.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-movablelimits-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-movablelimits-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-movablelimits-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-movablelimits-004.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-movablelimits-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-movablelimits-006.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-multi-char.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-spacing-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-spacing-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-spacing-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-spacing-004.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-spacing-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-spacing-006.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-stretchy-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-stretchy-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-stretchy-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-stretchy-004.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-stretchy-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-stretchy-006.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-symmetric-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-symmetric-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-symmetric-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-symmetric-004.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-symmetric-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/operator-dictionary-symmetric-006.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/operators/painting-stretchy-operator-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/painting-stretchy-operator-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "FAIL",
+      "chrome_note": "The size of displaystyle largeops is taken into account when stretching fences.: assert_greater_than: expected a number greater than 14.53125 but got 14.53125"
+    },
+    "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=20",
+      "chrome_status": "FAIL",
+      "chrome_note": "Test that non-stretchy largeops are bigger in display mode.: assert_greater_than: width of largeop '⨀' expected a number greater than 14.390625 but got 14.390625"
+    },
+    "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-3.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=20",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/stretchy-underbar-1.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/operators/symmetric-largeop.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/radicals/dynamic-radical-paint-invalidation-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/radicals/empty-msqrt.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/radicals/glyph-level-mirroring.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/radicals/radical-rendering-from-in-flow.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/radicals/root-parameters-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=7",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/radicals/root-parameters-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/cramped-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=36",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/empty-underover.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=7",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/mmultiscript-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/mmultiscript-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/mmultiscript-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/mover-accent-dynamic-change.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/scripts/mprescripts-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/munder-mover-align-accent-false.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/munder-mover-align-accent-true.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/munderover-align-accent-false.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/munderover-align-accent-true.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/none-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/none-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/scripts-rendering-from-in-flow.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=7",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-mover-1a.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-mover-1b.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-mover-2a.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-mover-2-ref.html (652 differing pixels, max Δ=255)"
+    },
+    "mathml/presentation-markup/scripts/stretchy-mover-2b.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-mover-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-mover-3-ref.html (1302 differing pixels, max Δ=255)"
+    },
+    "mathml/presentation-markup/scripts/stretchy-msup-1a.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-msup-1b.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-msup-1c.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-msup-1d.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-1a.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-1b.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-1c.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-1d.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-1e.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-munderover-1-ref.html (1309 differing pixels, max Δ=255)"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-2a.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-2b.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-2c.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-2d.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-2e.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-2f.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-2g.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-munderover-2-ref.html (1573 differing pixels, max Δ=255)"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-3a.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-3b.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-3c.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/stretchy-munderover-3d.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/sub-vs-sup-mozilla-345563.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "FAIL",
+      "chrome_note": "Width of scripted elements: assert_approx_equals: width is determined by the left/right sides of base/script (+ some space after script) expected 40 +/- 3 but got 45; Height of scripted elements: assert_approx_equals: msup height is determined by the top/bottom sides of base/scripts expected 40 +/- 5 but got 50"
+    },
+    "mathml/presentation-markup/scripts/subsup-3.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "FAIL",
+      "chrome_note": "Dimensions of the scripted elements: assert_approx_equals: height of multi0 expected 30 +/- 5 but got 45; Vertical positions of scripts: assert_approx_equals: multi2 1 presup script expected 21 +/- 3 but got 26"
+    },
+    "mathml/presentation-markup/scripts/subsup-4.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-5.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-6-rtl.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=5",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-6.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=5",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-legacy-scriptshift-attributes-001.tentative.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-parameters-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=13",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/subsup-parameters-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=12",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-legacy-align-attribute-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-parameters-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-parameters-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-parameters-3.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/scripts/underover-parameters-4.tentative.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "FAIL",
+      "chrome_note": "AccentBaseHeight, UnderbarVerticalGap: assert_approx_equals: munderover: accent over short base expected 40 +/- 2 but got 30; AccentBaseHeight, OverbarExtraAscender: assert_approx_equals: mover: accent over short base expected 40 +/- 2 but got 30; AccentBaseHeight, OverbarVerticalGap: assert_approx_equals: mover: accent over short base expected 40 +/- 2 but got 140"
+    },
+    "mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-stretchy-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-stretchy-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/scripts/underover-stretchy-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/mspace-children.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/mspace-percentage-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/mspace-width-height-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/space-1.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/spaces/space-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/space-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/space-like-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=14",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/space-like-002.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/space-like-003.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=15",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/space-like-004.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/spaces/space-vertical-align.tentative.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/columnspan-rowspan-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/columnspan-rowspan-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/columnspan-rowspan-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/columnspan-rowspan-004.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/columnspan-rowspan-005.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/columnspan-rowspan-006.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001a.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001b.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001c.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002a.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002b.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tables/dynamic-columnspan-rowspan-002c.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tables/dynamic-rowspan-mozilla-370692.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/dynamic-table-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/presentation-markup/tables/table-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/table-002.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/table-003.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/table-axis-height.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/table-cell-mrow-layout.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=3",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tables/table-default-styles-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "FAIL",
+      "chrome_note": "Default display value on mtable: assert_equals: expected \"inline-table\" but got \"table\"; Default text-align value on mtd: assert_equals: expected \"center\" but got \"-webkit-center\""
+    },
+    "mathml/presentation-markup/tokens/dynamic-mi-mozilla-409125.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tokens/dynamic-mi-mozilla-414123.xhtml": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tokens/dynamic-mtext-like-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tokens/dynamic-mtext-like-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/presentation-markup/tokens/mi-mathvariant-1.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tokens/mi-mathvariant-2.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tokens/ms-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=5",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/anchor-displaystyle-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/anchor-mathbackground-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/anchor-mathcolor-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/anchor-mathsize-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/attribute-mapping-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/attribute-mapping-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/blur-filter.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/clip-path.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/clip.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/color-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/color-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/color-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/color-004.tentative.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/color-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/default-font-family.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/default-properties-on-semantics-and-maction.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/default-properties-on-the-math-root.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/display-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/display-2.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/display-contents.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/display-with-overflow.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/displaystyle-011.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/displaystyle-012.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/displaystyle-013.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/displaystyle-014.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/displaystyle-015.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/displaystyle-1.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=23",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/displaystyle-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=10",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/displaystyle-3.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/dynamic-dir-1.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/first-line-first-letter-pseudo-elements-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/first-line-first-letter-pseudo-elements-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "Reftest pixel mismatch (match mathml/relations/css-styling/first-line-first-letter-pseudo-elements-002-ref.html: 2332 differing pixels, max channel Δ=255)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/relations/css-styling/first-line-first-letter-pseudo-elements-002-ref.html (825 differing pixels, max Δ=255)"
+    },
+    "mathml/relations/css-styling/first-line-first-letter-pseudo-elements-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/relations/css-styling/first-line-first-letter-pseudo-elements-003-ref.html (1448 differing pixels, max Δ=255)"
+    },
+    "mathml/relations/css-styling/first-line-first-letter-pseudo-elements-004.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/floats/floating-inside-mathml-with-block-display.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/floats/floating-math.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/floats/not-floating-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/ignored-properties-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/legacy-scriptminsize-attribute.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/legacy-scriptsizemultiplier-attribute.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/lengths-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/lengths-2.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/lengths-vi-vb-units.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/mathbackground-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathbackground-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathbackground-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathbackground-004.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathcolor-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathcolor-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathcolor-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathcolor-004.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathcolor-mathbackground-css.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathsize-attribute-css-keywords.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathsize-attribute-legacy-values.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathsize-attribute.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathvariant-auto-selection.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires live JS DOM mutation and Selection API"
+    },
+    "mathml/relations/css-styling/mathvariant-auto.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mathvariant-font-style-font-weight.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mi-fontstyle-fontweight.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mozilla-393760-1.xml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/mozilla-393760-2.xml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/relations/css-styling/mozilla-393760-2-ref.xml (429 differing pixels, max Δ=1)"
+    },
+    "mathml/relations/css-styling/multi-column-layout.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/non-mathml-namespace-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/not-participating-to-parent-layout.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/out-of-flow/absolutely-positioned-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/out-of-flow/absolutely-positioned-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/out-of-flow/all-mathml-containers.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/out-of-flow/fixed-positioned-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/overflow/computed-value-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/padding-border-margin/border-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/border-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/padding-border-margin/margin-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/margin-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/padding-border-margin/margin-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=6",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-margin-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-margin-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-margin-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-margin-004.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-margin-005.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-margin-006.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-margin-007.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=3",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/parsing/math-depth-computed.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-depth-invalid.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-depth-valid.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-shift-computed.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-shift-invalid.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-shift-valid.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-style-computed.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-style-invalid.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/parsing/math-style-valid.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/presentational-hints-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/presentational-hints-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/scriptlevel-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/size-containment-001.tentative.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/table-width-1.xhtml": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/table-width-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/table-width-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/relations/css-styling/table-width-3-ref.html (786 differing pixels, max Δ=255)"
+    },
+    "mathml/relations/css-styling/table-width-4.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/transform.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/visibility-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/visibility-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/visibility-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/visibility-004.tentative.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/visibility-005.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/css-styling/width-height-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/css-styling/width-height-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/width-height-003.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/width-height-004.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=20",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/width-height-005.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=60",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/width-height-006.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=39",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/writing-mode/force-horizontal-tb.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/css-styling/writing-mode/reset-and-logicial-property.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/writing-mode/writing-mode-001.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=2",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/css-styling/writing-mode/writing-mode-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/html5-tree/a-hreflang-getter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-hreflang-setter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-keydown-enter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-ping.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-rel-getter-setter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-rel-policy.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-type-getter-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-type-getter-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/a-type-setter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/anchor-hyperlinkutils-getter-setter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/anchor-hyperlinkutils-getter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/anchor-visited-privacy.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/attribute-overflow.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=4",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/attributeStyleMap-getter-setter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/attributeStyleMap-getter.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/autofocus-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/autofocus-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/autofocus-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/autofocus-004.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/canvas-visited-privacy.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/class-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/class-2.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/clipboard-event-handlers.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/color-attributes-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/content-editable.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/css-inline-style-dynamic.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/css-inline-style-interface.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/display-1.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/html5-tree/display-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/dynamic-1.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/dynamic-2.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/dynamic-childlist-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/html5-tree/dynamic-childlist-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/html5-tree/dynamic-href-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/dynamic-href-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/dynamic-mozilla-162063.xhtml": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/focus-blur-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/href-click-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/href-click-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/href-click-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/href-click-004.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/href-navigation.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/href-target-base.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/html-or-svg-or-mathml-element-interfaces.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/integration-point-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "Reftest pixel mismatch (match mathml/relations/html5-tree/integration-point-1-ref.html: 40000 differing pixels, max channel Δ=255)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/integration-point-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/integration-point-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/integration-point-4.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/integration-point-5.html": {
+      "mode": "extracted-geometry",
+      "expected": "FAIL",
+      "reason": "math root box count mismatch: nthtml=0 vs chrome=1",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/link-color-001.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/relations/html5-tree/link-color-001-ref.html (0 differing pixels, max Δ=0)"
+    },
+    "mathml/relations/html5-tree/link-color-002.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/maction-click.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/math-global-event-handlers.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/required-extensions-2.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "Reftest pixel mismatch (match mathml/relations/html5-tree/required-extensions-2-ref.html: 40000 differing pixels, max channel Δ=255)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/shadow-dom-mozilla-1066554.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/html5-tree/style-src-attr-meta.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/style-src-elem-meta.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/tabindex-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/tabindex-002.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/tabindex-003.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/tabindex-focus-001.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/unique-identifier-1.html": {
+      "mode": "reftest",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/html5-tree/unique-identifier-2.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Tests WebIDL, CSSOM getComputedStyle, or script APIs without static box geometry"
+    },
+    "mathml/relations/html5-tree/unique-identifier-3.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/text-and-math/basic-mathematical-alphanumeric-symbols-with-default-font.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM construction/mutation before box measurement"
+    },
+    "mathml/relations/text-and-math/mi-automatic-italic-with-default-font.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/text-and-math/mo-glyph-height-with-default-font.html": {
+      "mode": "unsupported",
+      "expected": "UNSUPPORTED",
+      "reason": "Requires JavaScript DOM mutation, unvendored non-math font, or interactive browser events"
+    },
+    "mathml/relations/text-and-math/non-mathml-children-in-annotation.tentative.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "MathML math layout probe not yet active (prevents vacuous match)",
+      "chrome_status": "PASS"
+    },
+    "mathml/relations/text-and-math/use-typo-metrics-1.html": {
+      "mode": "reftest",
+      "expected": "FAIL",
+      "reason": "Reftest pixel mismatch (match mathml/relations/text-and-math/use-typo-metrics-1-ref.html: 10580 differing pixels, max channel Δ=255)",
+      "chrome_status": "FAIL",
+      "chrome_note": "Chrome reftest mismatch vs mathml/relations/text-and-math/use-typo-metrics-1-ref.html (62100 differing pixels, max Δ=255)"
+    }
+  }
+}

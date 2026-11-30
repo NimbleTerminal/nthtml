@@ -25,7 +25,7 @@ import (
 	"nimbleterminal.dev/nthtml/document"
 )
 
-//go:embed manifest.json testdata/wpt
+//go:embed manifest.json all:testdata/wpt
 var fixtures embed.FS
 
 type Viewport struct {

@@ -34,7 +34,7 @@ MathML Core is implemented directly inside `document` as native CSS display mode
   - **Reftests** (282 total: static reftests run offline comparing `nthtml` test vs reference exact RGBA pixels; dynamic-DOM/event reftests recorded as `UNSUPPORTED` with reason).
   - **Testharness tests** (209 total: static-`<math>` geometry tests run in **extracted geometry** mode comparing `nthtml` layout boxes against headless Chromium `getBoundingClientRect()` measurements captured via offline CDP, alongside Chromium's own `testharness.js` pass/fail status; pure WebIDL/script-mutating tests recorded as `UNSUPPORTED`).
   - **Crashtests** (127 total: verify `Parse`, `Render`, and `TTY` complete without panic or unexpected error within resource limits).
-- Over 74% of the full suite runs under the three modes without modifying any fixture.
+- 71.5% (`442 / 618`: `214` reftests, `101` extracted-geometry, `127` crashtests) of the full suite runs under the three modes without modifying any fixture (`176` dynamic JS DOM / WebIDL / live selection tests are recorded as `UNSUPPORTED`).
 - Capture initial baseline into `internal/conformance/mathml-expectations.json` and commit before implementing MathML layout.
 
 ### Step 4: MathML Core Layout (Element Family by Family)

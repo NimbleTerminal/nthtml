@@ -30,6 +30,7 @@ type Box struct {
 	Italic, Underline, Strike            bool
 	Monospace                            bool
 	LinkID                               int
+	MathDepth                            int
 	hidden                               bool
 	Color                                color.RGBA
 }

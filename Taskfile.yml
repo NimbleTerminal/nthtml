@@ -164,6 +164,11 @@ tasks:
     cmds:
       - go run ./cmd/nthtml-conformance {{.CLI_ARGS}}
 
+  mathml:
+    desc: Run the pinned WPT MathML Core conformance suite
+    cmds:
+      - go run ./cmd/nthtml-mathml {{.CLI_ARGS}}
+
   differential:
     desc: Run the Chromium differential conformance subset and write an HTML/JSON report
     cmds:

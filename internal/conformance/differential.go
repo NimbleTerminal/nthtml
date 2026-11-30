@@ -400,6 +400,7 @@ type cdpSession struct {
 	browserVer string
 	suite      Suite
 	activeCase Case
+	pinnedMap  map[string]string
 }
 
 type cdpMessage struct {
@@ -664,18 +665,25 @@ func (s *cdpSession) handleFetchPaused(msg cdpMessage) {
 		fail()
 		return
 	}
-	allowed := rel == s.activeCase.Path || rel == ahemCSS || rel == ahemTTF
-	if !allowed {
-		for _, a := range s.activeCase.Assets {
-			if rel == a {
-				allowed = true
-				break
+	if s.pinnedMap != nil {
+		if s.pinnedMap[rel] == "" {
+			fail()
+			return
+		}
+	} else {
+		allowed := rel == s.activeCase.Path || rel == ahemCSS || rel == ahemTTF
+		if !allowed {
+			for _, a := range s.activeCase.Assets {
+				if rel == a {
+					allowed = true
+					break
+				}
 			}
 		}
-	}
-	if !allowed || s.suite.Manifest.Files[rel] == "" {
-		fail()
-		return
+		if !allowed || s.suite.Manifest.Files[rel] == "" {
+			fail()
+			return
+		}
 	}
 	data, err := fs.ReadFile(s.suite.Files, rel)
 	if err != nil {
@@ -684,14 +692,30 @@ func (s *cdpSession) handleFetchPaused(msg cdpMessage) {
 	}
 	contentType := "application/octet-stream"
 	switch strings.ToLower(path.Ext(rel)) {
-	case ".xht", ".xhtml":
+	case ".xht", ".xhtml", ".xml":
 		contentType = "application/xhtml+xml; charset=utf-8"
+	case ".xsl":
+		contentType = "application/xslt+xml; charset=utf-8"
 	case ".html", ".htm":
 		contentType = "text/html; charset=utf-8"
 	case ".css":
 		contentType = "text/css; charset=utf-8"
+	case ".js", ".mjs":
+		contentType = "text/javascript; charset=utf-8"
+	case ".json":
+		contentType = "application/json; charset=utf-8"
 	case ".ttf":
 		contentType = "font/ttf"
+	case ".otf":
+		contentType = "font/otf"
+	case ".woff":
+		contentType = "font/woff"
+	case ".woff2":
+		contentType = "font/woff2"
+	case ".svg":
+		contentType = "image/svg+xml"
+	case ".gif":
+		contentType = "image/gif"
 	case ".png":
 		contentType = "image/png"
 	}
