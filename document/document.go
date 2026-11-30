@@ -260,6 +260,10 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 	if len(data) > l.Bytes {
 		return nil, limitError(fmt.Sprintf("input over %d bytes", l.Bytes))
 	}
+	// HTML5 §13.2.3.5: strip a single leading U+FEFF BYTE ORDER MARK if present.
+	if len(data) >= 3 && data[0] == 0xef && data[1] == 0xbb && data[2] == 0xbf {
+		data = data[3:]
+	}
 	root := &node{tag: "document"}
 	stack := []*node{root}
 	count := 0

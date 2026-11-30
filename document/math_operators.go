@@ -694,13 +694,13 @@ func (l *layout) resolveCoreOperatorProps(core *node, coreStyle style, embNode *
 		}
 	}
 	if minAttr, ok := core.attrs["minsize"]; ok {
-		if ml, valid := parseStrictLength(minAttr, true, false); valid {
+		if ml, valid := parseStrictLength(minAttr, true, true); valid {
 			props.minSize = coreStyle.computeMathLen(ml, coreMF)
 			props.hasMinSize = true
 		}
 	}
 	if maxAttr, ok := core.attrs["maxsize"]; ok {
-		if ml, valid := parseStrictLength(maxAttr, true, false); valid {
+		if ml, valid := parseStrictLength(maxAttr, true, true); valid {
 			props.maxSize = coreStyle.computeMathLen(ml, coreMF)
 			props.hasMaxSize = true
 		}

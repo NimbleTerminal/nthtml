@@ -594,7 +594,7 @@ func (s *MathMLSuite) evalFeatureProbes(ctx context.Context) map[string]bool {
 			p["mpadded"] = absInt(t[0].Elements[0].Width-45) <= 1 && absInt(t[0].Elements[0].Height-50) <= 1
 		}
 		// 9. stretchy operators
-		if t := measure(`<math><style>@font-face{font-family:S;src:url("/fonts/math/stretchy-verubelow5000.woff");}</style><mrow style="font-family:S;font-size:10px"><mo stretchy="true">&#x2AF7;</mo><mspace height="40px" depth="40px"/></mrow></math>`); len(t) == 1 {
+		if t := measure(`<style>@font-face{font-family:S;src:url("/fonts/math/stretchy.woff");}</style><math><mrow style="font-family:S;font-size:10px"><mo stretchy="true">&#x295C;</mo><mspace height="40px" depth="40px"/></mrow></math>`); len(t) == 1 {
 			for _, el := range t[0].Elements {
 				if el.Tag == "mo" && el.Height >= 70 {
 					p["stretchy"] = true

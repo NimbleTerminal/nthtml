@@ -585,6 +585,9 @@ func (l *layout) layoutMathToken(n *node, s style, availW, parentH float64) *mat
 	// Single-rune measurement via mathFont gives exact ink ascent/descent,
 	// italic correction, and top accent attachment (§3.2.1.1).
 	r, rw := utf8.DecodeRuneInString(txt)
+	if rw == len(txt) && r >= 0x2061 && r <= 0x2064 {
+		return it
+	}
 	if rw == len(txt) && r != utf8.RuneError && mf != nil && mf.sfnt != nil {
 		if gid, err := mf.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && gid != 0 {
 			sh := mf.measureGlyph(&l.sfntBuf, gid, fs)
@@ -804,6 +807,9 @@ func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, s
 	props := l.resolveCoreOperatorProps(n, s, embNode, parentNode, parentStyle)
 	if !props.isSingleChar {
 		return l.layoutMathToken(n, s, availW, parentH)
+	}
+	if props.singleChar >= 0x2061 && props.singleChar <= 0x2064 {
+		return &mathItem{node: n, style: s}
 	}
 
 	mf := l.firstMathFont(s)
@@ -1136,12 +1142,13 @@ func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stret
 	}
 
 	type inFlowEntry struct {
-		node     *node
-		style    style
-		item     *mathItem
-		isEmb    bool
-		lspacePx float64
-		rspacePx float64
+		node         *node
+		style        style
+		item         *mathItem
+		isEmb        bool
+		stretchBlock bool
+		lspacePx     float64
+		rspacePx     float64
 	}
 	type rawChild struct {
 		item      *mathItem
@@ -1166,26 +1173,72 @@ func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stret
 		}
 		coreMo, coreSt, isEmb := l.coreEmbellishedOperator(c, cs)
 		var lspacePx, rspacePx float64
-		childStretch := mathStretchConstraint{}
+		stretchBlock := false
 		if isEmb {
 			opProps := l.resolveCoreOperatorProps(coreMo, coreSt, c, n, s)
 			lspacePx = opProps.lspacePx
 			rspacePx = opProps.rspacePx
-			if stretch.axis != mathStretchNone {
-				childStretch = stretch
-			}
+			stretchBlock = opProps.stretchy && opProps.stretchAxis == mathStretchBlock
 		}
-		chItem := l.layoutMathElement(c, cs, availW, parentH, childStretch, false)
 		idx := len(inFlow)
 		inFlow = append(inFlow, inFlowEntry{
-			node:     c,
-			style:    cs,
-			item:     chItem,
-			isEmb:    isEmb,
-			lspacePx: lspacePx,
-			rspacePx: rspacePx,
+			node:         c,
+			style:        cs,
+			isEmb:        isEmb,
+			stretchBlock: stretchBlock,
+			lspacePx:     lspacePx,
+			rspacePx:     rspacePx,
 		})
-		all = append(all, rawChild{item: chItem, inFlowIdx: idx, outOfFlow: false})
+		all = append(all, rawChild{inFlowIdx: idx, outOfFlow: false})
+	}
+
+	// MathML Core §3.3.1.1: Algorithm for stretching operators along the block axis.
+	if stretch.axis != mathStretchNone {
+		for i := range inFlow {
+			chStretch := mathStretchConstraint{}
+			if inFlow[i].isEmb {
+				chStretch = stretch
+			}
+			inFlow[i].item = l.layoutMathElement(inFlow[i].node, inFlow[i].style, availW, parentH, chStretch, false)
+		}
+	} else {
+		var toStretch []int
+		var notToStretch []int
+		for i := range inFlow {
+			if inFlow[i].isEmb && inFlow[i].stretchBlock {
+				toStretch = append(toStretch, i)
+			} else {
+				notToStretch = append(notToStretch, i)
+			}
+		}
+		for _, i := range notToStretch {
+			inFlow[i].item = l.layoutMathElement(inFlow[i].node, inFlow[i].style, availW, parentH, mathStretchConstraint{}, false)
+		}
+		if len(toStretch) > 0 {
+			var uAsc, uDesc float64
+			if len(notToStretch) == 0 {
+				zeroBlock := mathStretchConstraint{axis: mathStretchBlock, ascentTarget: 0, descentTarget: 0}
+				for _, i := range toStretch {
+					inFlow[i].item = l.layoutMathElement(inFlow[i].node, inFlow[i].style, availW, parentH, zeroBlock, false)
+					uAsc = max(uAsc, inFlow[i].item.inkAscent)
+					uDesc = max(uDesc, inFlow[i].item.inkDescent)
+				}
+			} else {
+				for _, i := range notToStretch {
+					uAsc = max(uAsc, inFlow[i].item.inkAscent)
+					uDesc = max(uDesc, inFlow[i].item.inkDescent)
+				}
+			}
+			targetBlock := mathStretchConstraint{axis: mathStretchBlock, ascentTarget: uAsc, descentTarget: uDesc}
+			for _, i := range toStretch {
+				inFlow[i].item = l.layoutMathElement(inFlow[i].node, inFlow[i].style, availW, parentH, targetBlock, false)
+			}
+		}
+	}
+	for i := range all {
+		if !all[i].outOfFlow {
+			all[i].item = inFlow[all[i].inFlowIdx].item
+		}
 	}
 
 	maxAsc, maxDesc := 0.0, 0.0

@@ -201,3 +201,23 @@ func TestMathMLOperatorDictionaryMatchesWPT(t *testing.T) {
 		}
 	}
 }
+
+func TestMathMLBOMAndInvisibleOperators(t *testing.T) {
+	src := "\xef\xbb\xbf<!doctype html><html><body><math><mo id=\"inv\" style=\"background:red\">&#x2061;</mo></math></body></html>"
+	d, err := Parse(context.Background(), strings.NewReader(src), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.Render(context.Background(), Options{Width: 200, ViewportHeight: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range r.Boxes {
+		if b.Anchor == "inv" && (b.Bounds.Dx() != 0 || b.Bounds.Dy() != 0) {
+			t.Fatalf("expected 0x0 invisible operator box, got %v", b.Bounds)
+		}
+		if b.Tag == "math" && b.Bounds.Min.Y > 12 {
+			t.Fatalf("expected leading UTF-8 BOM to be stripped without extra line, got math bounds %v", b.Bounds)
+		}
+	}
+}

@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 127,
-    "PASS": 315,
+    "FAIL": 99,
+    "PASS": 343,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,14 +16,14 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 56,
-      "PASS": 45,
+      "FAIL": 50,
+      "PASS": 51,
       "UNSUPPORTED": 0
     },
     "reftest": {
       "ERROR": 0,
-      "FAIL": 71,
-      "PASS": 143,
+      "FAIL": 49,
+      "PASS": 165,
       "UNSUPPORTED": 0
     },
     "unsupported": {
@@ -1018,7 +1018,7 @@
     "mathml/presentation-markup/mrow/inferred-mrow-stretchy.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=17x100 vs chrome=17x140",
+      "reason": "math[1] size mismatch: nthtml=25x141 vs chrome=25x143",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/legacy-mfenced-element-001.html": {
@@ -1077,7 +1077,7 @@
     "mathml/presentation-markup/mrow/mrow-preferred-width.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[6] size mismatch: nthtml=94x15 vs chrome=89x15",
+      "reason": "math[6] size mismatch: nthtml=94x29 vs chrome=89x15",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/no-spacing.html": {
@@ -1131,14 +1131,14 @@
     },
     "mathml/presentation-markup/mrow/stretch-along-block-axis-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmo\u003e[3] geometry mismatch: nthtml=(71,50 25x25) vs chrome=(71,0 25x150)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 4 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/character-level-mirroring.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmspace\u003e[2] geometry mismatch: nthtml=(16,8 16x8) vs chrome=(16,0 16x8)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 6 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/display-operator-min-height-default-font.html": {
@@ -1285,8 +1285,8 @@
     },
     "mathml/presentation-markup/operators/embellished-operator-004.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=17x100 vs chrome=17x140",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 10 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-operator-dynamic-001.html": {
@@ -1308,13 +1308,13 @@
     "mathml/presentation-markup/operators/mo-axis-height-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=126x10 vs chrome=126x140",
+      "reason": "math[0] \u003cmspace\u003e[2] geometry mismatch: nthtml=(50,119 50x1) vs chrome=(50,69 50x1)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-boolean-attributes-case-insensitive.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-dynamic-mozilla-347348.xhtml": {
@@ -1329,8 +1329,8 @@
     },
     "mathml/presentation-markup/operators/mo-font-relative-lengths-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=250x200 vs chrome=250x400",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 2 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-form-dynamic-002.html": {
@@ -1368,8 +1368,8 @@
     },
     "mathml/presentation-markup/operators/mo-invisibleoperators.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/operators/mo-invisibleoperators-ref.html: 637 differing pixels, max channel Δ=255)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace-2.html": {
@@ -1393,7 +1393,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-5.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=1650x30 vs chrome=1650x250",
+      "reason": "math[2] size mismatch: nthtml=195x12 vs chrome=1670x267",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html": {
@@ -1416,8 +1416,8 @@
     },
     "mathml/presentation-markup/operators/mo-minsize-maxsize-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmo\u003e[2] geometry mismatch: nthtml=(32,100 25x25) vs chrome=(32,0 25x125)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 9 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-movablelimits-and-embellished-operator.html": {
@@ -1480,8 +1480,8 @@
     },
     "mathml/presentation-markup/operators/mo-stretch-properties-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] \u003cmo\u003e[1] geometry mismatch: nthtml=(0,50 25x25) vs chrome=(0,0 25x150)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-stretch-properties-dynamic-001.html": {
@@ -1537,8 +1537,8 @@
     },
     "mathml/presentation-markup/operators/op-dict-4.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/op-dict-5.html": {
@@ -1581,8 +1581,8 @@
     },
     "mathml/presentation-markup/operators/operator-dictionary-arabic-002.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/operator-dictionary-combining-default.html": {
@@ -1796,8 +1796,8 @@
     },
     "mathml/presentation-markup/operators/stretchy-underbar-1.xhtml": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/symmetric-largeop.html": {
@@ -1926,58 +1926,58 @@
     },
     "mathml/presentation-markup/scripts/stretchy-mover-1a.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-mover-1b.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-mover-2a.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/scripts/stretchy-mover-2-ref.html: 676 differing pixels, max channel Δ=255)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-mover-2-ref.html (652 differing pixels, max Δ=255)"
     },
     "mathml/presentation-markup/scripts/stretchy-mover-2b.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-mover-3.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/scripts/stretchy-mover-3-ref.html: 1326 differing pixels, max channel Δ=255)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-mover-3-ref.html (1302 differing pixels, max Δ=255)"
     },
     "mathml/presentation-markup/scripts/stretchy-msup-1a.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-msup-1b.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-msup-1c.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-msup-1d.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-1a.html": {
@@ -1988,26 +1988,26 @@
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-1b.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-1c.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-1d.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-1e.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/scripts/stretchy-munderover-1-ref.html: 1295 differing pixels, max channel Δ=255)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-munderover-1-ref.html (1309 differing pixels, max Δ=255)"
     },
@@ -2019,38 +2019,38 @@
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-2b.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-2c.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-2d.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-2e.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-2f.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-2g.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/scripts/stretchy-munderover-2-ref.html: 1683 differing pixels, max channel Δ=255)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/scripts/stretchy-munderover-2-ref.html (1573 differing pixels, max Δ=255)"
     },
@@ -2062,14 +2062,14 @@
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-3b.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-3c.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML stretchy layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/stretchy-munderover-3d.html": {
