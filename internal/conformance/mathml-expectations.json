@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 86,
-    "PASS": 356,
+    "FAIL": 78,
+    "PASS": 364,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,14 +16,14 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 47,
-      "PASS": 54,
+      "FAIL": 45,
+      "PASS": 56,
       "UNSUPPORTED": 0
     },
     "reftest": {
       "ERROR": 0,
-      "FAIL": 39,
-      "PASS": 175,
+      "FAIL": 33,
+      "PASS": 181,
       "UNSUPPORTED": 0
     },
     "unsupported": {
@@ -1083,7 +1083,7 @@
     "mathml/presentation-markup/mrow/no-spacing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[2] size mismatch: nthtml=47x37 vs chrome=47x72",
+      "reason": "math[2] size mismatch: nthtml=247x72 vs chrome=47x72",
       "chrome_status": "FAIL",
       "chrome_note": "Spacing around an \u003cmfrac\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 47; Spacing around an \u003cmsub\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75; Spacing around an \u003cmsup\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75"
     },
@@ -1302,7 +1302,7 @@
     "mathml/presentation-markup/operators/largeop-hit-testing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=28x112 vs chrome=58x87",
+      "reason": "math[0] size mismatch: nthtml=68x88 vs chrome=58x87",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-axis-height-1.html": {
@@ -1393,7 +1393,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-5.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[2] size mismatch: nthtml=195x12 vs chrome=1670x267",
+      "reason": "math[2] size mismatch: nthtml=800x263 vs chrome=1670x267",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html": {
@@ -2279,38 +2279,38 @@
     },
     "mathml/presentation-markup/tables/columnspan-rowspan-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/tables/columnspan-rowspan-ref.html: 44240 differing pixels, max channel Δ=255)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/columnspan-rowspan-002.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/tables/columnspan-rowspan-ref.html: 47300 differing pixels, max channel Δ=255)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/columnspan-rowspan-003.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/tables/columnspan-rowspan-ref.html: 25600 differing pixels, max channel Δ=255)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/columnspan-rowspan-004.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/tables/columnspan-rowspan-ref.html: 45840 differing pixels, max channel Δ=255)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/columnspan-rowspan-005.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/tables/columnspan-rowspan-ref.html: 39440 differing pixels, max channel Δ=255)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/columnspan-rowspan-006.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/tables/columnspan-rowspan-ref.html: 39440 differing pixels, max channel Δ=255)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/dynamic-columnspan-rowspan-001a.html": {
@@ -2357,37 +2357,37 @@
     "mathml/presentation-markup/tables/table-001.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=96x216 vs chrome=295x69",
+      "reason": "math[0] size mismatch: nthtml=295x74 vs chrome=295x69",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/table-002.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=22x720 vs chrome=228x167",
+      "reason": "math[1] size mismatch: nthtml=113x185 vs chrome=113x172",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/table-003.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=22x720 vs chrome=228x167",
+      "reason": "math[1] size mismatch: nthtml=113x185 vs chrome=113x172",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/table-axis-height.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] visible element count mismatch: nthtml=2 vs chrome=5",
+      "reason": "math[0] \u003cmtable\u003e[1] geometry mismatch: nthtml=(50,0 108x6) vs chrome=(50,0 108x8)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/table-cell-mrow-layout.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=10x120 vs chrome=30x60",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 3 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/tables/table-default-styles-001.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=60x22 vs chrome=60x30",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "FAIL",
       "chrome_note": "Default display value on mtable: assert_equals: expected \"inline-table\" but got \"table\"; Default text-align value on mtd: assert_equals: expected \"center\" but got \"-webkit-center\""
     },
@@ -2584,13 +2584,13 @@
     "mathml/relations/css-styling/displaystyle-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[11] size mismatch: nthtml=18x4 vs chrome=18x17",
+      "reason": "math[11] size mismatch: nthtml=21x15 vs chrome=18x17",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-2.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=18x68 vs chrome=36x57",
+      "reason": "math[0] size mismatch: nthtml=43x55 vs chrome=36x57",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-3.html": {

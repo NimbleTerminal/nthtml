@@ -386,7 +386,10 @@ func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, st
 		l.err = e
 		return &mathItem{node: n, style: s}
 	}
-	// Non-math display override inside <math> (e.g. <mrow style="display: block"> or <mtable>)
+	if n.mathNS && n.tag == "mtable" && (s.display == "inline-table" || s.display == "table") {
+		return l.layoutMathTable(n, s, availW, parentH)
+	}
+	// Non-math display override inside <math> (e.g. <mrow style="display: block">)
 	if s.display != "block math" && s.display != "inline math" {
 		return l.layoutNonMathBoxInMath(n, s, availW, parentH)
 	}
