@@ -417,6 +417,8 @@ func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, st
 		it, centerInContent = l.layoutMathUnderover(n, s, availW, parentH, stretch)
 	case "mmultiscripts":
 		it = l.layoutMathMultiscripts(n, s, availW, parentH, stretch)
+	case "mpadded":
+		it = l.layoutMathMpadded(n, s, availW, parentH, stretch)
 	default:
 		// Grouping elements: math, mrow, mstyle, semantics, maction, merror, mphantom, mprescripts, a, unknown
 		it = l.layoutMathMrow(n, s, availW, parentH, stretch, n.tag == "math")
@@ -1372,10 +1374,10 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, c
 	}
 
 	borderRect := image.Rect(
-		int(math.Round(bx0)),
-		int(math.Round(by0)),
-		int(math.Round(bx0+bw)),
-		int(math.Round(by0+bh)),
+		clampMathPx(bx0),
+		clampMathPx(by0),
+		clampMathPx(bx0+bw),
+		clampMathPx(by0+bh),
 	)
 
 	opStart := len(l.ops)
@@ -1506,7 +1508,7 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, c
 	rawCY := by0 + b[0] + p[0]
 	for _, ch := range it.children {
 		if ch.outOfFlow {
-			l.emitOutOfFlowMathChild(ch.item, rawCX, rawCY, nextDepth, nextRootID, it.contentW, it.contentH)
+			l.emitOutOfFlowMathChild(ch.item, rawCX+ch.dx, rawCY+ch.dy, nextDepth, nextRootID, it.contentW, it.contentH)
 			continue
 		}
 		l.emitMathItem(ch.item, cx+ch.dx, cy+ch.dy, nextDepth, nextRootID, it.contentW, it.contentH)
@@ -1970,6 +1972,154 @@ func (l *layout) layoutMathRoot(n *node, s style, availW, parentH float64) *math
 			relY:       overbarTopY + rad.sh.inkAscent,
 			placements: rad.sh.placements,
 		}
+	}
+	return it
+}
+
+func clampMathPx(v float64) int {
+	if math.IsNaN(v) {
+		return 0
+	}
+	const lim = 1e8
+	if v > lim {
+		v = lim
+	} else if v < -lim {
+		v = -lim
+	}
+	return int(math.Round(v))
+}
+
+// layoutMathMpadded implements MathML Core §3.3.6 (<mpadded>).
+func (l *layout) layoutMathMpadded(n *node, s style, availW, parentH float64, stretch mathStretchConstraint) *mathItem {
+	it := &mathItem{node: n, style: s}
+	anonStyle := style{
+		display:          "block math",
+		direction:        s.direction,
+		mathStyle:        s.mathStyle,
+		mathShift:        s.mathShift,
+		mathDepth:        s.mathDepth,
+		mathFontSize:     s.mathFontSize,
+		size:             s.size,
+		rootSize:         s.rootSize,
+		line:             s.line,
+		rootLine:         s.rootLine,
+		family:           s.family,
+		bold:             s.bold,
+		italic:           s.italic,
+		mono:             s.mono,
+		fg:               s.fg,
+		explicitFg:       s.explicitFg,
+		linkID:           s.linkID,
+		vw:               s.vw,
+		vh:               s.vh,
+		visibilityHidden: s.visibilityHidden,
+	}
+	inner := l.layoutMathMrow(n, anonStyle, availW, parentH, stretch, false)
+	inner.anon = true
+
+	mf := l.firstMathFont(s)
+	_, b, p := resolveMathBoxEdges(s, availW)
+	hExtra := p[1] + p[3] + b[1] + b[3]
+
+	reqW := inner.inlineSize
+	if v, ok := resolveFloatLength(s.width, availW); ok {
+		if s.borderBox {
+			reqW = max(0, v-hExtra)
+		} else {
+			reqW = max(0, v)
+		}
+	}
+	if v, ok := resolveFloatLength(s.maxWidth, availW); ok {
+		if s.borderBox {
+			v = max(0, v-hExtra)
+		}
+		reqW = min(reqW, max(0, v))
+	}
+	if v, ok := resolveFloatLength(s.minWidth, availW); ok {
+		if s.borderBox {
+			v = max(0, v-hExtra)
+		}
+		reqW = max(reqW, max(0, v))
+	}
+
+	reqAsc := inner.ascent
+	if hAttr, ok := n.attrs["height"]; ok {
+		if hl, valid := parseStrictLength(hAttr, true, false); valid {
+			cl := s.computeMathLen(hl, mf)
+			if v, ok := resolveFloatLength(cl, -1); ok {
+				reqAsc = max(0, v)
+			}
+		}
+	}
+
+	reqDesc := inner.descent
+	if dAttr, ok := n.attrs["depth"]; ok {
+		if dl, valid := parseStrictLength(dAttr, true, false); valid {
+			cl := s.computeMathLen(dl, mf)
+			if v, ok := resolveFloatLength(cl, -1); ok {
+				reqDesc = max(0, v)
+			}
+		}
+	}
+
+	reqLSpace := 0.0
+	if lsAttr, ok := n.attrs["lspace"]; ok {
+		if ll, valid := parseStrictLength(lsAttr, true, false); valid {
+			cl := s.computeMathLen(ll, mf)
+			if v, ok := resolveFloatLength(cl, -1); ok {
+				reqLSpace = max(0, v)
+			}
+		}
+	}
+
+	reqVOffset := 0.0
+	if voAttr, ok := n.attrs["voffset"]; ok {
+		if vl, valid := parseStrictLength(voAttr, true, false); valid {
+			cl := s.computeMathLen(vl, mf)
+			if v, ok := resolveFloatLength(cl, -1); ok {
+				reqVOffset = v
+			}
+		}
+	}
+
+	it.minInline = inner.minInline
+	it.maxInline = inner.maxInline
+	it.inlineSize = reqW
+	it.ascent = reqAsc
+	it.descent = reqDesc
+	it.inkAscent = reqAsc
+	it.inkDescent = reqDesc
+
+	if inner.hasItalicCorrection {
+		it.italicCorrection = inner.italicCorrection
+		it.hasItalicCorrection = true
+	}
+	if inner.hasTopAccent {
+		it.topAccent = inner.topAccent
+		it.hasTopAccent = true
+	}
+
+	innerDX := reqLSpace
+	if s.direction == "rtl" {
+		innerDX = reqW - (reqLSpace + inner.inlineSize)
+	}
+	innerDY := reqAsc - reqVOffset - inner.ascent
+
+	for _, ch := range inner.children {
+		if ch.outOfFlow {
+			it.children = append(it.children, placedMathChild{
+				item:      ch.item,
+				dx:        innerDX + ch.dx,
+				dy:        innerDY + ch.dy,
+				outOfFlow: true,
+			})
+			continue
+		}
+		it.children = append(it.children, placedMathChild{
+			item: ch.item,
+			dx:   innerDX + ch.dx,
+			dy:   innerDY + ch.dy,
+		})
 	}
 	return it
 }

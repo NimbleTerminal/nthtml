@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 99,
-    "PASS": 343,
+    "FAIL": 86,
+    "PASS": 356,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,14 +16,14 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 50,
-      "PASS": 51,
+      "FAIL": 47,
+      "PASS": 54,
       "UNSUPPORTED": 0
     },
     "reftest": {
       "ERROR": 0,
-      "FAIL": 49,
-      "PASS": 165,
+      "FAIL": 39,
+      "PASS": 175,
       "UNSUPPORTED": 0
     },
     "unsupported": {
@@ -690,14 +690,14 @@
     },
     "mathml/presentation-markup/direction/direction-mpadded.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/direction/direction-overall-002.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/direction/direction-overall-003.html": {
@@ -964,32 +964,32 @@
     },
     "mathml/presentation-markup/mpadded/mpadded-010.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mpadded/mpadded-011.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mpadded/mpadded-012.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mpadded/mpadded-013.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mpadded/mpadded-percentage-001.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mpadded/mpadded-percentage-002.html": {
@@ -1000,8 +1000,8 @@
     },
     "mathml/presentation-markup/mpadded/mpadded-rendering-from-in-flow.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=256x8 vs chrome=256x48",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/dynamic-mrow-like-001.html": {
@@ -1168,8 +1168,8 @@
     },
     "mathml/presentation-markup/operators/embellished-op-1-4.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/embellished-op-1-4-ref.html (0 differing pixels, max Δ=0)"
     },
@@ -1218,8 +1218,8 @@
     },
     "mathml/presentation-markup/operators/embellished-op-3-4.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-op-3-5.html": {
@@ -1308,7 +1308,7 @@
     "mathml/presentation-markup/operators/mo-axis-height-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] \u003cmspace\u003e[2] geometry mismatch: nthtml=(50,119 50x1) vs chrome=(50,69 50x1)",
+      "reason": "math[2] \u003cmn\u003e[6] geometry mismatch: nthtml=(116,112 6x9) vs chrome=(116,113 5x7)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-boolean-attributes-case-insensitive.html": {
@@ -1375,7 +1375,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-2.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/presentation-markup/operators/mo-lspace-rspace-2-ref.html: 189 differing pixels, max channel Δ=255)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/mo-lspace-rspace-2-ref.html (104 differing pixels, max Δ=255)"
     },
@@ -2672,8 +2672,8 @@
     },
     "mathml/relations/css-styling/lengths-2.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[3] \u003cmspace\u003e[4] geometry mismatch: nthtml=(0,0 0x0) vs chrome=(0,90 0x0)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 6 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/lengths-vi-vb-units.html": {
@@ -2913,8 +2913,8 @@
     },
     "mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=20x50 vs chrome=20x60",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 3 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/parsing/math-depth-computed.html": {
@@ -2991,8 +2991,8 @@
     },
     "mathml/relations/css-styling/table-width-2.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/table-width-3.html": {
@@ -3047,7 +3047,7 @@
     "mathml/relations/css-styling/width-height-002.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/relations/css-styling/width-height-002-ref.html: 14107 differing pixels, max channel Δ=255)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-003.html": {
@@ -3065,13 +3065,13 @@
     "mathml/relations/css-styling/width-height-005.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[6] \u003cmn\u003e[1] geometry mismatch: nthtml=(17,17 25x25) vs chrome=(25,33 25x25)",
+      "reason": "math[12] size mismatch: nthtml=118x60 vs chrome=118x62",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-006.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[3] \u003cmn\u003e[2] geometry mismatch: nthtml=(33,17 25x25) vs chrome=(41,33 25x25)",
+      "reason": "math[6] size mismatch: nthtml=134x60 vs chrome=134x62",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/writing-mode/force-horizontal-tb.html": {
