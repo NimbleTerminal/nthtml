@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Implement native [W3C MathML Core](https://w3c.github.io/mathml-core/) layout
+  (`display: inline math` and `display: block math`) directly inside `document`:
+  - HTML5 MathML foreign-content parsing (preserving `intent`, `arg`, and unknown
+    attributes), Appendix A UA stylesheet rules, `math-style`, `math-shift`,
+    `math-depth`, `font-size: math`, and `text-transform: math-auto`.
+  - Pure-Go OpenType `MATH` table reader (`MathConstants`, `MathGlyphInfo`,
+    `MathVariants`), bounded `zlib` WOFF 1.0 unpacker, `@font-face` web fonts via
+    `Options.WebFonts`, and embedded SIL OFL-1.1 **STIX Two Math**
+    (`document.DefaultMathFonts`) for `font-family: math`.
+  - Layout for `<math>`, tokens (`<mi>`, `<mn>`, `<mo>`, `<mtext>`, `<mspace>`,
+    `<ms>`), normative Appendix B Operator Dictionary, `<mrow>` operator spacing
+    and two-pass vertical stretching, `<mfrac>`, `<msqrt>`/`<mroot>`, scripts and
+    limits (`<msub>`, `<msup>`, `<msubsup>`, `<munder>`, `<mover>`,
+    `<munderover>`, `<mmultiscripts>`/`<mprescripts>`), `<mpadded>`,
+    `<mphantom>`, `<merror>`, and `<mtable>`/`<mtr>`/`<mtd>`.
+  - Strip a leading UTF-8 BOM in `document.Parse` per HTML5 §13.2.3.5.
+- Vendor pinned WPT `mathml/` (618 tests) and `fonts/math/` (81 `.woff` test
+  fonts) with `cmd/nthtml-mathml` (`task mathml`): **382 PASS · 60 FAIL · 176
+  UNSUPPORTED** across reftests, extracted Chrome box geometry, and crashtests.
+
 ## v0.7.1 (2026-11-16)
 
 - Fix malformed UTF-8 and Unicode byte-offset panics while recognizing `var()`

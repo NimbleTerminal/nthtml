@@ -1,6 +1,6 @@
-# MathML Core Layout Plan
+# MathML Core Layout Plan & Architecture
 
-Status: active implementation plan for W3C MathML Core inside `nthtml`.
+Status: implemented on `main` (`382 PASS · 60 FAIL · 176 UNSUPPORTED · 0 ERROR` against WPT `mathml/` at `ffe56d4420d2`, up from baseline `128 PASS · 314 FAIL · 176 UNSUPPORTED`).
 
 ## 1. Architecture Overview
 
@@ -51,9 +51,11 @@ Each stage is tested against its WPT family, the MathML baseline, and all existi
 10. **Tables (`<mtable>`, `<mtr>`, `<mtd>`)**: `inline-table` centered on the math axis (`AxisHeight`), `columnspan`/`rowspan` mapping, anonymous `<mrow>` per `<mtd>` (enabling vertical operator stretching inside cells), default `0.5ex 0.4em` padding and centered alignment.
 11. **Math CSS Extensions & UA Stylesheet**: Full cascade/computed-value support (`@supports` included) for `math-style` (`normal` | `compact`), `math-shift` (`normal` | `compact`), `math-depth` (`0`, `<integer>`, `add(<integer>)`, `auto-add`), `font-size: math` (`scriptPercentScaleDown` / `scriptScriptPercentScaleDown` / `0.71^E` with `float64` precision), `text-transform: math-auto`, legacy attributes (`mathcolor`, `mathbackground`, `mathsize`, `displaystyle`, `scriptlevel`, `dir`), and complete Appendix A UA stylesheet rules.
 
-### Step 5: Embedded Default Math Font
-- Compare SIL OFL-1.1 licensed **Latin Modern Math** (~724 KB OTF) vs **STIX Two Math** (~1.5 MB OTF) on glyph/MATH coverage and WASM bundle delta.
-- Embed the selected font for `font-family: math` (and math symbol fallback), add its OFL license to `licenses/fonts/` and `scripts/build-web.sh`, and measure exact `web/app.wasm` byte delta against the 19,037,928-byte baseline.
+### Step 5: Embedded Default Math Font (`document/math_default_font.go`, `document/stixtwomath_regular.otf.zlib`)
+- Selected **STIX Two Math** (`STIXTwoMath-Regular.otf`, v2.13b171, SIL Open Font License 1.1 — matching all other embedded `OFL-1.1` font families in `licenses/fonts/`, whereas Latin Modern Math uses the GUST/LPPL license).
+- The unmodified upstream CFF OpenType font (`838,508` bytes, SHA-256 `95bc2729e41faf93b0bcae9e96c4dc4da45855067fd0581e621e30734fe8d90b`) is compressed losslessly with `zlib` to `643,816` bytes, embedded in `document/stixtwomath_regular.otf.zlib`, and parsed once via `sync.Once` for `font-family: math` and math-context (`s.inMath`) symbol fallback without altering non-math HTML font fallback.
+- License added to `licenses/fonts/stixtwomath.OFL.txt` and `licenses/fonts/THIRD_PARTY_NOTICES.md` (bundled automatically into `web/licenses/` by `scripts/build-web.sh`).
+- **WASM bundle delta (`web/app.wasm`)**: `19,037,928` bytes (baseline) → `20,396,411` bytes (`+1,358,483` bytes / `+7.14%` total: `643,816` bytes compressed font data + `714,667` bytes compiled MathML layout, OpenType `MATH`, WOFF, and Operator Dictionary code).
 
 ### Step 6: Terminal Surface
 - Rasterized rendering via `document.Render` / `Result.Paint` (Kitty graphics / Sixel / iTerm2 inline images in `Model` and `gloss`) works automatically as the primary surface.

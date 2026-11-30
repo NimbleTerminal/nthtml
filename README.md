@@ -76,6 +76,7 @@ task previews                # regenerate the checked-in demo PNGs
 task check                   # native tests, vet, formatting, module checks
 task test -- -count=1
 task conformance             # pinned offline WPT reference subset
+task mathml                  # pinned offline WPT MathML Core conformance suite
 task differential            # optional Chromium differential geometry/screenshot report
 task ci                      # native + WASM builds/tests and browser smoke checks
 ```
@@ -280,6 +281,7 @@ specific subset below works; it does not imply browser-compatible behavior.
 | Images | Partial | Explicit `Options.Images[src]` and `Options.BackgroundImages[url]` allowlists; `Document.ImageSources`, `Document.BackgroundImageSources`, and `Document.ImageSourceList` list referenced URLs; `DecodeImage` and `DecodeDataURL` decode bounded PNG/JPEG/GIF and SVG images. Images flow inline by default (or as blocks with `display: block`), take their own pixel size, the `width`/`height` attributes, or a CSS width/height, keep their aspect ratio when one side is given (or follow CSS `aspect-ratio`), apply `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), and never exceed the containing box. Missing images with non-empty `alt` show `[image: alt]` (a block or flex-item image whose fixed box is narrower than that text clips one line of it to the box); empty or absent `alt` renders no text and reserves an empty `width`×`height` box when both dimensions are known (so spacer images work in layout), or takes no space otherwise. No automatic file/URL loading or animated playback. |
 | Embedded SVG | Partial | Inline `<svg>` fragments rasterize through ntsvg; shapes, paths, text, basic gradients, and markers in a bounded SVG subset. Aspect ratio is preserved; width/height attributes and CSS sizing are supported. Flex intrinsic sizing accounts for icon dimensions. Embedded SVG `currentColor` paint values use the surrounding HTML color; local SVG `color` attributes/inline declarations override it on descendants. This is not a full SVG CSS cascade. TTY uses aria-label/title/desc. Optional host-supplied raster images via `Options.SVGImages`; no automatic resource loading, use/references inside definitions, SVG stylesheets, scripts, foreignObject, or SVG-internal link navigation. |
 | Mermaid | Partial | `pre.mermaid`, `div.mermaid`, or `pre > code.language-mermaid`; flowchart/graph, sequenceDiagram, stateDiagram-v2, classDiagram, and pie via pure-Go go-mermaid → ntsvg. TTY retains source. Not full Mermaid compatibility; directives and other diagram families are unsupported. |
+| MathML Core | Partial | Native W3C MathML Core layout (`display: inline math` / `block math`) with embedded SIL OFL-1.1 STIX Two Math (`document.DefaultMathFonts`), pure-Go OpenType `MATH` table reader, bounded WOFF 1.0 + `@font-face` (`Options.WebFonts`), Operator Dictionary, `<mrow>`, `<mfrac>`, `<msqrt>`/`<mroot>`, `<msub>`/`<msup>`/`<msubsup>`, `<munder>`/`<mover>`/`<munderover>`, `<mmultiscripts>`, stretchy/large operators, `<mpadded>`, `<mphantom>`, `<merror>`, `<mtable>`/`<mtr>`/`<mtd>`, `math-style`, `math-shift`, `math-depth`, `font-size: math`, and `text-transform: math-auto`. Preserves `intent` and unknown attributes in the DOM; TTY extracts linear token text. Legacy non-Core MathML (`menclose`, `mfenced`, line breaking, elementary math) is out of scope; see [docs/mathml-core.md](docs/mathml-core.md). |
 | Other embedded media | Not supported | No video/audio playback, embedded browser frames, or canvas execution in the document engine. |
 | Hyperlinks | Partial | Safe destinations, raster hit regions, TTY spans/OSC 8, Tab/Enter widget navigation, and browser anchors. Hosts own external activation; local fragments navigate within the document. Terminal mouse clicks account for crop, zoom, and cell geometry. |
 | Forms | Not supported | No editable controls, form state, or submission. |
@@ -783,6 +785,8 @@ must let the widget consume keys while `SearchInputActive()` is true.
 The harness uses a pinned regular Ahem font for deterministic typography references; it never downloads fonts while testing. All 187 runnable cases pass (**100%**); across all 200 selected cases, **93.5%** pass. These are selected-corpus percentages, not a percentage of the full HTML/CSS suite.
 
 Native and WASM tests enforce the reviewed baseline. Use `task conformance -- -strict` to fail on any rendering failure. This is subset testing, not full browser conformance; see the [harness scope and contribution guide](internal/conformance/README.md).
+
+`task mathml` runs the pinned WPT `mathml/` suite (618 tests + 81 `.woff` math fonts at `ffe56d4420d2`) across static reftests, extracted Chrome box geometry, and crashtests (**382 PASS, 60 FAIL, 176 UNSUPPORTED**); see [docs/mathml-core.md](docs/mathml-core.md) and `internal/conformance/mathml-expectations.json`.
 
 ### Reports and merged-table demo
 
