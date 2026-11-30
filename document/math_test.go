@@ -221,3 +221,49 @@ func TestMathMLBOMAndInvisibleOperators(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddedDefaultMathFontAndTTY(t *testing.T) {
+	parsed, mf, err := loadEmbeddedMathFont()
+	if err != nil {
+		t.Fatalf("loadEmbeddedMathFont: %v", err)
+	}
+	if parsed == nil || mf == nil || !mf.hasMath || !mf.hasMathConstants || !mf.hasMathVariants {
+		t.Fatalf("expected embedded STIX Two Math with full OpenType MATH table, got parsed=%v mf=%+v", parsed != nil, mf)
+	}
+
+	quadratic := `<!doctype html><html><body><math display="block"><mrow><mi>x</mi><mo>=</mo><mo stretchy="true">(</mo><mfrac><mrow><mo>&#x2212;</mo><mi>b</mi><mo>&#x00B1;</mo><msqrt><mrow><msup><mi>b</mi><mn>2</mn></msup><mo>&#x2212;</mo><mn>4</mn><mi>a</mi><mi>c</mi></mrow></msqrt></mrow><mrow><mn>2</mn><mi>a</mi></mrow></mfrac><mo stretchy="true">)</mo></mrow></math></body></html>`
+	d, err := Parse(context.Background(), strings.NewReader(quadratic), Limits{})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	r, err := d.Render(context.Background(), Options{Width: 400, ViewportHeight: 200})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if r.MissingGlyphs != 0 {
+		t.Fatalf("expected 0 missing glyphs with embedded STIX Two Math, got %d", r.MissingGlyphs)
+	}
+	var openParenH, fracH int
+	for _, b := range r.Boxes {
+		if b.Tag == "mo" && openParenH == 0 {
+			// skip '=' and grab '('
+		}
+		if b.Tag == "mfrac" {
+			fracH = b.Bounds.Dy()
+		}
+		if b.Tag == "mo" && b.Bounds.Dy() > openParenH {
+			openParenH = b.Bounds.Dy()
+		}
+	}
+	if fracH < 24 || openParenH < fracH-2 {
+		t.Fatalf("expected stretchy parenthesis (%dpx) to span fraction (%dpx) using STIX Two Math MathVariants", openParenH, fracH)
+	}
+
+	ttyOut, err := d.TTY(context.Background(), 80)
+	if err != nil {
+		t.Fatalf("TTY: %v", err)
+	}
+	if !strings.Contains(ttyOut, "4") || !strings.Contains(ttyOut, "2") {
+		t.Fatalf("expected TTY text extraction to include math token text, got %q", ttyOut)
+	}
+}

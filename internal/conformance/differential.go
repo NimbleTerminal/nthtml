@@ -390,17 +390,18 @@ type chromiumPageMeasurement struct {
 }
 
 type cdpSession struct {
-	cmd        *exec.Cmd
-	inW        *os.File
-	outR       *bufio.Reader
-	outFile    *os.File
-	tmpDir     string
-	nextID     int
-	sessionID  string
-	browserVer string
-	suite      Suite
-	activeCase Case
-	pinnedMap  map[string]string
+	cmd         *exec.Cmd
+	inW         *os.File
+	outR        *bufio.Reader
+	outFile     *os.File
+	tmpDir      string
+	nextID      int
+	sessionID   string
+	browserVer  string
+	suite       Suite
+	activeCase  Case
+	pinnedMap   map[string]string
+	extraAssets map[string][]byte
 }
 
 type cdpMessage struct {
@@ -665,30 +666,35 @@ func (s *cdpSession) handleFetchPaused(msg cdpMessage) {
 		fail()
 		return
 	}
-	if s.pinnedMap != nil {
-		if s.pinnedMap[rel] == "" {
-			fail()
-			return
-		}
+	var data []byte
+	if raw, ok := s.extraAssets[rel]; ok {
+		data = raw
 	} else {
-		allowed := rel == s.activeCase.Path || rel == ahemCSS || rel == ahemTTF
-		if !allowed {
-			for _, a := range s.activeCase.Assets {
-				if rel == a {
-					allowed = true
-					break
+		if s.pinnedMap != nil {
+			if s.pinnedMap[rel] == "" {
+				fail()
+				return
+			}
+		} else {
+			allowed := rel == s.activeCase.Path || rel == ahemCSS || rel == ahemTTF
+			if !allowed {
+				for _, a := range s.activeCase.Assets {
+					if rel == a {
+						allowed = true
+						break
+					}
 				}
 			}
+			if !allowed || s.suite.Manifest.Files[rel] == "" {
+				fail()
+				return
+			}
 		}
-		if !allowed || s.suite.Manifest.Files[rel] == "" {
+		data, err = fs.ReadFile(s.suite.Files, rel)
+		if err != nil {
 			fail()
 			return
 		}
-	}
-	data, err := fs.ReadFile(s.suite.Files, rel)
-	if err != nil {
-		fail()
-		return
 	}
 	contentType := "application/octet-stream"
 	switch strings.ToLower(path.Ext(rel)) {

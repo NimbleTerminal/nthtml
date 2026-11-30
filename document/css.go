@@ -43,6 +43,7 @@ type style struct {
 	direction, mathStyle, mathShift            string
 	mathDepth                                  int
 	mathFontSize                               float64
+	inMath                                     bool
 	minWidth, minHeight, maxHeight             cssLength
 	textIndent                                 cssLength
 	whiteSpace, overflowWrap, textTransform    string
@@ -2200,7 +2201,7 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 	if parentMathFS <= 0 && parent.size > 0 {
 		parentMathFS = float64(parent.size)
 	}
-	s := style{lineMode: parent.lineMode, wordSpacing: parent.wordSpacing, letterSpacing: parent.letterSpacing, textIndent: parent.textIndent, textTransform: parent.textTransform, smallCaps: parent.smallCaps, listStyleType: parent.listStyleType, captionSide: parent.captionSide, rootSize: parent.rootSize, rootLine: parent.rootLine, direction: parentDir, mathStyle: parentMathStyle, mathShift: parentMathShift, mathDepth: parent.mathDepth, mathFontSize: parentMathFS, whiteSpace: parent.whiteSpace, overflowWrap: parent.overflowWrap, spacing: parent.spacing, cellPadding: parent.cellPadding, hasCellPadding: parent.hasCellPadding, tableCellBorder: parent.tableCellBorder, centerBlock: parent.centerBlock, collapse: parent.collapse, family: parent.family, italic: parent.italic, underline: parent.underline, strike: parent.strike, lineMultiplier: parent.lineMultiplier, mono: parent.mono, pre: parent.pre, hidden: parent.visibilityHidden, explicitFg: parent.explicitFg, linkID: parent.linkID, size: parent.size, line: parent.line, fg: parent.fg, defaultFg: parent.defaultFg, defaultLink: parent.defaultLink, bold: parent.bold, align: parent.align, flexShrink: 1, display: "inline", vw: vw, vh: vh, opacity: parent.effectiveOpacity(), ownOpacity: 1, opacitySet: parent.opacitySet, svgFill: parent.svgFill, svgStroke: parent.svgStroke}
+	s := style{lineMode: parent.lineMode, wordSpacing: parent.wordSpacing, letterSpacing: parent.letterSpacing, textIndent: parent.textIndent, textTransform: parent.textTransform, smallCaps: parent.smallCaps, listStyleType: parent.listStyleType, captionSide: parent.captionSide, rootSize: parent.rootSize, rootLine: parent.rootLine, direction: parentDir, mathStyle: parentMathStyle, mathShift: parentMathShift, mathDepth: parent.mathDepth, mathFontSize: parentMathFS, inMath: parent.inMath, whiteSpace: parent.whiteSpace, overflowWrap: parent.overflowWrap, spacing: parent.spacing, cellPadding: parent.cellPadding, hasCellPadding: parent.hasCellPadding, tableCellBorder: parent.tableCellBorder, centerBlock: parent.centerBlock, collapse: parent.collapse, family: parent.family, italic: parent.italic, underline: parent.underline, strike: parent.strike, lineMultiplier: parent.lineMultiplier, mono: parent.mono, pre: parent.pre, hidden: parent.visibilityHidden, explicitFg: parent.explicitFg, linkID: parent.linkID, size: parent.size, line: parent.line, fg: parent.fg, defaultFg: parent.defaultFg, defaultLink: parent.defaultLink, bold: parent.bold, align: parent.align, flexShrink: 1, display: "inline", vw: vw, vh: vh, opacity: parent.effectiveOpacity(), ownOpacity: 1, opacitySet: parent.opacitySet, svgFill: parent.svgFill, svgStroke: parent.svgStroke}
 	fgInherited := true
 	rawBW := [4]int{3, 3, 3, 3}
 	uaFontSizeMath := false

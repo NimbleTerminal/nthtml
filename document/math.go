@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/image/font/sfnt"
 )
 
 type mathStretchAxis uint8
@@ -126,6 +128,38 @@ func (l *layout) mathFontForRune(s style, r rune) *mathFont {
 		}
 	}
 	return mf
+}
+
+func (l *layout) fallbackMathFontForRune(s style, r rune) *mathFont {
+	if r == 0 || r == utf8.RuneError {
+		return nil
+	}
+	sz := s.size
+	if sz <= 0 {
+		sz = max(1, int(math.Round(max(1, s.mathFontSize))))
+	}
+	k := l.fontKey(s)
+	k.size = sz
+	for _, cand := range l.cssFamilies(k) {
+		if f := l.loadFace(cand, true); f != nil {
+			if rec, ok := l.faceInfo[f]; ok && rec.math != nil && rec.math.sfnt != nil {
+				if gid, err := rec.math.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && gid != 0 {
+					return rec.math
+				}
+			}
+		}
+	}
+	if s.inMath && l.opts.Fonts != MinimalFonts {
+		mathCand := faceKey{size: sz, family: defaultMathFontFamily, source: defaultMathFontSourceID}
+		if f := l.loadFace(mathCand, true); f != nil {
+			if rec, ok := l.faceInfo[f]; ok && rec.math != nil && rec.math.sfnt != nil {
+				if gid, err := rec.math.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && gid != 0 {
+					return rec.math
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (l *layout) mathStyled(n *node, parent style) style {
@@ -276,19 +310,10 @@ func wrapMathContentBox(it *mathItem, s style, basisW, parentH float64, centerIn
 	if hasDefiniteH && borderDesc < 0 {
 		borderDesc = 0
 	}
-	inkAsc := contentInkAsc
-	inkDesc := contentInkDesc
-	if b[0] > 0 {
-		inkAsc = borderAsc
-	}
-	if b[2] > 0 {
-		inkDesc = borderDesc
-	}
-
 	it.ascent = borderAsc + m[0]
 	it.descent = borderDesc + m[2]
-	it.inkAscent = inkAsc
-	it.inkDescent = inkDesc
+	it.inkAscent = contentInkAsc + p[0] + b[0] + m[0]
+	it.inkDescent = contentInkDesc + p[2] + b[2] + m[2]
 
 	inlineStartExtra := p[3] + b[3] + m[3]
 	inlineEndExtra := p[1] + b[1] + m[1]
@@ -324,6 +349,8 @@ func (l *layout) measureInlineMath(n *node, s style, basisW int) (outerW, ascent
 }
 
 func (l *layout) placeInlineMath(n *node, x, y, basisW, parentH int, s style) (outerW, ascent, descent int) {
+	l.inMathEmit++
+	defer func() { l.inMathEmit-- }()
 	pH := float64(-1)
 	if parentH >= 0 {
 		pH = float64(parentH)
@@ -340,6 +367,8 @@ func (l *layout) placeInlineMath(n *node, x, y, basisW, parentH int, s style) (o
 }
 
 func (l *layout) layoutBlockMath(n *node, borderX, borderY, borderW, cx, cy, cw, definiteH, basisW, opStart int, s style) int {
+	l.inMathEmit++
+	defer func() { l.inMathEmit-- }()
 	pH := float64(-1)
 	if definiteH >= 0 {
 		pH = float64(definiteH)
@@ -379,6 +408,8 @@ func (l *layout) layoutBlockMath(n *node, borderX, borderY, borderW, cx, cy, cw,
 }
 
 func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, stretch mathStretchConstraint, isRoot bool) *mathItem {
+	l.inMathEmit++
+	defer func() { l.inMathEmit-- }()
 	if l.err != nil {
 		return &mathItem{node: n, style: s}
 	}
@@ -593,9 +624,25 @@ func (l *layout) layoutMathToken(n *node, s style, availW, parentH float64) *mat
 	if rw == len(txt) && r >= 0x2061 && r <= 0x2064 {
 		return it
 	}
-	if rw == len(txt) && r != utf8.RuneError && mf != nil && mf.sfnt != nil {
-		if gid, err := mf.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && gid != 0 {
-			sh := mf.measureGlyph(&l.sfntBuf, gid, fs)
+	if rw == len(txt) && r != utf8.RuneError {
+		runMF := mf
+		var gid sfnt.GlyphIndex
+		if runMF != nil && runMF.sfnt != nil {
+			g, err := runMF.sfnt.GlyphIndex(&l.sfntBuf, r)
+			if err == nil && g != 0 {
+				gid = g
+			}
+		}
+		if gid == 0 {
+			if altMF := l.fallbackMathFontForRune(s, r); altMF != nil && altMF.sfnt != nil {
+				if g, err := altMF.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && g != 0 {
+					runMF = altMF
+					gid = g
+				}
+			}
+		}
+		if gid != 0 && runMF != nil {
+			sh := runMF.measureGlyph(&l.sfntBuf, gid, fs)
 			it.minInline = sh.width
 			it.maxInline = sh.width
 			it.inlineSize = sh.width
@@ -612,7 +659,7 @@ func (l *layout) layoutMathToken(n *node, s style, availW, parentH float64) *mat
 				it.hasTopAccent = true
 			}
 			it.glyphPaint = &mathGlyphPaintOp{
-				mf:         mf,
+				mf:         runMF,
 				ppemPx:     fs,
 				relX:       0,
 				relY:       sh.inkAscent,
@@ -623,40 +670,51 @@ func (l *layout) layoutMathToken(n *node, s style, availW, parentH float64) *mat
 	}
 
 	// Multi-character text or fallback font run measurement
-	if mf != nil && mf.sfnt != nil {
-		allFound := true
+	measureAllInMathFont := func(candMF *mathFont) ([]mathGlyphPlacement, float64, float64, float64, bool) {
+		if candMF == nil || candMF.sfnt == nil {
+			return nil, 0, 0, 0, false
+		}
 		var placements []mathGlyphPlacement
 		penX := 0.0
 		maxAsc, maxDesc := 0.0, 0.0
 		for _, ch := range txt {
-			gid, err := mf.sfnt.GlyphIndex(&l.sfntBuf, ch)
+			gid, err := candMF.sfnt.GlyphIndex(&l.sfntBuf, ch)
 			if err != nil || gid == 0 {
-				allFound = false
-				break
+				return nil, 0, 0, 0, false
 			}
-			adv, asc, desc := mf.glyphMetricsDesign(&l.sfntBuf, gid)
+			adv, asc, desc := candMF.glyphMetricsDesign(&l.sfntBuf, gid)
 			placements = append(placements, mathGlyphPlacement{glyph: gid, dx: penX, dy: 0})
-			penX += adv * fs / mf.upem
-			maxAsc = max(maxAsc, asc*fs/mf.upem)
-			maxDesc = max(maxDesc, desc*fs/mf.upem)
+			penX += adv * fs / candMF.upem
+			maxAsc = max(maxAsc, asc*fs/candMF.upem)
+			maxDesc = max(maxDesc, desc*fs/candMF.upem)
 		}
-		if allFound {
-			it.minInline = penX
-			it.maxInline = penX
-			it.inlineSize = penX
-			it.ascent = maxAsc
-			it.descent = maxDesc
-			it.inkAscent = maxAsc
-			it.inkDescent = maxDesc
-			it.glyphPaint = &mathGlyphPaintOp{
-				mf:         mf,
-				ppemPx:     fs,
-				relX:       0,
-				relY:       maxAsc,
-				placements: placements,
+		return placements, penX, maxAsc, maxDesc, true
+	}
+	runMF := mf
+	placements, penX, maxAsc, maxDesc, allFound := measureAllInMathFont(runMF)
+	if !allFound && r != utf8.RuneError {
+		if altMF := l.fallbackMathFontForRune(s, r); altMF != nil && altMF != runMF {
+			if pl, px, ma, md, ok := measureAllInMathFont(altMF); ok {
+				runMF, placements, penX, maxAsc, maxDesc, allFound = altMF, pl, px, ma, md, true
 			}
-			return it
 		}
+	}
+	if allFound {
+		it.minInline = penX
+		it.maxInline = penX
+		it.inlineSize = penX
+		it.ascent = maxAsc
+		it.descent = maxDesc
+		it.inkAscent = maxAsc
+		it.inkDescent = maxDesc
+		it.glyphPaint = &mathGlyphPaintOp{
+			mf:         runMF,
+			ppemPx:     fs,
+			relX:       0,
+			relY:       maxAsc,
+			placements: placements,
+		}
+		return it
 	}
 
 	// General text run fallback (handles multi-font glyph fallback and Ahem)
@@ -820,10 +878,18 @@ func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, s
 	mf := l.firstMathFont(s)
 	fs := s.mathFontSize
 	rtl := s.direction == "rtl"
-	if mf == nil || mf.sfnt == nil {
-		return l.layoutMathToken(n, s, availW, parentH)
+	var gid sfnt.GlyphIndex
+	var ok bool
+	if mf != nil && mf.sfnt != nil {
+		gid, ok = mf.glyphForDirection(&l.sfntBuf, props.singleChar, rtl)
 	}
-	gid, ok := mf.glyphForDirection(&l.sfntBuf, props.singleChar, rtl)
+	if !ok {
+		if altMF := l.fallbackMathFontForRune(s, props.singleChar); altMF != nil && altMF.sfnt != nil {
+			if g2, ok2 := altMF.glyphForDirection(&l.sfntBuf, props.singleChar, rtl); ok2 {
+				mf, gid, ok = altMF, g2, true
+			}
+		}
+	}
 	if !ok {
 		return l.layoutMathToken(n, s, availW, parentH)
 	}
@@ -865,10 +931,9 @@ func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, s
 		if baseSize >= targetPx-1e-6 {
 			return base, true
 		}
-		savedMin := mf.minConnectorOverlap
-		mf.minConnectorOverlap = 0
-		shaped, valid := mf.shapeAssembly(&l.sfntBuf, fallbackAsm, horizontal, targetPx*mf.upem/fs, fs)
-		mf.minConnectorOverlap = savedMin
+		mfZero := *mf
+		mfZero.minConnectorOverlap = 0
+		shaped, valid := mfZero.shapeAssembly(&l.sfntBuf, fallbackAsm, horizontal, targetPx*mf.upem/fs, fs)
 		if !valid {
 			return base, true
 		}
@@ -1009,10 +1074,10 @@ func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, s
 			tAsc = minSz/2.0 + axisH
 			tDesc = minSz - tAsc
 		} else if T < minSz {
-			tAsc = max(0, (tAsc-axisH)*minSz/T+axisH)
+			tAsc = max(0, tAsc-axisH)*minSz/T + axisH
 			tDesc = minSz - tAsc
 		} else if hasMax && maxSz < T {
-			tAsc = max(0, (tAsc-axisH)*maxSz/T+axisH)
+			tAsc = max(0, tAsc-axisH)*maxSz/T + axisH
 			tDesc = maxSz - tAsc
 		}
 		sh, ok := shapeOp(false, tAsc+tDesc, fbAsm, useFB)
@@ -1741,6 +1806,7 @@ func (l *layout) layoutMathSqrt(n *node, s style, availW, parentH float64) *math
 		mathShift:        s.mathShift,
 		mathDepth:        s.mathDepth,
 		mathFontSize:     s.mathFontSize,
+		inMath:           s.inMath,
 		size:             s.size,
 		rootSize:         s.rootSize,
 		line:             s.line,
@@ -1905,7 +1971,6 @@ func (l *layout) layoutMathRoot(n *node, s style, availW, parentH float64) *math
 	bInline := surdW + base.inlineSize
 	bAsc := max(base.ascent, base.inkAscent+radGap+ruleThickness+extraAsc)
 	bDesc := max(base.descent, surdH+extraAsc-bAsc)
-	bBlockSize := bAsc + bDesc
 
 	// Step 2: place index + B with RadicalKernBeforeDegree / RadicalKernAfterDegree / RadicalDegreeBottomRaisePercent.
 	kernBefore := max(0, mc.radicalKernBeforeDegree)
@@ -1917,7 +1982,7 @@ func (l *layout) layoutMathRoot(n *node, s style, availW, parentH float64) *math
 	it.maxInline = kernBefore + index.maxInline + maxKernAfter + bMaxInline
 	it.inlineSize = kernBefore + index.inlineSize + kernAfter + bInline
 
-	raise := mc.radicalDegreeBottomRaisePercent * bBlockSize
+	raise := mc.radicalDegreeBottomRaisePercent * surdH
 	asc := max(bAsc, -bDesc+raise+index.ascent)
 	desc := max(bDesc, bDesc-raise+index.ascent)
 	it.ascent = asc
@@ -2002,6 +2067,7 @@ func (l *layout) layoutMathMpadded(n *node, s style, availW, parentH float64, st
 		mathShift:        s.mathShift,
 		mathDepth:        s.mathDepth,
 		mathFontSize:     s.mathFontSize,
+		inMath:           s.inMath,
 		size:             s.size,
 		rootSize:         s.rootSize,
 		line:             s.line,

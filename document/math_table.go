@@ -63,6 +63,7 @@ func mathAnonMrowStyle(s style) style {
 		mathShift:        s.mathShift,
 		mathDepth:        s.mathDepth,
 		mathFontSize:     s.mathFontSize,
+		inMath:           s.inMath,
 		size:             s.size,
 		rootSize:         s.rootSize,
 		line:             s.line,

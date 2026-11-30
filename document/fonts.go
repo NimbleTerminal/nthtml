@@ -61,7 +61,25 @@ type faceKey struct {
 	size         int
 	family       string
 	bold, italic bool
-	source       int // 0: page source; -1: Go fonts; -2: ntfonts; positive: host fallback index + 1.
+	source       int // 0: page source; -1: Go fonts; -2: ntfonts; -3: embedded math; positive: host fallback index + 1.
+}
+
+func (l *layout) hasWebFontFamily(family string) bool {
+	if l.d == nil || len(l.d.fontFaces) == 0 || len(l.opts.WebFonts) == 0 {
+		return false
+	}
+	for i := len(l.d.fontFaces) - 1; i >= 0; i-- {
+		ff := l.d.fontFaces[i]
+		if !strings.EqualFold(ff.family, family) {
+			continue
+		}
+		for _, u := range ff.urls {
+			if raw, ok := l.opts.WebFonts[u]; ok && len(raw) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (l *layout) fontKey(s style) faceKey {
@@ -88,7 +106,22 @@ func (l *layout) cssFamilies(k faceKey) []faceKey {
 			family = cmp.Or(l.opts.FontFamilies.SansSerif, "IBM Plex Sans")
 		case "monospace":
 			family = cmp.Or(l.opts.FontFamilies.Monospace, "IBM Plex Mono")
+		case "math":
+			if !l.hasWebFontFamily("math") && l.opts.Fonts != MinimalFonts {
+				f := k
+				f.family = defaultMathFontFamily
+				f.source = defaultMathFontSourceID
+				out = append(out, f)
+				continue
+			}
 		case "":
+			continue
+		}
+		if strings.EqualFold(family, defaultMathFontFamily) && !l.hasWebFontFamily(family) && l.opts.Fonts != MinimalFonts {
+			f := k
+			f.family = defaultMathFontFamily
+			f.source = defaultMathFontSourceID
+			out = append(out, f)
 			continue
 		}
 		for _, known := range ntfonts.Families() {
@@ -193,18 +226,34 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 		return nil
 	}
 	variant := "Regular"
-	if k.bold {
-		variant = "Bold"
-	}
-	if k.italic {
-		variant = "Italic"
+	if k.source != defaultMathFontSourceID {
 		if k.bold {
-			variant = "BoldItalic"
+			variant = "Bold"
+		}
+		if k.italic {
+			variant = "Italic"
+			if k.bold {
+				variant = "BoldItalic"
+			}
 		}
 	}
 	key := fmt.Sprintf("%d/%s/%s", k.source, k.family, variant)
 	parsed, known := l.fonts[key]
 	mf := l.mathFonts[key]
+	if !known && k.source == defaultMathFontSourceID {
+		var err error
+		parsed, mf, err = loadEmbeddedMathFont()
+		if err != nil {
+			l.fonts[key] = nil
+			if !fallback {
+				l.err = err
+			}
+			return nil
+		}
+		l.fonts[key] = parsed
+		l.mathFonts[key] = mf
+		known = true
+	}
 	if !known {
 		if len(l.fonts) >= 64 {
 			if fallback {

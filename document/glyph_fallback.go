@@ -27,6 +27,7 @@ type coverageKey struct {
 type splitKey struct {
 	face        faceKey
 	mono, small bool
+	inMath      bool
 	text        string
 }
 
@@ -116,6 +117,12 @@ func (l *layout) clusterFace(s style, text string) font.Face {
 		candidate := k
 		candidate.family = host.Family
 		candidate.source = i + 1
+		if f := choose(candidate); f != nil {
+			return f
+		}
+	}
+	if s.inMath && l.opts.Fonts != MinimalFonts && !l.fontStopped {
+		candidate := faceKey{size: k.size, family: defaultMathFontFamily, source: defaultMathFontSourceID}
 		if f := choose(candidate); f != nil {
 			return f
 		}
@@ -244,7 +251,7 @@ func textClusters(text string) []string {
 	return clusters
 }
 func (l *layout) splitText(s style, text string) []glyphRun {
-	key := splitKey{face: l.fontKey(s), mono: s.mono, small: s.smallCaps, text: text}
+	key := splitKey{face: l.fontKey(s), mono: s.mono, small: s.smallCaps, inMath: s.inMath, text: text}
 	if runs, ok := l.splits[key]; ok {
 		return runs
 	}

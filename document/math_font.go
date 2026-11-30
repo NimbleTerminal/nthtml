@@ -1134,6 +1134,8 @@ func (mf *mathFont) drawGlyphID(buf *sfnt.Buffer, dst draw.Image, col color.RGBA
 	if ppem <= 0 {
 		return
 	}
+	originX = math.Round(originX*64.0) / 64.0
+	originY = math.Round(originY*64.0) / 64.0
 	segs, err := mf.sfnt.LoadGlyph(buf, gid, ppem, nil)
 	if err != nil || len(segs) == 0 {
 		return

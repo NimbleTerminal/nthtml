@@ -75,6 +75,7 @@ type layout struct {
 	canvasBg                    color.RGBA
 	activeSource                string
 	activeHidden                bool
+	inMathEmit                  int
 	absolute                    []absoluteBox
 	diagramCount, diagramPixels int
 	iconCount                   int
@@ -135,7 +136,9 @@ func (l *layout) add(b Box, src image.Image) {
 	}
 	var runs []glyphRun
 	if b.Text != "" && b.FontSize > 0 {
-		runs = l.splitText(boxStyle(b), b.Text)
+		bs := boxStyle(b)
+		bs.inMath = l.inMathEmit > 0
+		runs = l.splitText(bs, b.Text)
 		b.InkBounds = l.runsInk(runs, b)
 	}
 	if b.paintBottom() > l.pageHeightLimit() {

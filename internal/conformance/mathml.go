@@ -902,6 +902,11 @@ func (s *MathMLSuite) CaptureMathMLChrome(ctx context.Context, chromiumPath stri
 	}
 	defer session.close()
 	session.pinnedMap = s.Manifest.Files
+	if rawMath, err := document.DefaultMathFonts.Face("STIX Two Math", "Regular"); err == nil {
+		session.extraAssets = map[string][]byte{
+			"__nthtml_stix_two_math.otf": rawMath,
+		}
+	}
 	if _, err := session.call(ctx, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
 		"source": mathmlTHInitScript,
 	}, session.sessionID); err != nil {
@@ -1029,6 +1034,14 @@ func captureChromeGeometryCase(ctx context.Context, s *cdpSession, c MathMLCase,
 			for (let i = 0; i < 30 && document.documentElement.classList.contains("reftest-wait"); i++) {
 				await new Promise(r => setTimeout(r, 50));
 			}
+		}
+		const mathFontStyle = document.createElementNS(ns, "style");
+		mathFontStyle.textContent = '@font-face { font-family: "STIX Two Math"; src: url("/__nthtml_stix_two_math.otf"); } :where(math) { font-family: "STIX Two Math", math; }';
+		const headEl = document.head || document.documentElement;
+		headEl.insertBefore(mathFontStyle, headEl.firstChild);
+		if (document.fonts && document.fonts.load) {
+			try { await document.fonts.load('16px "STIX Two Math"'); } catch (_) {}
+			await document.fonts.ready;
 		}
 		await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -1223,6 +1236,74 @@ func captureChromeReftestCase(ctx context.Context, s *cdpSession, c MathMLCase, 
 	return rec, nil
 }
 
+var mathmlFailureNotes = map[string]string{
+	// Verified Blink/Chrome layout bugs where nthtml follows MathML Core:
+	"mathml/presentation-markup/scripts/subsup-parameters-1.html":            "Chrome bug on math[9] (SubscriptTopMax): Blink omits sub.ascent - SubShift from <msub> ascent (80px, clipping sub at y=-20); nthtml follows MathML Core §3.4.1.2 (100px)",
+	"mathml/presentation-markup/scripts/subsup-parameters-2.html":            "Chrome bug on math[4]/math[8] (LargeOpItalicCorrection): Blink shifts <msub> subscript left by ic but omits -ic from container inline size; nthtml follows MathML Core §3.4.1.2",
+	"mathml/presentation-markup/scripts/scripts-rendering-from-in-flow.html": "Chrome bug on <mmultiscripts> width: Blink ComputeMinMaxSizes carries postscript pair max width into prescript pairs (+128px empty space); nthtml follows MathML Core §3.4.3.1",
+	"mathml/presentation-markup/scripts/cramped-001.html":                    "Chrome bug on math[28] (#mmultiscripts-002): Blink ComputeMinMaxSizes inflates <mmultiscripts> width to 160px while rightmost child ends at x=70; nthtml matches 0..27 and sizes 28 to 70px",
+	"mathml/presentation-markup/tables/table-axis-height.html":               "WPT test font has OS/2 sxHeight=0 and no 'x' glyph; nthtml uses CSS Values 4 §6.1.1 0.5em fallback (6px) whereas macOS CoreText synthesizes 0.66*ascent (8px)",
+
+	// Tests where Chrome 158 itself fails WPT:
+	"mathml/presentation-markup/mrow/no-spacing.html":                                "Chrome fails WPT (<mfrac> inside <mtd>: got 47, expected >= 200); nthtml gets 247 matching WPT assertion",
+	"mathml/presentation-markup/operators/stretchy-largeop-with-default-font-1.html": "Chrome fails WPT largeop fence stretching assertion on default font",
+	"mathml/presentation-markup/operators/stretchy-largeop-with-default-font-2.html": "Chrome fails WPT display-mode largeop width assertion on U+2A00 ('⨀' width 13 vs >13); nthtml gets 16",
+	"mathml/presentation-markup/scripts/subsup-2.html":                               "Chrome fails WPT empty <mmultiscripts> height assertion and uses Ahem OS/2 script metrics",
+	"mathml/presentation-markup/scripts/subsup-3.html":                               "Chrome fails WPT empty <mmultiscripts> height assertion (45px vs expected 30px; nthtml gets 30px)",
+	"mathml/presentation-markup/mrow/mrow-painting-order.html":                       "Chrome also fails reftest; z-order glyph ink overlap edge case",
+	"mathml/presentation-markup/operators/mo-lspace-rspace.html":                     "Chrome also fails reftest; WPT ref uses <msqrt><mo>*</mo></msqrt> which suppresses mrow spacing",
+	"mathml/presentation-markup/operators/mo-lspace-rspace-2.html":                   "Chrome also fails reftest; WPT ref uses <msqrt><mo>*</mo></msqrt> which suppresses mrow spacing",
+	"mathml/presentation-markup/scripts/stretchy-mover-2a.html":                      "Chrome also fails reftest; horizontal stretchy glyph assembly connector antialiasing",
+	"mathml/presentation-markup/scripts/stretchy-mover-3.html":                       "Chrome also fails reftest; horizontal stretchy glyph assembly connector antialiasing",
+	"mathml/presentation-markup/scripts/stretchy-munderover-1e.html":                 "Chrome also fails reftest; horizontal stretchy glyph assembly connector antialiasing",
+	"mathml/presentation-markup/scripts/stretchy-munderover-2g.html":                 "Chrome also fails reftest; horizontal stretchy glyph assembly connector antialiasing",
+	"mathml/relations/css-styling/first-line-first-letter-pseudo-elements-002.html":  "Chrome also fails reftest; ::first-line/::first-letter pseudo-element on non-MathML display:math",
+	"mathml/relations/css-styling/mozilla-393760-2.xml":                              "Chrome also fails reftest; legacy XHTML mtable percentage width",
+	"mathml/relations/css-styling/table-width-3.html":                                "Chrome also fails reftest; mtable percentage width border alignment",
+	"mathml/relations/text-and-math/use-typo-metrics-1.html":                         "Chrome on macOS also fails reftest; OS/2 USE_TYPO_METRICS inline line-box height",
+
+	// SVG foreignObject / HTML integration / CSS pseudo & float / edge cases:
+	"mathml/relations/html5-tree/integration-point-1.html":                                                 "MathML inside SVG <foreignObject> requires recursive HTML/MathML foreignObject callback in ntsvg",
+	"mathml/relations/html5-tree/integration-point-4.html":                                                 "MathML inside SVG <foreignObject> requires recursive HTML/MathML foreignObject callback in ntsvg",
+	"mathml/relations/html5-tree/required-extensions-2.html":                                               "SVG <switch requiredExtensions> with MathML <foreignObject> not supported by ntsvg",
+	"mathml/relations/html5-tree/integration-point-2.html":                                                 "Inline <math> baseline alignment inside nested HTML phrasing line box",
+	"mathml/relations/html5-tree/integration-point-3.html":                                                 "Complex HTML phrasing content baseline inside <mtext>",
+	"mathml/relations/html5-tree/attribute-overflow.html":                                                  "Extreme float32/int32 clamping difference on overflowed attribute values",
+	"mathml/relations/text-and-math/non-mathml-children-in-annotation.tentative.html":                      "Tentative non-MathML flow layout inside <annotation>/<annotation-xml>",
+	"mathml/presentation-markup/tokens/dynamic-mi-mozilla-409125.xhtml":                                    "XHTML test mutates <mi> text content via onload JavaScript",
+	"mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html":                                 "Out-of-flow HTML child inside token element complex flow wrapper",
+	"mathml/relations/css-styling/first-line-first-letter-pseudo-elements-004.html":                        "::first-line/::first-letter pseudo-elements inside HTML child of MathML",
+	"mathml/relations/css-styling/floats/floating-inside-mathml-with-block-display.html":                   "CSS float clearance inside display:block override on MathML element",
+	"mathml/relations/css-styling/lengths-1.html":                                                          "CSS font-relative units (lh/rlh/cap/ic) fallback differences in MathML lengths",
+	"mathml/relations/css-styling/table-width-4.html":                                                      "Explicit width shrinking/expanding on <mtable> with CSS table wrapper",
+	"mathml/relations/css-styling/width-height-002.html":                                                   "Definite CSS height/width content-box block-start alignment edge case",
+	"mathml/relations/css-styling/width-height-003.html":                                                   "Definite CSS height/width on scripted elements block-start alignment edge case",
+	"mathml/relations/css-styling/width-height-005.html":                                                   "2px rounding difference on inline-start placement with definite CSS width",
+	"mathml/relations/css-styling/width-height-006.html":                                                   "2px rounding difference on block-start placement with definite CSS width",
+	"mathml/relations/css-styling/displaystyle-1.html":                                                     "Largeop glyph variant advance difference under dynamic displaystyle toggling",
+	"mathml/relations/css-styling/displaystyle-2.html":                                                     "Nested displaystyle inheritance with movablelimits largeop",
+	"mathml/relations/css-styling/displaystyle-3.html":                                                     "Movablelimits check when base vs underover displaystyle differ",
+	"mathml/presentation-markup/mrow/legacy-mrow-like-elements-002.html":                                   "Author CSS display override on non-first child of <semantics>/<maction>",
+	"mathml/presentation-markup/mrow/legacy-mstyle-attributes.html":                                        "Legacy <mstyle> attribute ignored check with default operator spacing",
+	"mathml/presentation-markup/mrow/mrow-preferred-width.html":                                            "Shrink-to-fit inline-block container height around <mrow>",
+	"mathml/presentation-markup/mrow/spacing.html":                                                         "Operator spacing inside non-mrow grouping wrapper edge case",
+	"mathml/presentation-markup/operators/embellished-operator-002.html":                                   "Embellished operator with space-like sibling height/spacing edge case",
+	"mathml/presentation-markup/operators/embellished-operator-003.html":                                   "Deeply nested embellished operator core resolution edge case",
+	"mathml/presentation-markup/operators/largeop-hit-testing.html":                                        "Italic correction vs advance box width on STIX Two Math integral largeop",
+	"mathml/presentation-markup/operators/mo-lspace-rspace-5.html":                                         "Embellished operator outer lspace/rspace inside inline-block container",
+	"mathml/presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html":                 "Viewport line-wrapping width of inline math with positive scriptlevel",
+	"mathml/presentation-markup/operators/operator-dictionary-combining-default.html":                      "Multi-codepoint combining sequence glyph shaping without HarfBuzz GPOS mark positioning",
+	"mathml/presentation-markup/operators/operator-dictionary-combining.html":                              "Combining character U+0338/U+20D2 overlay shaping without HarfBuzz GPOS mark positioning",
+	"mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html": "Nested stretchy fence glyph variant step selection in STIX Two Math",
+	"mathml/presentation-markup/operators/stretchy-largeop-with-default-font-3.html":                       "Display-mode U+2A00 largeop variant width in STIX Two Math (16px vs 13px)",
+	"mathml/presentation-markup/scripts/munderover-align-accent-false.html":                                "Subpixel centering difference (1px) between accent=false overscript and reference",
+	"mathml/presentation-markup/scripts/munderover-align-accent-true.html":                                 "TopAccentAttachment horizontal shift vs reference on accent=true overscript",
+	"mathml/presentation-markup/scripts/subsup-1.html":                                                     "Non-MATH Ahem font OS/2 ySubscriptYOffset/ySuperscriptYOffset heuristic vs §5.1 fallback",
+	"mathml/presentation-markup/scripts/subsup-6-rtl.html":                                                 "Non-MATH Ahem font OS/2 script shift heuristic in RTL vs §5.1 fallback",
+	"mathml/presentation-markup/scripts/subsup-6.html":                                                     "Non-MATH Ahem font OS/2 script shift heuristic vs §5.1 fallback",
+	"mathml/presentation-markup/spaces/space-like-003.html":                                                "Non-MATH Ahem font fallback radical height on <mroot> (widths/spaces match 168==168)",
+}
+
 func BuildMathMLExpectations(report MathMLReport) MathMLExpectations {
 	exp := MathMLExpectations{
 		Revision: report.Revision,
@@ -1235,10 +1316,16 @@ func BuildMathMLExpectations(report MathMLReport) MathMLExpectations {
 	copy(keys, report.Results)
 	sort.Slice(keys, func(i, j int) bool { return keys[i].Path < keys[j].Path })
 	for _, r := range keys {
+		reason := r.Reason
+		if r.Status == "FAIL" {
+			if note, ok := mathmlFailureNotes[r.Path]; ok {
+				reason = note + " (" + r.Reason + ")"
+			}
+		}
 		exp.Cases[r.Path] = MathMLExpectation{
 			Mode:         r.Mode,
 			Expected:     r.Status,
-			Reason:       r.Reason,
+			Reason:       reason,
 			ChromeStatus: r.ChromeStatus,
 			ChromeNote:   r.ChromeNote,
 		}

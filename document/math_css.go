@@ -205,6 +205,7 @@ func applyMathMLUARules(n *node, parent style, s *style, rawBW *[4]int, uaFontSi
 	}
 
 	// Universal MathML rules: * { font-size: math; display: block math; writing-mode: horizontal-tb !important; }
+	s.inMath = true
 	*uaFontSizeMath = true
 	s.display = "block math"
 	mathDepthSpec := ""
