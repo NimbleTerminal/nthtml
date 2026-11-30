@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 189,
-    "PASS": 253,
+    "FAIL": 182,
+    "PASS": 260,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,14 +16,14 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 66,
-      "PASS": 35,
+      "FAIL": 63,
+      "PASS": 38,
       "UNSUPPORTED": 0
     },
     "reftest": {
       "ERROR": 0,
-      "FAIL": 123,
-      "PASS": 91,
+      "FAIL": 119,
+      "PASS": 95,
       "UNSUPPORTED": 0
     },
     "unsupported": {
@@ -697,7 +697,7 @@
     "mathml/presentation-markup/direction/direction-overall-002.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML scripts layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/direction/direction-overall-003.html": {
@@ -1012,7 +1012,7 @@
     "mathml/presentation-markup/mrow/inferred-mrow-baseline.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[1] size mismatch: nthtml=20x60 vs chrome=29x63",
+      "reason": "math[1] size mismatch: nthtml=29x61 vs chrome=29x63",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/inferred-mrow-stretchy.html": {
@@ -1351,8 +1351,8 @@
     },
     "mathml/presentation-markup/operators/mo-form-minus-plus.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-form.html": {
@@ -1375,7 +1375,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-2.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML scripts layout probe not yet active (prevents vacuous match)",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/presentation-markup/operators/mo-lspace-rspace-2-ref.html (104 differing pixels, max Δ=255)"
     },
@@ -1813,32 +1813,32 @@
     },
     "mathml/presentation-markup/radicals/empty-msqrt.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/radicals/glyph-level-mirroring.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=16x8 vs chrome=80x17",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 6 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/radicals/radical-rendering-from-in-flow.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/radicals/root-parameters-1.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=90x110 vs chrome=100x120",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 7 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/radicals/root-parameters-2.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=120x60 vs chrome=130x130",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 2 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/cramped-001.html": {
@@ -2262,7 +2262,7 @@
     "mathml/presentation-markup/spaces/space-like-003.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "math[0] size mismatch: nthtml=150x25 vs chrome=168x50",
+      "reason": "math[0] size mismatch: nthtml=168x40 vs chrome=168x50",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/spaces/space-like-004.html": {
@@ -2556,7 +2556,7 @@
     "mathml/relations/css-styling/displaystyle-011.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML scripts layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-012.html": {
@@ -2896,13 +2896,13 @@
     "mathml/relations/css-styling/padding-border-margin/padding-border-margin-005.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/relations/css-styling/padding-border-margin/padding-border-margin-005-ref.html: 4440 differing pixels, max channel Δ=255)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/padding-border-margin/padding-border-margin-006.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "reason": "Reftest pixel mismatch (match mathml/relations/css-styling/padding-border-margin/padding-border-margin-006-ref.html: 4440 differing pixels, max channel Δ=255)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/padding-border-margin/padding-border-margin-007.html": {
@@ -2985,8 +2985,8 @@
     },
     "mathml/relations/css-styling/table-width-1.xhtml": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/table-width-2.html": {
@@ -3047,7 +3047,7 @@
     "mathml/relations/css-styling/width-height-002.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "MathML msqrt layout probe not yet active (prevents vacuous match)",
+      "reason": "MathML mpadded layout probe not yet active (prevents vacuous match)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-003.html": {

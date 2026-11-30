@@ -24,8 +24,9 @@ type mathStretchConstraint struct {
 }
 
 type mathRuleRect struct {
-	x, y, w, h float64
-	col        color.RGBA
+	x, y, w, h    float64
+	col           color.RGBA
+	inMathContent bool
 }
 
 type placedMathChild struct {
@@ -100,6 +101,28 @@ func (l *layout) firstMathFont(s style) *mathFont {
 		return rec.math
 	}
 	return nil
+}
+
+func (l *layout) mathFontForRune(s style, r rune) *mathFont {
+	mf := l.firstMathFont(s)
+	if mf != nil && mf.sfnt != nil {
+		if gid, err := mf.sfnt.GlyphIndex(&l.sfntBuf, r); err == nil && gid != 0 {
+			return mf
+		}
+	}
+	st := s
+	if st.size <= 0 {
+		st.size = max(1, int(math.Round(max(1, s.mathFontSize))))
+	}
+	runs := l.splitText(st, string(r))
+	if len(runs) > 0 && runs[0].missing == 0 && !runs[0].basic {
+		if f := l.loadFace(runs[0].key, true); f != nil {
+			if rec, ok := l.faceInfo[f]; ok && rec.math != nil && rec.math.sfnt != nil {
+				return rec.math
+			}
+		}
+	}
+	return mf
 }
 
 func (l *layout) mathStyled(n *node, parent style) style {
@@ -381,6 +404,10 @@ func (l *layout) layoutMathElement(n *node, s style, availW, parentH float64, st
 		var validFrac bool
 		it, validFrac, hasFracBar, fracBarY, fracBarH = l.layoutMathMfrac(n, s, availW, parentH, stretch)
 		centerInContent = validFrac
+	case "msqrt":
+		it = l.layoutMathSqrt(n, s, availW, parentH)
+	case "mroot":
+		it = l.layoutMathRoot(n, s, availW, parentH)
 	default:
 		// Grouping elements: math, mrow, mstyle, semantics, maction, merror, mphantom, mprescripts, a, unknown
 		it = l.layoutMathMrow(n, s, availW, parentH, stretch, n.tag == "math")
@@ -1418,7 +1445,11 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, c
 			if r.col.A == 0 || r.w <= 0 || r.h <= 0 {
 				continue
 			}
-			rx0 := int(math.Round(rawCX + r.x))
+			originX := rawCX
+			if r.inMathContent {
+				originX = cx
+			}
+			rx0 := int(math.Round(originX + r.x))
 			ry0 := int(math.Round(rawCY + r.y))
 			rw := max(1, int(math.Round(r.w)))
 			rh := max(1, int(math.Round(r.h)))
@@ -1590,4 +1621,282 @@ func (l *layout) layoutMathMfrac(n *node, s style, availW, parentH float64, stre
 		}
 	}
 	return it, true, hasBar, barY, barH
+}
+
+type shapedRadical struct {
+	mf      *mathFont
+	sh      shapedMathGlyph
+	prefW   float64
+	hasSurd bool
+}
+
+func (l *layout) shapeRadicalSymbol(s style, targetPx float64) shapedRadical {
+	fs := s.mathFontSize
+	if fs <= 0 {
+		fs = float64(s.size)
+	}
+	rtl := s.direction == "rtl"
+	surdMF := l.mathFontForRune(s, 0x221A)
+	if surdMF == nil || surdMF.sfnt == nil {
+		return shapedRadical{}
+	}
+	gid, ok := surdMF.glyphForDirection(&l.sfntBuf, 0x221A, rtl)
+	if !ok {
+		return shapedRadical{}
+	}
+	prefW := surdMF.preferredBlockStretchWidth(&l.sfntBuf, gid, fs)
+	if sh, ok := surdMF.shapeStretchyGlyph(&l.sfntBuf, gid, false, targetPx, fs); ok {
+		return shapedRadical{mf: surdMF, sh: sh, prefW: prefW, hasSurd: true}
+	}
+	sh := surdMF.measureGlyph(&l.sfntBuf, gid, fs)
+	return shapedRadical{mf: surdMF, sh: sh, prefW: sh.width, hasSurd: true}
+}
+
+// layoutMathSqrt implements MathML Core §3.3.3.1 & §3.3.3.2 (<msqrt>).
+func (l *layout) layoutMathSqrt(n *node, s style, availW, parentH float64) *mathItem {
+	it := &mathItem{node: n, style: s}
+	// Generate anonymous <mrow> box for msqrt base (add-space = true since <msqrt> is never embellished).
+	anonStyle := style{
+		display:          "block math",
+		direction:        s.direction,
+		mathStyle:        s.mathStyle,
+		mathShift:        s.mathShift,
+		mathDepth:        s.mathDepth,
+		mathFontSize:     s.mathFontSize,
+		size:             s.size,
+		rootSize:         s.rootSize,
+		line:             s.line,
+		rootLine:         s.rootLine,
+		family:           s.family,
+		bold:             s.bold,
+		italic:           s.italic,
+		mono:             s.mono,
+		fg:               s.fg,
+		explicitFg:       s.explicitFg,
+		linkID:           s.linkID,
+		vw:               s.vw,
+		vh:               s.vh,
+		visibilityHidden: s.visibilityHidden,
+	}
+	base := l.layoutMathMrow(n, anonStyle, availW, parentH, mathStretchConstraint{}, true)
+	base.anon = true
+
+	mf := l.firstMathFont(s)
+	fs := s.mathFontSize
+	if fs <= 0 {
+		fs = float64(s.size)
+	}
+	mc := mf.constants(fs)
+	radGap := mc.radicalVerticalGap
+	if s.mathStyle == "normal" {
+		radGap = mc.radicalDisplayStyleVerticalGap
+	}
+	ruleThickness := mc.radicalRuleThickness
+	extraAsc := mc.radicalExtraAscender
+
+	baseInkH := base.inkAscent + base.inkDescent
+	radTarget := ruleThickness + radGap + baseInkH
+	rad := l.shapeRadicalSymbol(s, radTarget)
+
+	surdW := rad.sh.width
+	surdH := rad.sh.inkAscent + rad.sh.inkDescent
+	it.minInline = rad.prefW + base.minInline
+	it.maxInline = rad.prefW + base.maxInline
+	it.inlineSize = surdW + base.inlineSize
+
+	asc := max(base.ascent, base.inkAscent+radGap+ruleThickness+extraAsc)
+	desc := max(base.descent, surdH+extraAsc-asc)
+	it.ascent = asc
+	it.descent = desc
+	it.inkAscent = asc
+	it.inkDescent = desc
+
+	rtl := s.direction == "rtl"
+	baseDX := surdW
+	surdDX := 0.0
+	if rtl {
+		surdDX = base.inlineSize
+		baseDX = 0
+	}
+	baseDY := asc - base.ascent
+
+	// Flatten anonymous mrow's children into msqrt's placed children so DOM depth stays exact!
+	for _, ch := range base.children {
+		if ch.outOfFlow {
+			it.children = append(it.children, placedMathChild{item: ch.item, outOfFlow: true})
+			continue
+		}
+		it.children = append(it.children, placedMathChild{
+			item: ch.item,
+			dx:   baseDX + ch.dx,
+			dy:   baseDY + ch.dy,
+		})
+	}
+
+	overbarTopY := extraAsc
+	if ruleThickness > 0 && base.inlineSize > 0 {
+		it.extraRules = append(it.extraRules, mathRuleRect{
+			x:             baseDX,
+			y:             overbarTopY,
+			w:             base.inlineSize,
+			h:             ruleThickness,
+			col:           s.fg,
+			inMathContent: true,
+		})
+	}
+	if rad.hasSurd {
+		it.glyphPaint = &mathGlyphPaintOp{
+			mf:         rad.mf,
+			ppemPx:     fs,
+			relX:       surdDX,
+			relY:       overbarTopY + rad.sh.inkAscent,
+			placements: rad.sh.placements,
+		}
+	}
+	return it
+}
+
+// layoutMathRoot implements MathML Core §3.3.3.3 (<mroot>).
+func (l *layout) layoutMathRoot(n *node, s style, availW, parentH float64) *mathItem {
+	inFlowCount := 0
+	for _, c := range n.children {
+		if c.tag == "" || c.pseudo != "" {
+			continue
+		}
+		cs := l.mathStyled(c, s)
+		if cs.display == "none" || cs.position == "absolute" || cs.fixed {
+			continue
+		}
+		inFlowCount++
+	}
+	if inFlowCount != 2 {
+		return l.layoutMathMrow(n, s, availW, parentH, mathStretchConstraint{}, false)
+	}
+
+	it := &mathItem{node: n, style: s}
+	type rawChild struct {
+		item      *mathItem
+		inFlowIdx int
+		outOfFlow bool
+	}
+	var all []rawChild
+	var inFlow []*mathItem
+
+	for _, c := range n.children {
+		if c.tag == "" || c.pseudo != "" {
+			continue
+		}
+		cs := l.mathStyled(c, s)
+		if cs.display == "none" {
+			continue
+		}
+		if cs.position == "absolute" || cs.fixed {
+			oofItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
+			all = append(all, rawChild{item: oofItem, inFlowIdx: -1, outOfFlow: true})
+			continue
+		}
+		chItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
+		idx := len(inFlow)
+		inFlow = append(inFlow, chItem)
+		all = append(all, rawChild{item: chItem, inFlowIdx: idx, outOfFlow: false})
+	}
+
+	base, index := inFlow[0], inFlow[1]
+	mf := l.firstMathFont(s)
+	fs := s.mathFontSize
+	if fs <= 0 {
+		fs = float64(s.size)
+	}
+	mc := mf.constants(fs)
+	radGap := mc.radicalVerticalGap
+	if s.mathStyle == "normal" {
+		radGap = mc.radicalDisplayStyleVerticalGap
+	}
+	ruleThickness := mc.radicalRuleThickness
+	extraAsc := mc.radicalExtraAscender
+
+	// Step 1: lay out base + radical glyph as box B (§3.3.3.2).
+	baseInkH := base.inkAscent + base.inkDescent
+	radTarget := ruleThickness + radGap + baseInkH
+	rad := l.shapeRadicalSymbol(s, radTarget)
+	surdW := rad.sh.width
+	surdH := rad.sh.inkAscent + rad.sh.inkDescent
+
+	bMinInline := rad.prefW + base.minInline
+	bMaxInline := rad.prefW + base.maxInline
+	bInline := surdW + base.inlineSize
+	bAsc := max(base.ascent, base.inkAscent+radGap+ruleThickness+extraAsc)
+	bDesc := max(base.descent, surdH+extraAsc-bAsc)
+	bBlockSize := bAsc + bDesc
+
+	// Step 2: place index + B with RadicalKernBeforeDegree / RadicalKernAfterDegree / RadicalDegreeBottomRaisePercent.
+	kernBefore := max(0, mc.radicalKernBeforeDegree)
+	minKernAfter := max(-index.minInline, mc.radicalKernAfterDegree)
+	maxKernAfter := max(-index.maxInline, mc.radicalKernAfterDegree)
+	kernAfter := max(-index.inlineSize, mc.radicalKernAfterDegree)
+
+	it.minInline = kernBefore + index.minInline + minKernAfter + bMinInline
+	it.maxInline = kernBefore + index.maxInline + maxKernAfter + bMaxInline
+	it.inlineSize = kernBefore + index.inlineSize + kernAfter + bInline
+
+	raise := mc.radicalDegreeBottomRaisePercent * bBlockSize
+	asc := max(bAsc, -bDesc+raise+index.ascent)
+	desc := max(bDesc, bDesc-raise+index.ascent)
+	it.ascent = asc
+	it.descent = desc
+	it.inkAscent = asc
+	it.inkDescent = desc
+
+	indexInlineOff := kernBefore
+	bInlineOff := kernBefore + index.inlineSize + kernAfter
+	surdInlineOff := bInlineOff
+	baseInlineOff := bInlineOff + surdW
+
+	rtl := s.direction == "rtl"
+	inlineToDX := func(off, w float64) float64 {
+		if rtl {
+			return it.inlineSize - (off + w)
+		}
+		return off
+	}
+	indexDX := inlineToDX(indexInlineOff, index.inlineSize)
+	surdDX := inlineToDX(surdInlineOff, surdW)
+	baseDX := inlineToDX(baseInlineOff, base.inlineSize)
+
+	baseDY := asc - base.ascent
+	indexDY := (asc + desc) - (raise + index.descent) - index.ascent
+	overbarTopY := (asc - bAsc) + extraAsc
+
+	for _, rc := range all {
+		if rc.outOfFlow {
+			it.children = append(it.children, placedMathChild{item: rc.item, outOfFlow: true})
+			continue
+		}
+		if rc.inFlowIdx == 0 {
+			it.children = append(it.children, placedMathChild{item: base, dx: baseDX, dy: baseDY})
+		} else {
+			it.children = append(it.children, placedMathChild{item: index, dx: indexDX, dy: indexDY})
+		}
+	}
+
+	if ruleThickness > 0 && base.inlineSize > 0 {
+		it.extraRules = append(it.extraRules, mathRuleRect{
+			x:             baseDX,
+			y:             overbarTopY,
+			w:             base.inlineSize,
+			h:             ruleThickness,
+			col:           s.fg,
+			inMathContent: true,
+		})
+	}
+	if rad.hasSurd {
+		it.glyphPaint = &mathGlyphPaintOp{
+			mf:         rad.mf,
+			ppemPx:     fs,
+			relX:       surdDX,
+			relY:       overbarTopY + rad.sh.inkAscent,
+			placements: rad.sh.placements,
+		}
+	}
+	return it
 }
