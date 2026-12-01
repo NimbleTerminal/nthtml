@@ -19,7 +19,7 @@
     `<mphantom>`, `<merror>`, and `<mtable>`/`<mtr>`/`<mtd>`.
   - Strip a leading UTF-8 BOM in `document.Parse` per HTML5 §13.2.3.5.
 - Vendor pinned WPT `mathml/` (618 tests) and `fonts/math/` (81 `.woff` test
-  fonts) with `cmd/nthtml-mathml` (`task mathml`): **382 PASS · 60 FAIL · 176
+  fonts) with `cmd/nthtml-mathml` (`task mathml`): **386 PASS · 56 FAIL · 176
   UNSUPPORTED** across reftests, extracted Chrome box geometry, and crashtests.
 
 ## v0.7.1 (2026-11-16)

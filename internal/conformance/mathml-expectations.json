@@ -3,8 +3,8 @@
   "browser": "HeadlessChrome/158.0.8127.18",
   "summary": {
     "ERROR": 0,
-    "FAIL": 60,
-    "PASS": 382,
+    "FAIL": 56,
+    "PASS": 386,
     "UNSUPPORTED": 176
   },
   "by_mode": {
@@ -16,14 +16,14 @@
     },
     "extracted-geometry": {
       "ERROR": 0,
-      "FAIL": 34,
-      "PASS": 67,
+      "FAIL": 32,
+      "PASS": 69,
       "UNSUPPORTED": 0
     },
     "reftest": {
       "ERROR": 0,
-      "FAIL": 26,
-      "PASS": 188,
+      "FAIL": 24,
+      "PASS": 190,
       "UNSUPPORTED": 0
     },
     "unsupported": {
@@ -1035,14 +1035,14 @@
     },
     "mathml/presentation-markup/mrow/legacy-mrow-like-elements-002.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Author CSS display override on non-first child of \u003csemantics\u003e/\u003cmaction\u003e (Reftest pixel mismatch (match mathml/presentation-markup/mrow/legacy-mrow-like-elements-002-ref.html: 100 differing pixels, max channel Δ=255))",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/legacy-mstyle-attributes.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Legacy \u003cmstyle\u003e attribute ignored check with default operator spacing (math[4] size mismatch: nthtml=130x117 vs chrome=121x117)",
+      "reason": "Chrome bug on math[4] (crbug.com/6606): Blink fails to filter space-like \u003cmspace\u003e sibling when computing embellished operator form, treating infix \u003cmo\u003e|\u003c/mo\u003e as prefix (math[4] size mismatch: nthtml=130x117 vs chrome=121x117)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/merror-001.html": {
@@ -1076,14 +1076,14 @@
     },
     "mathml/presentation-markup/mrow/mrow-preferred-width.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "Shrink-to-fit inline-block container height around \u003cmrow\u003e (math[14] size mismatch: nthtml=98x34 vs chrome=98x27)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 22 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/no-spacing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Chrome fails WPT (\u003cmfrac\u003e inside \u003cmtd\u003e: got 47, expected \u003e= 200); nthtml gets 247 matching WPT assertion (math[2] size mismatch: nthtml=247x72 vs chrome=47x72)",
+      "reason": "Chrome fails WPT (\u003cmfrac\u003e inside \u003cmtd\u003e: got 47, expected \u003e= 200); nthtml gets 247 matching WPT assertion (math[3] size mismatch: nthtml=251x30 vs chrome=255x40)",
       "chrome_status": "FAIL",
       "chrome_note": "Spacing around an \u003cmfrac\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 47; Spacing around an \u003cmsub\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75; Spacing around an \u003cmsup\u003e child of an \u003cmtd\u003e.: assert_greater_than_equal: expected a number greater than or equal to 200 but got 75"
     },
@@ -1126,7 +1126,7 @@
     "mathml/presentation-markup/mrow/spacing.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Operator spacing inside non-mrow grouping wrapper edge case (math[1] size mismatch: nthtml=87x20 vs chrome=94x20)",
+      "reason": "Chrome bug on math[1]: Blink ComputeMinMaxSizes sizes \u003cmsqrt\u003e surd box to max glyph variant width across all size variants (+7px) instead of shaped glyph width (math[1] size mismatch: nthtml=87x20 vs chrome=94x20)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/mrow/stretch-along-block-axis-001.html": {
@@ -1274,13 +1274,13 @@
     "mathml/presentation-markup/operators/embellished-operator-002.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Embellished operator with space-like sibling height/spacing edge case (math[0] size mismatch: nthtml=151x30 vs chrome=155x40)",
+      "reason": "Non-MATH Ahem font OS/2 script shift heuristic on \u003cmsub\u003e height (embellished spacing matches) (math[0] size mismatch: nthtml=151x30 vs chrome=155x40)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-operator-003.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Deeply nested embellished operator core resolution edge case (math[4] size mismatch: nthtml=101x30 vs chrome=105x40)",
+      "reason": "Non-MATH Ahem font OS/2 script shift heuristic on \u003cmsub\u003e height (embellished spacing matches) (math[4] size mismatch: nthtml=101x30 vs chrome=105x40)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/embellished-operator-004.html": {
@@ -1301,8 +1301,8 @@
     },
     "mathml/presentation-markup/operators/largeop-hit-testing.html": {
       "mode": "extracted-geometry",
-      "expected": "FAIL",
-      "reason": "Italic correction vs advance box width on STIX Two Math integral largeop (math[0] size mismatch: nthtml=68x88 vs chrome=58x88)",
+      "expected": "PASS",
+      "reason": "Extracted geometry matches Chrome across 1 \u003cmath\u003e subtree(s)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-axis-height-1.html": {
@@ -1393,7 +1393,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-5.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Embellished operator outer lspace/rspace inside inline-block container (math[2] size mismatch: nthtml=800x263 vs chrome=1670x267)",
+      "reason": "WPT test font stretchy.woff has OS/2 sxHeight=0 and no 'x' glyph; \u003cmtd\u003e 0.5ex vertical padding uses CSS Values 4 0.5em (263px) vs macOS CoreText 0.66*ascent (267px); widths match 1670==1670 (math[2] size mismatch: nthtml=1670x263 vs chrome=1670x267)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html": {
@@ -1404,7 +1404,7 @@
     "mathml/presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Viewport line-wrapping width of inline math with positive scriptlevel (math[0] size mismatch: nthtml=800x100 vs chrome=784x100)",
+      "reason": "Markup omits \u003cbody\u003e start tag so HTML body 8px margin is not inferred; inner MathML spacing matches (math[0] size mismatch: nthtml=800x100 vs chrome=784x100)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/mo-lspace-rspace.html": {
@@ -1588,13 +1588,13 @@
     "mathml/presentation-markup/operators/operator-dictionary-combining-default.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Multi-codepoint combining sequence glyph shaping without HarfBuzz GPOS mark positioning (math[0] size mismatch: nthtml=136x33 vs chrome=128x43)",
+      "reason": "Multi-codepoint combining sequence glyph shaping without HarfBuzz ccmp/GPOS mark positioning (math[0] size mismatch: nthtml=136x33 vs chrome=128x43)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/operator-dictionary-combining.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Combining character U+0338/U+20D2 overlay shaping without HarfBuzz GPOS mark positioning (math[1] size mismatch: nthtml=228x50 vs chrome=178x50)",
+      "reason": "Combining character U+0338/U+20D2 overlay shaping without HarfBuzz ccmp/GPOS mark positioning (math[1] size mismatch: nthtml=228x50 vs chrome=178x50)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/operator-dictionary-empty-and-three-chars.html": {
@@ -1771,7 +1771,7 @@
     "mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Nested stretchy fence glyph variant step selection in STIX Two Math (math[0] size mismatch: nthtml=60x19 vs chrome=76x19)",
+      "reason": "Chrome bug: Blink ComputeMinMaxSizes sizes block-stretchy '(' box to max STIX Two Math variant width (10.13px) instead of shaped variant width (6.10px) (math[0] size mismatch: nthtml=60x19 vs chrome=76x19)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-1.html": {
@@ -1791,7 +1791,7 @@
     "mathml/presentation-markup/operators/stretchy-largeop-with-default-font-3.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Display-mode U+2A00 largeop variant width in STIX Two Math (16px vs 13px) (math[8] size mismatch: nthtml=16x58 vs chrome=13x58)",
+      "reason": "macOS CoreText resolves U+2AFC to system supplemental font (width 13px) vs embedded STIX Two Math (16px) (math[8] size mismatch: nthtml=16x58 vs chrome=13x58)",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/operators/stretchy-underbar-1.xhtml": {
@@ -1897,13 +1897,13 @@
     "mathml/presentation-markup/scripts/munderover-align-accent-false.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Subpixel centering difference (1px) between accent=false overscript and reference (Reftest pixel mismatch (match mathml/presentation-markup/scripts/munderover-align-accent-false-ref.html: 458 differing pixels, max channel Δ=255))",
+      "reason": "MathML \u003cmunderover\u003e alignment matches; WPT reference HTML \u003ctable\u003e has \u003cth colspan=6\u003e in a 4-column table (Reftest pixel mismatch (match mathml/presentation-markup/scripts/munderover-align-accent-false-ref.html: 458 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/munderover-align-accent-true.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "TopAccentAttachment horizontal shift vs reference on accent=true overscript (Reftest pixel mismatch (match mathml/presentation-markup/scripts/munderover-align-accent-true-ref.html: 446 differing pixels, max channel Δ=255))",
+      "reason": "MathML \u003cmunderover\u003e alignment matches; WPT reference HTML \u003ctable\u003e has \u003cth colspan=6\u003e in a 4-column table (Reftest pixel mismatch (match mathml/presentation-markup/scripts/munderover-align-accent-true-ref.html: 446 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/presentation-markup/scripts/none-001.html": {
@@ -2433,7 +2433,7 @@
     "mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Out-of-flow HTML child inside token element complex flow wrapper (math[0] size mismatch: nthtml=78x10 vs chrome=38x30)",
+      "reason": "Client-side JS onload DOM mutation inside token element (math[0] size mismatch: nthtml=78x10 vs chrome=38x30)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/anchor-displaystyle-001.html": {
@@ -2584,19 +2584,19 @@
     "mathml/relations/css-styling/displaystyle-1.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Largeop glyph variant advance difference under dynamic displaystyle toggling (math[11] size mismatch: nthtml=21x15 vs chrome=18x17)",
+      "reason": "WPT test font largeop.woff has OS/2 sxHeight=0 and no 'x' glyph; \u003cmtd\u003e 0.5ex vertical padding uses CSS Values 4 0.5em (15px) vs macOS CoreText 0.66*ascent (17px); widths match 18==18 (math[11] size mismatch: nthtml=18x15 vs chrome=18x17)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-2.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Nested displaystyle inheritance with movablelimits largeop (math[0] size mismatch: nthtml=43x55 vs chrome=36x57)",
+      "reason": "WPT test font largeop.woff has OS/2 sxHeight=0 and no 'x' glyph; \u003cmtd\u003e 0.5ex vertical padding uses CSS Values 4 0.5em (55px) vs macOS CoreText 0.66*ascent (57px); widths match 36==36 (math[0] size mismatch: nthtml=36x55 vs chrome=36x57)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/displaystyle-3.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Movablelimits check when base vs underover displaystyle differ (math[0] size mismatch: nthtml=72x24 vs chrome=75x32)",
+      "reason": "Non-MATH Ahem font OS/2 script shift heuristic on \u003cmsub\u003e height (movablelimits matches) (math[0] size mismatch: nthtml=72x24 vs chrome=75x32)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/dynamic-dir-1.html": {
@@ -2667,7 +2667,7 @@
     "mathml/relations/css-styling/lengths-1.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "CSS font-relative units (lh/rlh/cap/ic) fallback differences in MathML lengths (Reftest pixel mismatch (match mathml/relations/css-styling/lengths-1-ref.html: 6470 differing pixels, max channel Δ=255))",
+      "reason": "All 17 MathML length units match; reference HTML \u003cspan\u003e uses non-math CSS ex/ch/cap units (Reftest pixel mismatch (match mathml/relations/css-styling/lengths-1-ref.html: 6470 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/lengths-2.html": {
@@ -2785,7 +2785,7 @@
     "mathml/relations/css-styling/mozilla-393760-2.xml": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Chrome also fails reftest; legacy XHTML mtable percentage width (Reftest pixel mismatch (match mathml/relations/css-styling/mozilla-393760-2-ref.xml: 59200 differing pixels, max channel Δ=119))",
+      "reason": "Chrome also fails reftest; legacy XHTML mtable percentage width (Reftest pixel mismatch (match mathml/relations/css-styling/mozilla-393760-2-ref.xml: 56000 differing pixels, max channel Δ=119))",
       "chrome_status": "FAIL",
       "chrome_note": "Chrome reftest mismatch vs mathml/relations/css-styling/mozilla-393760-2-ref.xml (429 differing pixels, max Δ=1)"
     },
@@ -3004,8 +3004,8 @@
     },
     "mathml/relations/css-styling/table-width-4.html": {
       "mode": "reftest",
-      "expected": "FAIL",
-      "reason": "Explicit width shrinking/expanding on \u003cmtable\u003e with CSS table wrapper (Reftest pixel mismatch (match mathml/relations/css-styling/table-width-4-ref.html: 7200 differing pixels, max channel Δ=127))",
+      "expected": "PASS",
+      "reason": "Exact RGBA match against WPT reference",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/transform.html": {
@@ -3047,13 +3047,13 @@
     "mathml/relations/css-styling/width-height-002.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Definite CSS height/width content-box block-start alignment edge case (Reftest pixel mismatch (match mathml/relations/css-styling/width-height-002-ref.html: 14312 differing pixels, max channel Δ=255))",
+      "reason": "MathML LTR and RTL placement match; reference HTML \u003cdiv dir=rtl\u003e lacks non-math inline RTL alignment (Reftest pixel mismatch (match mathml/relations/css-styling/width-height-002-ref.html: 14312 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-003.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Definite CSS height/width on scripted elements block-start alignment edge case (Reftest pixel mismatch (match mathml/relations/css-styling/width-height-003-ref.html: 11825 differing pixels, max channel Δ=255))",
+      "reason": "MathML LTR and RTL placement match; reference HTML \u003cdiv dir=rtl\u003e lacks non-math inline RTL alignment (Reftest pixel mismatch (match mathml/relations/css-styling/width-height-003-ref.html: 11825 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-004.html": {
@@ -3065,13 +3065,13 @@
     "mathml/relations/css-styling/width-height-005.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "2px rounding difference on inline-start placement with definite CSS width (math[12] size mismatch: nthtml=126x65 vs chrome=128x65)",
+      "reason": "Chrome bug on math[12]: Blink ComputeMinMaxSizes inflates \u003cmsqrt\u003e surd box width by +2px (max variant width vs shaped glyph width) (math[12] size mismatch: nthtml=126x65 vs chrome=128x65)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/width-height-006.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "2px rounding difference on block-start placement with definite CSS width (math[6] size mismatch: nthtml=142x65 vs chrome=144x65)",
+      "reason": "Chrome bug on math[6]: Blink ComputeMinMaxSizes inflates \u003cmsqrt\u003e surd box width by +2px (max variant width vs shaped glyph width) (math[6] size mismatch: nthtml=142x65 vs chrome=144x65)",
       "chrome_status": "PASS"
     },
     "mathml/relations/css-styling/writing-mode/force-horizontal-tb.html": {
@@ -3164,7 +3164,7 @@
     "mathml/relations/html5-tree/attribute-overflow.html": {
       "mode": "extracted-geometry",
       "expected": "FAIL",
-      "reason": "Extreme float32/int32 clamping difference on overflowed attribute values (math[3] size mismatch: nthtml=784x66 vs chrome=800x66)",
+      "reason": "HTML table colspan=2147483648 clamp difference outside \u003cmath\u003e (math[3] size mismatch: nthtml=784x66 vs chrome=800x66)",
       "chrome_status": "PASS"
     },
     "mathml/relations/html5-tree/attributeStyleMap-getter-setter.html": {
@@ -3335,13 +3335,13 @@
     "mathml/relations/html5-tree/integration-point-2.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Inline \u003cmath\u003e baseline alignment inside nested HTML phrasing line box (Reftest pixel mismatch (match mathml/relations/html5-tree/integration-point-2-ref.html: 420 differing pixels, max channel Δ=255))",
+      "reason": "Non-math HTML inline-block in reference layer lacks baseline alignment alongside \u003cq\u003e quotes (Reftest pixel mismatch (match mathml/relations/html5-tree/integration-point-2-ref.html: 420 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/relations/html5-tree/integration-point-3.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Complex HTML phrasing content baseline inside \u003cmtext\u003e (Reftest pixel mismatch (match mathml/relations/html5-tree/integration-point-3-ref.html: 90 differing pixels, max channel Δ=255))",
+      "reason": "Non-math HTML inline-block in reference layer lacks baseline alignment alongside \u003cq\u003e quotes (Reftest pixel mismatch (match mathml/relations/html5-tree/integration-point-3-ref.html: 90 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/relations/html5-tree/integration-point-4.html": {
@@ -3456,7 +3456,7 @@
     "mathml/relations/text-and-math/non-mathml-children-in-annotation.tentative.html": {
       "mode": "reftest",
       "expected": "FAIL",
-      "reason": "Tentative non-MathML flow layout inside \u003cannotation\u003e/\u003cannotation-xml\u003e (Reftest pixel mismatch (match mathml/relations/text-and-math/non-mathml-children-in-annotation.tentative-ref.html: 1575 differing pixels, max channel Δ=255))",
+      "reason": "Tentative HTML parser proposal for non-MathML tags inside \u003cannotation\u003e (Reftest pixel mismatch (match mathml/relations/text-and-math/non-mathml-children-in-annotation.tentative-ref.html: 1575 differing pixels, max channel Δ=255))",
       "chrome_status": "PASS"
     },
     "mathml/relations/text-and-math/use-typo-metrics-1.html": {

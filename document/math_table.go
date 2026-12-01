@@ -315,7 +315,7 @@ func (l *layout) layoutMathTable(n *node, s style, availW, parentH float64) *mat
 
 	usedTableCW := prefTableCW
 	if availW > 0 {
-		usedTableCW = min(availW, max(minTableCW, prefTableCW))
+		usedTableCW = max(minTableCW, min(availW, prefTableCW))
 	}
 	if v, ok := resolveFloatLength(s.width, availW); ok {
 		if s.borderBox {

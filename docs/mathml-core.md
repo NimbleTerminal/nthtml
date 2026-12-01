@@ -1,6 +1,6 @@
 # MathML Core Layout Plan & Architecture
 
-Status: implemented on `main` (`382 PASS · 60 FAIL · 176 UNSUPPORTED · 0 ERROR` against WPT `mathml/` at `ffe56d4420d2`, up from baseline `128 PASS · 314 FAIL · 176 UNSUPPORTED`).
+Status: implemented on `main` (`386 PASS · 56 FAIL · 176 UNSUPPORTED · 0 ERROR` against WPT `mathml/` at `ffe56d4420d2`, up from baseline `128 PASS · 314 FAIL · 176 UNSUPPORTED`).
 
 ## 1. Architecture Overview
 

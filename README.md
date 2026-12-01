@@ -786,7 +786,7 @@ The harness uses a pinned regular Ahem font for deterministic typography referen
 
 Native and WASM tests enforce the reviewed baseline. Use `task conformance -- -strict` to fail on any rendering failure. This is subset testing, not full browser conformance; see the [harness scope and contribution guide](internal/conformance/README.md).
 
-`task mathml` runs the pinned WPT `mathml/` suite (618 tests + 81 `.woff` math fonts at `ffe56d4420d2`) across static reftests, extracted Chrome box geometry, and crashtests (**382 PASS, 60 FAIL, 176 UNSUPPORTED**); see [docs/mathml-core.md](docs/mathml-core.md) and `internal/conformance/mathml-expectations.json`.
+`task mathml` runs the pinned WPT `mathml/` suite (618 tests + 81 `.woff` math fonts at `ffe56d4420d2`) across static reftests, extracted Chrome box geometry, and crashtests (**386 PASS, 56 FAIL, 176 UNSUPPORTED**); see [docs/mathml-core.md](docs/mathml-core.md) and `internal/conformance/mathml-expectations.json`.
 
 ### Reports and merged-table demo
 

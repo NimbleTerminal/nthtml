@@ -497,12 +497,12 @@ func (l *layout) layoutNonMathBoxInMath(n *node, s style, availW, parentH float6
 
 	m, b, p := resolveMathBoxEdges(s, availW)
 	hExtra := int(math.Round(p[1] + p[3] + b[1] + b[3] + m[1] + m[3]))
-	contentTargetW := max(1, prefW-hExtra)
+	contentTargetW := max(0, prefW-hExtra)
 	if v, ok := resolveFloatLength(s.width, availW); ok {
 		if s.borderBox {
-			contentTargetW = max(1, int(math.Round(v-(p[1]+p[3]+b[1]+b[3]))))
+			contentTargetW = max(0, int(math.Round(v-(p[1]+p[3]+b[1]+b[3]))))
 		} else {
-			contentTargetW = max(1, int(math.Round(v)))
+			contentTargetW = max(0, int(math.Round(v)))
 		}
 	}
 	innerSt.width = px(contentTargetW)
@@ -511,7 +511,7 @@ func (l *layout) layoutNonMathBoxInMath(n *node, s style, availW, parentH float6
 	savedAbs := len(l.absolute)
 	savedHidden := l.activeHidden
 	l.activeHidden = s.visibilityHidden
-	endY := l.blockStyled(n, 0, 0, contentTargetW, int(math.Round(parentH)), innerSt)
+	endY := l.blockStyled(n, 0, 0, max(1, contentTargetW), int(math.Round(parentH)), innerSt)
 	l.activeHidden = savedHidden
 	if savedOps < len(l.ops) {
 		// Drop the synthetic outer op at savedOps so emitMathItem emits the single canonical Box{MathDepth: depth}.
@@ -526,6 +526,11 @@ func (l *layout) layoutNonMathBoxInMath(n *node, s style, availW, parentH float6
 			})
 		}
 		l.absolute = l.absolute[:savedAbs]
+	}
+	if _, hasW := resolveFloatLength(s.width, availW); !hasW {
+		if _, hasMinW := resolveFloatLength(s.minWidth, availW); !hasMinW && len(it.subOps) == 0 && len(it.subAbs) == 0 && prefW <= 1 && hExtra == 0 {
+			minW, prefW, contentTargetW = 0, 0, 0
+		}
 	}
 
 	h := float64(max(0, endY))
@@ -1207,8 +1212,26 @@ func (l *layout) layoutMathMrow(n *node, s style, availW, parentH float64, stret
 
 	addSpace := true
 	if !isMathRoot {
-		_, _, thisIsEmb := l.coreEmbellishedOperator(n, s)
-		addSpace = !thisIsEmb
+		if n != nil && n.mathNS && n.tag == "mtd" {
+			foundEmb := false
+			validEmb := true
+			for _, ch := range l.mathInFlowChildren(n, s) {
+				if _, _, ok := l.coreEmbellishedOperator(ch.node, ch.style); ok {
+					if foundEmb {
+						validEmb = false
+						break
+					}
+					foundEmb = true
+				} else if !l.isMathSpaceLike(ch.node, ch.style) {
+					validEmb = false
+					break
+				}
+			}
+			addSpace = !(foundEmb && validEmb)
+		} else {
+			_, _, thisIsEmb := l.coreEmbellishedOperator(n, s)
+			addSpace = !thisIsEmb
+		}
 	}
 
 	type inFlowEntry struct {
@@ -1510,8 +1533,8 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, c
 		gp := *it.glyphPaint
 		gp.relX += cx - float64(borderRect.Min.X)
 		gp.relY += cy - float64(borderRect.Min.Y)
-		inkPad := int(math.Ceil(gp.ppemPx)) + 4
-		inkRect := borderRect.Inset(-inkPad)
+		inkPadX := int(math.Ceil(gp.ppemPx*0.5)) + 2
+		inkRect := image.Rect(borderRect.Min.X-inkPadX, borderRect.Min.Y-1, borderRect.Max.X+inkPadX, borderRect.Max.Y+1)
 		l.ops = append(l.ops, operation{
 			box: Box{
 				Bounds:    borderRect,
@@ -1668,11 +1691,7 @@ func (l *layout) layoutMathMfrac(n *node, s style, availW, parentH float64, stre
 			all = append(all, rawChild{item: oofItem, inFlowIdx: -1, outOfFlow: true})
 			continue
 		}
-		childStretch := mathStretchConstraint{}
-		if len(inFlow) == 0 && stretch.axis != mathStretchNone {
-			childStretch = stretch
-		}
-		chItem := l.layoutMathElement(c, cs, availW, parentH, childStretch, false)
+		chItem := l.layoutMathElement(c, cs, availW, parentH, mathStretchConstraint{}, false)
 		idx := len(inFlow)
 		inFlow = append(inFlow, chItem)
 		all = append(all, rawChild{item: chItem, inFlowIdx: idx, outOfFlow: false})
