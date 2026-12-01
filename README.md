@@ -106,10 +106,10 @@ Twelve embedded documents run through the same renderer on native Go and in the 
 The browser gallery has a document picker and shareable URLs such as
 `https://nimbleterminal.github.io/nthtml/?demo=invoice` (or `http://localhost:8080/?demo=invoice` locally). **Show browser reference** opens a
 side-by-side iframe containing the exact embedded HTML sent to the Go renderer.
-With the reference closed, the Go view lives in a resizable container: drag its
-lower-right corner, set **Container width**, or use **Fit pane**. Resize events
+With the reference closed, the Go view lives in a resizable container on desktop: drag its
+lower-right corner, or open **Tools** to set **Container width** or **Fit pane** (and **Find** / `/` to search). Resize events
 rerun Go layout at the available pixel width and rewrap TTY tables/text using the
-measured monospace cell width. The heading shows the current pixels or columns;
+measured monospace cell width. The toolbar shows the current pixels or columns;
 zoom still magnifies the resulting layout. Resize updates are debounced.
 
 With the reference open, both views use a fixed 800-pixel document width; the

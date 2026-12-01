@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compact the browser demo chrome (`web/index.html`) into a single-row top bar
+  with collapsible **Find** and **Tools** drawers, hide redundant single-pane
+  headers and mobile resize gutters, and wrap paired equations in
+  `examples/demo/documents/math.html` on narrow screens.
+
 ## v0.8.0 (2026-12-01)
 
 This release adds native [W3C MathML Core](https://w3c.github.io/mathml-core/)
