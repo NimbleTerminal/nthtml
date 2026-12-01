@@ -1,0 +1,10 @@
+Matrices, Piecewise Cases, and Multiscripts
+
+  ⎡1  0  0 │ a⎤          ⎧x,   x ≥ 0
+  ⎢0  1  0 │ b⎥,   |x| = ⎨
+  ⎢────────┼──⎥          ⎩−x,  x < 0
+  ⎣0  0  1 │ c⎦
+
+  1 4       ┌─────────┐
+   F (z),   │ E = mc² │
+  2 3       └─────────┘

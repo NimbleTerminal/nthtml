@@ -1,0 +1,11 @@
+Integrals, Sums, and Stretchy Horizontal Operators
+
+  ⌠∞   −x²      ┌─    ⌠  dz
+  ⎮   e    dx = √π,   ∮  ── = 2πi
+  ⌡−∞                 ⌡γ z
+
+                                3 terms
+                      ─────    ┌───┴───┐  f ∘ g
+      ∑     k = m²,   z + w,   a + b + c ──────→ x + y
+  1 ≤ k ≤ n                                      └─┬─┘
+    k odd                                         sum

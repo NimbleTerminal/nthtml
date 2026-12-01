@@ -78,6 +78,8 @@ globalThis.document = { getElementById(id) { return id === 'document' ? canvas :
     assert.equal(target.found,true);assert.ok(target.y>0);
     assert.ok(nthtmlDemo.search('Gaussian',false).length>0);
     assert.ok(!tty.textContent.includes('application/x-tex'));
+    assert.ok(tty.textContent.includes('⌠∞'));
+    assert.ok(tty.textContent.includes('√b² − 4ac'));
   }
   if(demo==='navigation'){
     for(const ttyMode of [false,true]){

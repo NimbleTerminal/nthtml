@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add 2D Unicode cell-grid `<math display="block">` and single-line inline `<math>`
+  rendering in `Document.TTY` and `Document.TTYLayout` (`document/tty_math.go`,
+  `document/testdata/mathml-tty/`) with baseline-aligned fractions, radicals,
+  stretchy Appendix B.4 delimiters/integrals, `<mtable>` matrices/`cases`, links,
+  anchors, terminal styles, and narrow-width wrap fallback.
 - Bridge `<math display="block">` and standalone `<math>` elements into
   rasterized `nttypeset.KindImage` blocks (and inline `<math>` into styled
   text spans) in `document.ExtractTypeset` and `nimbleterminal.dev/nthtml/typeset`.

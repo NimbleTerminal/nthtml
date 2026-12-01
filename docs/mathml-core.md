@@ -57,24 +57,24 @@ Each stage is tested against its WPT family, the MathML baseline, and all existi
 - License added to `licenses/fonts/stixtwomath.OFL.txt` and `licenses/fonts/THIRD_PARTY_NOTICES.md` (bundled automatically into `web/licenses/` by `scripts/build-web.sh`).
 - **WASM bundle delta (`web/app.wasm`)**: `19,037,928` bytes (baseline) → `20,396,411` bytes (`+1,358,483` bytes / `+7.14%` total: `643,816` bytes compressed font data + `714,667` bytes compiled MathML layout, OpenType `MATH`, WOFF, and Operator Dictionary code).
 
-### Step 6: Terminal Surface
+### Step 6: Terminal & Bridged Surfaces (`document/tty_math.go`, `document/typeset_math.go`)
 - Rasterized rendering via `document.Render` / `Result.Paint` (Kitty graphics / Sixel / iTerm2 inline images in `Model` and `gloss`) works automatically as the primary surface.
-- Ensure `Document.TTY` extracts readable inline/block text for `<math>` without crashing.
-- Document a proposed (unbuilt) 2D Unicode cell-grid math fallback and golden test layout in Section 3 below.
+- `document.ExtractTypeset` and `nimbleterminal.dev/nthtml/typeset` rasterize `<math display="block">` and standalone `<math>` elements into transparent `nttypeset.KindImage` blocks while converting mixed inline `<math>` into styled `Span`s.
+- Pure character-cell `TTY` / `TTYLayout` renders inline `<math>` as compact single-line Unicode math inside flowing paragraphs and `<math display="block">` on a bounded 2D Unicode cell-grid canvas (Section 3), falling back to wrapped single-line Unicode math when an equation exceeds the terminal column width.
 
-## 3. Terminal Cell-Grid Fallback Proposal (Design Only — Not Built)
+## 3. Terminal Cell-Grid `TTY` Math Layout (`document/tty_math.go`)
 
-When a terminal lacks pixel graphics (pure cell-grid `TTY` mode), math formulas can degrade from rasterized images to a bounded 2D Unicode box-drawing canvas (`mathCellBox{width, height, baseline int; cells [][]rune}`):
+When rendering to pure character cells (`Document.TTY`, `Document.TTYLayout`, and `TTYResult.ANSI`), math formulas degrade from rasterized images to a bounded 2D Unicode box-drawing canvas (`mathCellBox{lines []string; width, baseline int}`):
 
 1. **Box Model in Character Cells**:
-   - Tokens (`mi`, `mn`, `mo`, `mtext`, `ms`) map Mathematical Alphanumeric codepoints or ASCII equivalents to display-width cells (`ansi.StringWidth`), preserving single-line spacing around infix operators (`a + b`).
-   - Simple scripts (`x^2`, `a_i`) emit Unicode superscript/subscript runes (`⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ`, `₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓ`) when all script runes have single-line Unicode mappings, avoiding multi-row expansion inside prose paragraphs; multi-token scripts place sub/superscripts on `baseline+1` / `baseline-1` rows.
-   - `<mfrac>` stacks centered numerator and denominator separated by a horizontal `─` (`U+2500`) vinculum aligned to `baseline`, or renders inline `num/den` when `display="inline"` inside flowing text.
-   - `<msqrt>`/`<mroot>` uses `√` / `⎷` + `│` + top `─` overbar (`┌───` / `√x+1`).
-   - Stretchy fences and `<mtable>` use Unicode bracket pieces from MathML Core Appendix B.4 (`⎡⎢⎣`, `⎤⎥⎦`, `⎛⎜⎝`, `⎞⎟⎠`, `⎧⎨⎩`, `⎫⎬⎭`).
-   - Inline `<math>` that fits in height 1 splices directly into `ttyFlow`; multi-row `<math>` flushes the current paragraph and emits a centered or indented block.
-2. **Where Goldens Would Live**:
-   - Golden `.html` input and `.tty.golden` expected cell-grid outputs (at fixed column widths such as `80` and `40`, with ANSI SGR stripped and styled variants) would live under `document/testdata/mathml-tty/` alongside unit tests in `document/tty_math_test.go`, plus `.tape` visual recordings if needed via `ntrecord`.
+   - Tokens (`mi`, `mn`, `mo`, `mtext`, `ms`) normalize Plane-1 Mathematical Alphanumerics (`U+1D400..U+1D7FF`) to ASCII or BMP Greek with terminal bold/italic/monospace `TTYStyle` attributes, measure display widths via `ansi.StringWidth`, and apply normative Appendix B.1 operator dictionary spacing and unary prefix detection.
+   - Simple scripts (`x²`, `aᵢ`, `2ⁿ`, `f″₀`) emit Unicode superscript/subscript runes when mappable; multi-token display scripts place sub/superscripts on `baseline+1` / `baseline-1` rows (including `<mmultiscripts>` tensor prescripts and postscripts).
+   - `<mfrac>` stacks centered numerator and denominator separated by a horizontal `─` (`U+2500`) vinculum aligned to `baseline` (extending compound bars by 2 cells and omitting the bar when `linethickness="0"`), or renders inline `num/den` when `display="inline"`.
+   - `<msqrt>`/`<mroot>` draws `┌───` + `│` + `√` around the radicand with optional degree index placed above the surd hook.
+   - Stretchy fences, integrals, horizontal braces/arrows, `<merror>`/`\boxed` frames, and `<mtable>`/`<mtr>`/`<mtd>` (including `aligned` pairs, `cases`, and bordered `array` rules) use MathML Core Appendix B.4 Unicode pieces (`⎡⎢⎣`, `⎤⎥⎦`, `⎛⎜⎝`, `⎞⎟⎠`, `⎧⎨⎩`, `⎫⎬⎭`, `⌠⎮⌡`, `┌─┴─┐`, `└─┬─┘`), while preserving OSC 8 `<a href>` link spans, `#id` fragment anchors, and `<mphantom>` geometry.
+   - Inline `<math>` splices directly into `ttyFlow`; `<math display="block">` flushes the current paragraph and emits an indented (or CSS `text-align` centered/right-aligned) 2D block, wrapping as single-line Unicode math whenever `box.width > width`.
+2. **Golden & Unit Tests**:
+   - Golden `.html` inputs paired with `.80.tty.golden`, `.40.tty.golden`, and `.80.ansi.golden` outputs live under `document/testdata/mathml-tty/` alongside `document/tty_math_test.go` (`-update-math-tty`).
 
 ## 4. Non-Core MathML & `w3c/mathml-polyfills` Mapping
 

@@ -156,6 +156,26 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			}
 			return f.append(marker + styles.mark(ansi.Hardwrap(cleanText(source), f.width, true), s) + endMarker)
 		}
+		if (n.mathNS && n.tag == "math") || s.display == "block math" || s.display == "inline math" {
+			if s.display == "block math" && !inCell {
+				if err := f.flush(); err != nil {
+					return err
+				}
+				text, err := d.ttyBlockMath(ctx, n, parent, s, f.width, styles)
+				if err != nil {
+					return err
+				}
+				return f.append(marker + text + endMarker)
+			}
+			b.policy = parent
+			b.WriteString(marker)
+			if err := d.writeInlineMathTTY(ctx, n, s, parent.whiteSpace, b); err != nil {
+				return err
+			}
+			b.policy = parent
+			b.WriteString(endMarker)
+			return nil
+		}
 		if n.tag == "a" && s.linkID != 0 {
 			b.WriteString(marker)
 			b.WriteString(linkStart(s.linkID))

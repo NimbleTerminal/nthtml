@@ -153,7 +153,7 @@ as a button and keyboard shortcut. Its selectable TTY text reflows with the
 resizable container; comparison mode uses 80 columns with horizontal scrolling
 on narrower screens to preserve table alignment. Each mode retains its own scroll position. Switching back
 to Typeset restores the raster zoom and pan. TTY carries CSS colors and emphasis, respects
-hidden content, represents images by alt text, and draws Unicode-bordered tables with header
+hidden content, represents images by alt text, formats inline `<math>` as Unicode math and `<math display="block">` on a 2D Unicode box-drawing cell grid (wrapping to single-line math on narrow terminals), and draws Unicode-bordered tables with header
 separators, wrapped cells, and left/center/right alignment from CSS. Columns fit
 the available terminal width; very narrow layouts switch to stacked records.
 Nested tables flatten inside their parent cell; colspan/rowspan remain unsupported.

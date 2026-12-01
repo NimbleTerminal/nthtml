@@ -1,0 +1,7 @@
+Styled and Linked Equations
+
+See equation E₁ for norm ‖u‖.
+
+         α + 1   ┌──────┐
+  f(x) = ───── + │ div0 │
+         x − 1   └──────┘
