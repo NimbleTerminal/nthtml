@@ -16,7 +16,7 @@ import (
 var documents embed.FS
 
 func main() {
-	name := flag.String("demo", "overview", "document: overview, invoice, field-notes, status-report, guide, typography, diagrams, navigation, reports, positioning, tty-styles")
+	name := flag.String("demo", "overview", "document: overview, invoice, field-notes, status-report, guide, typography, diagrams, math, navigation, reports, positioning, tty-styles")
 	flag.Parse()
 	source, err := demoSource(*name)
 	if err != nil {
@@ -36,10 +36,10 @@ func demoSource(name string) (string, error) {
 	case "tty-styles":
 		return demos.TTYStyles, nil
 	case "overview":
-	case "invoice", "field-notes", "status-report", "guide", "typography", "diagrams", "navigation", "reports", "positioning":
+	case "invoice", "field-notes", "status-report", "guide", "typography", "diagrams", "math", "navigation", "reports", "positioning":
 		path = "documents/" + name + ".html"
 	default:
-		return "", fmt.Errorf("unknown demo %q; choose overview, invoice, field-notes, status-report, guide, typography, diagrams, navigation, reports, positioning, or tty-styles", name)
+		return "", fmt.Errorf("unknown demo %q; choose overview, invoice, field-notes, status-report, guide, typography, diagrams, math, navigation, reports, positioning, or tty-styles", name)
 	}
 	data, err := documents.ReadFile(path)
 	return string(data), err

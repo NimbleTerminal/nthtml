@@ -86,7 +86,7 @@ Use `task fmt` and `task go-tidy` to update formatting and module files.
 
 ## Demo gallery
 
-Ten embedded documents run through the same renderer on native Go and in the [live WebAssembly browser gallery](https://nimbleterminal.github.io/nthtml/):
+Twelve embedded documents run through the same renderer on native Go and in the [live WebAssembly browser gallery](https://nimbleterminal.github.io/nthtml/):
 
 | Demo | What it shows | Live web demo | Side-by-side compare | Terminal command |
 | --- | --- | --- | --- | --- |
@@ -97,6 +97,7 @@ Ten embedded documents run through the same renderer on native Go and in the [li
 | Documentation guide | Interactive links, nested lists, inline code and preformatted blocks | [guide](https://nimbleterminal.github.io/nthtml/?demo=guide) | [compare](https://nimbleterminal.github.io/nthtml/?demo=guide&compare=1) | `task demo DEMO=guide` |
 | Typography & spacing | Embedded `ntfonts` families, relative/physical length rulers, responsive padding | [typography](https://nimbleterminal.github.io/nthtml/?demo=typography) | [compare](https://nimbleterminal.github.io/nthtml/?demo=typography&compare=1) | `task demo DEMO=typography` |
 | SVG & Mermaid | Embedded `<svg>` and `<pre class="mermaid">` diagrams via `ntsvg` | [diagrams](https://nimbleterminal.github.io/nthtml/?demo=diagrams) | [compare](https://nimbleterminal.github.io/nthtml/?demo=diagrams&compare=1) | `task demo DEMO=diagrams` |
+| Math & equations | Inline and display W3C MathML Core equations, stretchy fences, matrices, and `cases` | [math](https://nimbleterminal.github.io/nthtml/?demo=math) | [compare](https://nimbleterminal.github.io/nthtml/?demo=math&compare=1) | `task demo DEMO=math` |
 | Document navigation | Fragment `#id` links, text search (`/`), selection, and copy (`y`) | [navigation](https://nimbleterminal.github.io/nthtml/?demo=navigation) | [compare](https://nimbleterminal.github.io/nthtml/?demo=navigation&compare=1) | `task demo DEMO=navigation` |
 | Reports & merged tables | Compound selectors, `!important`, `colspan`/`rowspan`, `border-collapse` | [reports](https://nimbleterminal.github.io/nthtml/?demo=reports) | [compare](https://nimbleterminal.github.io/nthtml/?demo=reports&compare=1) | `task demo DEMO=reports` |
 | Positioned blocks | Relative/absolute positioning, `float` + `clear`, `box-sizing: border-box` | [positioning](https://nimbleterminal.github.io/nthtml/?demo=positioning) | [compare](https://nimbleterminal.github.io/nthtml/?demo=positioning&compare=1) | `task demo DEMO=positioning` |

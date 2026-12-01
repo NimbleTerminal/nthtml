@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Bridge `<math display="block">` and standalone `<math>` elements into
+  rasterized `nttypeset.KindImage` blocks (and inline `<math>` into styled
+  text spans) in `document.ExtractTypeset` and `nimbleterminal.dev/nthtml/typeset`.
+- Add `latex.ConvertHTML`, `cmd/nthtml -latex`, and the `math` demo document
+  (`examples/demo/documents/math.html`, `examples/demo/previews/math.png`) in
+  the terminal viewer and WebAssembly browser gallery.
 - Add `nimbleterminal.dev/nthtml/latex` to convert a bounded TeX and `amsmath`
   math dialect into canonical W3C MathML Core markup (`latex.Convert`,
   `latex.Write`, `latex.Options`) with strict resource limits (`latex.Limits`)

@@ -19,6 +19,7 @@ import (
 	"nimbleterminal.dev/ntfonts"
 	"nimbleterminal.dev/nthtml"
 	"nimbleterminal.dev/nthtml/document"
+	"nimbleterminal.dev/nthtml/latex"
 	"nimbleterminal.dev/nthtml/typeset"
 	"nimbleterminal.dev/nttypeset"
 )
@@ -29,6 +30,7 @@ func main() {
 	mode := flag.String("mode", "png", "output mode: png (native), typeset (bridged PNG), tty, or view (interactive)")
 	viewFlag := flag.Bool("view", false, "shorthand for -mode view")
 	bridgeFlag := flag.Bool("bridge", false, "start -mode view in bridged nttypeset mode (or render bridged PNG)")
+	latexFlag := flag.Bool("latex", false, "convert TeX math delimiters ($$...$$, $...$, \\(...\\), \\[...\\]) to MathML Core")
 	width := flag.Int("width", 800, "document width in pixels")
 	height := flag.Int("height", 0, "viewport height in pixels for -mode typeset (0 = full laid extent)")
 	columns := flag.Int("columns", 80, "TTY width in terminal cells")
@@ -57,6 +59,20 @@ func main() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if *latexFlag {
+		rawBytes, err := io.ReadAll(io.LimitReader(r, int64(document.MaxLimits.Bytes)+1))
+		if err != nil {
+			fail(err)
+		}
+		expanded, err := latex.ConvertHTML(string(rawBytes), latex.HTMLOptions{
+			Options:      latex.Options{Annotate: true},
+			MaxHTMLBytes: document.DefaultLimits.Bytes,
+		})
+		if err != nil {
+			fail(err)
+		}
+		r = strings.NewReader(expanded)
+	}
 	doc, err := document.Parse(ctx, r, document.Limits{})
 	if err != nil {
 		fail(err)

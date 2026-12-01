@@ -9,7 +9,7 @@ import (
 )
 
 func TestDemoDocuments(t *testing.T) {
-	for _, name := range []string{"overview", "invoice", "field-notes", "status-report", "guide", "typography", "diagrams", "navigation", "reports", "positioning", "tty-styles"} {
+	for _, name := range []string{"overview", "invoice", "field-notes", "status-report", "guide", "typography", "diagrams", "math", "navigation", "reports", "positioning", "tty-styles"} {
 		t.Run(name, func(t *testing.T) {
 			source, err := demoSource(name)
 			if err != nil {

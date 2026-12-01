@@ -73,6 +73,12 @@ globalThis.document = { getElementById(id) { return id === 'document' ? canvas :
       assert.ok(link.regions.every(r => r.width > 0 && r.height > 0 && r.x >= 0 && r.x+r.width <= canvas.width));
     }
   }
+  if(demo==='math'){
+    const target=nthtmlDemo.fragment('#calculus',false);
+    assert.equal(target.found,true);assert.ok(target.y>0);
+    assert.ok(nthtmlDemo.search('Gaussian',false).length>0);
+    assert.ok(!tty.textContent.includes('application/x-tex'));
+  }
   if(demo==='navigation'){
     for(const ttyMode of [false,true]){
       const target=nthtmlDemo.fragment('#finding',ttyMode);
