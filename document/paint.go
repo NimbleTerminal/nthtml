@@ -64,6 +64,12 @@ func (l *layout) paint(dst *image.RGBA, ops []operation, area image.Rectangle, s
 		bg = color.RGBA{255, 255, 255, 255}
 	}
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
+	return l.paintOps(dst, ops, area, scale)
+}
+
+// paintOps draws ops onto dst without clearing dst's initial background,
+// enabling transparent-background math/fragment rasterization.
+func (l *layout) paintOps(dst *image.RGBA, ops []operation, area image.Rectangle, scale float64) error {
 	x := func(v int) int { return int(math.Floor(float64(v-area.Min.X) * scale)) }
 	y := func(v int) int { return int(math.Floor(float64(v-area.Min.Y) * scale)) }
 	rect := func(r image.Rectangle) image.Rectangle {

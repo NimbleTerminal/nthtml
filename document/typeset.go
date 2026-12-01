@@ -211,6 +211,7 @@ func (d *Document) ExtractTypeset(ctx context.Context, o Options) (*TypesetDocum
 		hrefs:   hrefs,
 		seenIDs: map[string]bool{},
 	}
+	defer w.closeMathLayout()
 	if err := w.walk(d.root, base, 0, max(64, o.Width)); err != nil {
 		return nil, err
 	}
@@ -284,6 +285,9 @@ type blockExtractor struct {
 	diagramCount int
 	iconCount    int
 	diagramPx    int
+	mathLayout   *layout
+	mathCount    int
+	mathPx       int
 }
 
 func (w *blockExtractor) claimID(id string) string {
@@ -504,6 +508,13 @@ func (w *blockExtractor) inlineSpansWithIDs(n *node, parent style) ([]Span, []st
 		if id := anchorName(cur); id != "" {
 			ids = append(ids, id)
 		}
+		if s.hidden {
+			return
+		}
+		if cur.mathNS && cur.tag == "math" {
+			w.appendInlineMathSpans(cur, p, &out, &ids)
+			return
+		}
 		if cur.tag == "img" {
 			if alt := cleanText(cur.attrs["alt"]); alt != "" {
 				out = append(out, Span{
@@ -683,6 +694,9 @@ func (w *blockExtractor) walk(n *node, parent style, indent, availW int) error {
 	if kind, source := diagramSource(n); kind != "" {
 		return w.extractDiagram(n, kind, source, s, indent, id, prevParentID, margin, padInsets)
 	}
+	if (n.mathNS && n.tag == "math") || s.display == "block math" {
+		return w.extractMathBlock(n, parent, s, indent, availW, id, prevParentID, margin, padInsets)
+	}
 	if lvl := headingLevel(n.tag); lvl > 0 {
 		spans, inlineIDs := w.inlineSpansWithIDs(n, s)
 		sz := max(1, s.size)
@@ -809,6 +823,20 @@ func (w *blockExtractor) walk(n *node, parent style, indent, availW int) error {
 				}
 			}
 			return w.extractImage(single, is, indent, id, prevParentID, margin, padInsets)
+		}
+		if singleMath, mathParent, mathSt := w.standaloneMathChild(n, s); singleMath != nil {
+			var path []*node
+			for cur := singleMath; cur != nil && cur != n; cur = cur.parent {
+				path = append(path, cur)
+			}
+			parentID := w.parentID
+			for i := len(path) - 1; i >= 0; i-- {
+				if childID := w.claimID(anchorName(path[i])); childID != "" {
+					w.pendingIDs = append(w.pendingIDs, pendingID{id: childID, parentID: parentID})
+					parentID = childID
+				}
+			}
+			return w.extractMathBlock(singleMath, mathParent, mathSt, indent, availW, id, prevParentID, margin, padInsets)
 		}
 		spans, inlineIDs := w.inlineSpansWithIDs(n, s)
 		if len(spans) > 0 {
@@ -1061,7 +1089,7 @@ func hasBlockChildren(n *node, d *Document, parent style) bool {
 			return true
 		}
 		cs := d.styled(c, parent)
-		if cs.display == "block" || cs.display == "flex" || cs.display == "grid" || cs.display == "table" || cs.display == "list-item" {
+		if cs.display == "block" || cs.display == "block math" || cs.display == "flex" || cs.display == "grid" || cs.display == "table" || cs.display == "list-item" {
 			return true
 		}
 	}
@@ -1091,7 +1119,7 @@ func (w *blockExtractor) walkChildren(n *node, s style, indent, availW int) erro
 			}
 			only = child
 		}
-		if only != nil && only.tag == "img" {
+		if only != nil && (only.tag == "img" || (only.mathNS && only.tag == "math")) {
 			return w.walk(only, s, indent, availW)
 		}
 		spans, inlineIDs := w.inlineSpansWithIDs(tmp, s)
@@ -1131,7 +1159,7 @@ func (w *blockExtractor) walkChildren(n *node, s style, indent, availW int) erro
 			case "p", "div", "center", "section", "article", "main", "header", "footer", "nav", "aside", "blockquote", "ul", "ol", "li", "dl", "dt", "dd", "pre", "table", "hr":
 				isBlock = true
 			default:
-				if cs.display == "block" || cs.display == "flex" || cs.display == "grid" || cs.display == "table" || cs.display == "list-item" {
+				if cs.display == "block" || cs.display == "block math" || cs.display == "flex" || cs.display == "grid" || cs.display == "table" || cs.display == "list-item" {
 					isBlock = true
 				}
 			}
