@@ -267,3 +267,38 @@ func TestEmbeddedDefaultMathFontAndTTY(t *testing.T) {
 		t.Fatalf("expected TTY text extraction to include math token text, got %q", ttyOut)
 	}
 }
+
+func TestHorizontalStretchyAccentAliasingAndAssembly(t *testing.T) {
+	ctx := context.Background()
+	src := `<!doctype html><html><body style="font-size:20px">
+		<math><mover accent="true"><mrow><mi>a</mi><mi>b</mi><mi>c</mi><mi>d</mi></mrow><mo stretchy="true">&#x02C6;</mo></mover></math>
+		<math><mover><mrow><mi>z</mi><mo>+</mo><mi>w</mi></mrow><mo stretchy="true">&#x203E;</mo></mover></math>
+	</body></html>`
+	d, err := Parse(ctx, strings.NewReader(src), Limits{})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	res, err := d.Render(ctx, Options{Width: 400})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	var moBoxes []Box
+	for _, bx := range res.Boxes {
+		if bx.Tag == "mo" {
+			moBoxes = append(moBoxes, bx)
+		}
+	}
+	// moBoxes: [0] wide circumflex (ˆ), [1] '+', [2] overline assembly (‾)
+	if len(moBoxes) != 3 {
+		t.Fatalf("expected 3 <mo> boxes, got %d", len(moBoxes))
+	}
+	if moBoxes[0].Bounds.Dx() < 24 {
+		t.Errorf("expected aliased spacing circumflex to stretch horizontally >= 24px, got %dpx", moBoxes[0].Bounds.Dx())
+	}
+	if moBoxes[2].Bounds.Dx() < 30 {
+		t.Errorf("expected U+203E overline assembly to stretch horizontally >= 30px, got %dpx", moBoxes[2].Bounds.Dx())
+	}
+	if moBoxes[2].Bounds.Dy() > 6 {
+		t.Errorf("expected horizontal overline assembly ink box height <= 6px (preserving negative ink descent), got %dpx", moBoxes[2].Bounds.Dy())
+	}
+}

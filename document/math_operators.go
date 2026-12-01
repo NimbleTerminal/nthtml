@@ -166,6 +166,20 @@ var inlineStretchCodepoints = [...]rune{
 	0xFE35, 0xFE36, 0xFE37, 0xFE38, 0x1EEF0, 0x1EEF1,
 }
 
+func horizAccentAliasRune(r rune) rune {
+	switch r {
+	case 0x005E, 0x02C6: // ^ , ˆ -> U+0302 combining circumflex
+		return 0x0302
+	case 0x007E, 0x02DC: // ~ , ˜ -> U+0303 combining tilde
+		return 0x0303
+	case 0x02C7: // ˇ -> U+030C combining caron
+		return 0x030C
+	case 0x00AF: // ¯ -> U+203E overline
+		return 0x203E
+	}
+	return 0
+}
+
 func hasInlineStretchAxis(r rune) bool {
 	i := sort.Search(len(inlineStretchCodepoints), func(idx int) bool {
 		return inlineStretchCodepoints[idx] >= r

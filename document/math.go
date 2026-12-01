@@ -906,9 +906,16 @@ func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, s
 		}
 	}
 
+	horizStretchGID := gid
 	canStretchHoriz := func() (mathGlyphAssembly, bool, bool) {
 		if mf.canStretchGlyph(gid, true) {
 			return mathGlyphAssembly{}, false, true
+		}
+		if aliasR := horizAccentAliasRune(effRune); aliasR != 0 && mf != nil && mf.sfnt != nil {
+			if ag, err := mf.sfnt.GlyphIndex(&l.sfntBuf, aliasR); err == nil && ag != 0 && mf.canStretchGlyph(ag, true) {
+				horizStretchGID = ag
+				return mathGlyphAssembly{}, false, true
+			}
 		}
 		if asm, ok := mf.buildUnicodeFallbackAssembly(&l.sfntBuf, effRune, true); ok {
 			return asm, true, true
@@ -926,6 +933,13 @@ func (l *layout) layoutMathOperator(n *node, s style, availW, parentH float64, s
 	}
 	shapeOp := func(horizontal bool, targetPx float64, fallbackAsm mathGlyphAssembly, useFallbackAsm bool) (shapedMathGlyph, bool) {
 		if !useFallbackAsm {
+			if horizontal && horizStretchGID != gid {
+				base := mf.measureGlyph(&l.sfntBuf, gid, fs)
+				if base.width >= targetPx-1e-6 {
+					return base, true
+				}
+				return mf.shapeStretchyGlyph(&l.sfntBuf, horizStretchGID, true, targetPx, fs)
+			}
 			return mf.shapeStretchyGlyph(&l.sfntBuf, gid, horizontal, targetPx, fs)
 		}
 		base := mf.measureGlyph(&l.sfntBuf, gid, fs)

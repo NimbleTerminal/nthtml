@@ -981,6 +981,9 @@ func (mf *mathFont) shapeStretchyGlyph(buf *sfnt.Buffer, gid sfnt.GlyphIndex, ho
 	lastTried := base
 	for _, v := range c.variants {
 		cand := mf.measureGlyph(buf, v.glyph, fontSize)
+		if horizontal && cand.width <= 0 {
+			continue
+		}
 		lastTried = cand
 		if float64(v.advance) >= targetDU-1e-6 {
 			return cand, true
@@ -1027,10 +1030,14 @@ func (mf *mathFont) shapeAssembly(buf *sfnt.Buffer, asm mathGlyphAssembly, horiz
 	var placements []mathGlyphPlacement
 	if horizontal {
 		maxAscDU, maxDescDU := 0.0, 0.0
-		for _, p := range asm.parts {
+		for i, p := range asm.parts {
 			_, asc, desc := mf.glyphMetricsDesign(buf, p.glyph)
-			maxAscDU = max(maxAscDU, asc)
-			maxDescDU = max(maxDescDU, desc)
+			if i == 0 {
+				maxAscDU, maxDescDU = asc, desc
+			} else {
+				maxAscDU = max(maxAscDU, asc)
+				maxDescDU = max(maxDescDU, desc)
+			}
 		}
 		xDU := 0.0
 		for _, p := range asm.parts {
