@@ -16,6 +16,7 @@ func FuzzBuildWithSources(f *testing.F) {
 		`<table id="t"><tr><th>Header</th></tr><tr><td colspan="2"><b>cell</b></td></tr></table>`,
 		`<ul><li id="item">one<ul><li>two</li></ul></li></ul><pre><code>code</code></pre>`,
 		`<style>#hidden{display:none}</style><div id="hidden">hidden</div><div style="padding:2px;border:1px solid red">box</div>`,
+		`<article id="doc"><p id="p1">Inline <math id="m1"><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mfrac><mi>a</mi><mi>b</mi></mfrac></math></p><math id="m2" display="block"><msqrt><mrow><msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>b</mi><mn>2</mn></msup></mrow></msqrt></math></article>`,
 	} {
 		f.Add(source)
 	}

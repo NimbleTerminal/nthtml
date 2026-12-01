@@ -151,6 +151,8 @@ func FuzzRender(f *testing.F) {
 	f.Add(`<table style="background:rgb(100% 0% 0% / 20%)"><tr><td style="border:transparent solid 2pt;min-width:2cm">alpha</td></tr></table>`)
 	f.Add(`<style>table.report > tbody td.amount{color:red!important} .a .b{white-space:pre-line}</style><table class="report"><tbody><tr><td colspan="2" rowspan="0" class="amount">merged</td></tr><tr><td>x</td></tr></tbody></table>`)
 	f.Add("<p>Before <a href='https://example.com' style='white-space:nowrap'>one two three</a> after</p><pre style='white-space:pre-line'>a\n\n b</pre>")
+	f.Add(`<p id="target">Euler <math><msup><mi>e</mi><mrow><mi>i</mi><mi>π</mi></mrow></msup><mo>+</mo><mn>1</mn><mo>=</mo><mn>0</mn></math> inline text</p><math display="block"><msubsup><mo>∫</mo><mn>0</mn><mi>∞</mi></msubsup><mfrac><mrow><msqrt><mi>x</mi></msqrt></mrow><mrow><mn>1</mn><mo>+</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></mfrac><mi>d</mi><mi>x</mi></math>`)
+	f.Add(`<math display="block"><mrow><mo stretchy="true">[</mo><mtable><mtr><mtd columnspan="2"><mmultiscripts><mi>F</mi><mn>1</mn><mn>2</mn><mprescripts/><mn>3</mn><none/></mmultiscripts></mtd></mtr><mtr><mtd><mover accent="true"><mi>x</mi><mo>ˆ</mo></mover></mtd><mtd><mphantom><mn>0</mn></mphantom><merror><mtext>err</mtext></merror></mtd></mtr></mtable><mo stretchy="true">]</mo></mrow></math>`)
 	f.Fuzz(func(t *testing.T, s string) {
 		if len(s) > 4096 {
 			t.Skip()

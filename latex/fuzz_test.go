@@ -83,3 +83,63 @@ func FuzzConvert(f *testing.F) {
 		}
 	})
 }
+
+func FuzzConvertHTML(f *testing.F) {
+	seeds := []string{
+		`<p>Inline $a^2 + b^2 = c^2$ and currency $10 to $20.</p>`,
+		`<div>$$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}$$</div>`,
+		`<p>Backslash \(x_i \in \mathbb{R}^n\) and \[\sum_{k=1}^n k = \frac{n(n+1)}{2}\]</p>`,
+		`<!-- $x^2$ --><code>$raw_code$</code><pre>$$raw_pre$$</pre><script>const $x = "$y$";</script>`,
+		`<p data-cost="$5" title="a > b">$f(x) = \sqrt{x+1}$</p>`,
+		`<math><mi>$already_math$</mi></math><p>Escaped \$5 and \$10</p>`,
+		`<p>Unclosed $x + 1 and <code attr="a/b">$skip$</code></p>`,
+	}
+	for _, s := range seeds {
+		f.Add(s, false, false)
+		f.Add(s, true, true)
+	}
+
+	lim := latex.Limits{
+		Bytes:  2048,
+		Tokens: 512,
+		Nodes:  256,
+		Depth:  20,
+		Cells:  64,
+	}
+	docLim := document.Limits{
+		Bytes:  64 << 10,
+		Nodes:  2048,
+		Depth:  32,
+		Rules:  32,
+		Pixels: 500000,
+		Height: 2000,
+	}
+	ctx := context.Background()
+
+	f.Fuzz(func(t *testing.T, src string, disableDollar, annotate bool) {
+		if len(src) > 4096 {
+			t.Skip()
+		}
+		opts := latex.HTMLOptions{
+			Options: latex.Options{
+				Annotate:      annotate,
+				ErrorAsMathML: true,
+				Limits:        lim,
+			},
+			DisableDollar: disableDollar,
+			MaxHTMLBytes:  4096,
+		}
+		expanded, err := latex.ConvertHTML(src, opts)
+		if err != nil {
+			return
+		}
+		d, err := document.Parse(ctx, strings.NewReader(expanded), docLim)
+		if err != nil {
+			return
+		}
+		if _, err := d.Render(ctx, document.Options{Width: 240, Limits: docLim, NoImage: true}); err != nil {
+			return
+		}
+		_, _ = d.TTYLayout(ctx, 40)
+	})
+}

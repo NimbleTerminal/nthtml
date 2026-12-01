@@ -21,16 +21,16 @@ func unpackFontData(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("woff: truncated header")
 	}
 	flavor := data[4:8]
-	totalLength := int(binary.BigEndian.Uint32(data[8:12]))
-	if totalLength > len(data) {
+	totalLength := uint64(binary.BigEndian.Uint32(data[8:12]))
+	if totalLength > uint64(len(data)) {
 		return nil, fmt.Errorf("woff: length exceeds input")
 	}
 	numTables := int(binary.BigEndian.Uint16(data[12:14]))
-	totalSfntSize := int(binary.BigEndian.Uint32(data[16:20]))
+	totalSfntSize := uint64(binary.BigEndian.Uint32(data[16:20]))
 	if numTables <= 0 || numTables > 128 {
 		return nil, fmt.Errorf("woff: invalid table count %d", numTables)
 	}
-	if totalSfntSize <= 0 || totalSfntSize > maxUnpackedFontBytes {
+	if totalSfntSize == 0 || totalSfntSize > maxUnpackedFontBytes {
 		return nil, fmt.Errorf("woff: unpacked size %d outside bounds", totalSfntSize)
 	}
 	if 44+numTables*20 > len(data) {
@@ -43,16 +43,16 @@ func unpackFontData(data []byte) ([]byte, error) {
 		raw      []byte
 	}
 	tables := make([]woffTable, numTables)
-	sumBytes := 12 + numTables*16
+	sumBytes := uint64(12 + numTables*16)
 	for i := range numTables {
 		off := 44 + i*20
 		var t woffTable
 		copy(t.tag[:], data[off:off+4])
-		tOff := int(binary.BigEndian.Uint32(data[off+4 : off+8]))
-		compLen := int(binary.BigEndian.Uint32(data[off+8 : off+12]))
-		origLen := int(binary.BigEndian.Uint32(data[off+12 : off+16]))
+		tOff := uint64(binary.BigEndian.Uint32(data[off+4 : off+8]))
+		compLen := uint64(binary.BigEndian.Uint32(data[off+8 : off+12]))
+		origLen := uint64(binary.BigEndian.Uint32(data[off+12 : off+16]))
 		t.checksum = binary.BigEndian.Uint32(data[off+16 : off+20])
-		if tOff < 44 || compLen < 0 || origLen < 0 || compLen > origLen || tOff+compLen > len(data) {
+		if tOff < 44 || compLen > origLen || origLen > maxUnpackedFontBytes || tOff+compLen > uint64(len(data)) {
 			return nil, fmt.Errorf("woff: invalid table %q bounds", string(t.tag[:]))
 		}
 		padded := (origLen + 3) &^ 3
@@ -60,7 +60,7 @@ func unpackFontData(data []byte) ([]byte, error) {
 			return nil, fmt.Errorf("woff: unpacked tables exceed limit")
 		}
 		sumBytes += padded
-		chunk := data[tOff : tOff+compLen]
+		chunk := data[int(tOff):int(tOff+compLen)]
 		if compLen == origLen {
 			t.raw = chunk
 		} else {
@@ -73,7 +73,7 @@ func unpackFontData(data []byte) ([]byte, error) {
 			if err != nil {
 				return nil, fmt.Errorf("woff: decompress %q: %w", string(t.tag[:]), err)
 			}
-			if len(decoded) != origLen {
+			if uint64(len(decoded)) != origLen {
 				return nil, fmt.Errorf("woff: %q decompressed %d bytes, want %d", string(t.tag[:]), len(decoded), origLen)
 			}
 			t.raw = decoded
@@ -92,7 +92,7 @@ func unpackFontData(data []byte) ([]byte, error) {
 	}
 	rangeShift := numTables*16 - searchRange
 
-	out := make([]byte, 0, sumBytes)
+	out := make([]byte, 0, int(sumBytes))
 	out = append(out, flavor...)
 	out = binary.BigEndian.AppendUint16(out, uint16(numTables))
 	out = binary.BigEndian.AppendUint16(out, uint16(searchRange))
@@ -133,12 +133,12 @@ func sfntTable(sfntData []byte, tag string) ([]byte, bool) {
 	for i := range numTables {
 		rec := 12 + i*16
 		if string(sfntData[rec:rec+4]) == tag {
-			off := int(binary.BigEndian.Uint32(sfntData[rec+8 : rec+12]))
-			length := int(binary.BigEndian.Uint32(sfntData[rec+12 : rec+16]))
-			if off < 12 || length < 0 || off+length > len(sfntData) {
+			off := uint64(binary.BigEndian.Uint32(sfntData[rec+8 : rec+12]))
+			length := uint64(binary.BigEndian.Uint32(sfntData[rec+12 : rec+16]))
+			if off < 12 || off+length > uint64(len(sfntData)) {
 				return nil, false
 			}
-			return sfntData[off : off+length], true
+			return sfntData[int(off):int(off+length)], true
 		}
 	}
 	return nil, false

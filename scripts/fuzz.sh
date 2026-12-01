@@ -6,8 +6,10 @@ export GOWORK=off CGO_ENABLED=0
 
 duration=${NTHTML_FUZZ_DURATION:-10s}
 workers=${NTHTML_FUZZ_WORKERS:-2}
-for target in FuzzRender FuzzTTYNavigation FuzzSVGRewrite FuzzSupports; do
+for target in FuzzRender FuzzTTYNavigation FuzzSVGRewrite FuzzSupports FuzzWOFFAndMathFont; do
     go test -mod=readonly ./document -run '^$' -fuzz "^${target}$" -fuzztime "$duration" -parallel "$workers"
 done
-go test -mod=readonly ./latex -run '^$' -fuzz '^FuzzConvert$' -fuzztime "$duration" -parallel "$workers"
+for target in FuzzConvert FuzzConvertHTML; do
+    go test -mod=readonly ./latex -run '^$' -fuzz "^${target}$" -fuzztime "$duration" -parallel "$workers"
+done
 go test -mod=readonly ./typeset -run '^$' -fuzz '^FuzzBuildWithSources$' -fuzztime "$duration" -parallel "$workers"

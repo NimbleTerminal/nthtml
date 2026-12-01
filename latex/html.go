@@ -44,9 +44,17 @@ func ConvertHTML(htmlSrc string, opts HTMLOptions) (string, error) {
 	if len(htmlSrc) > maxBytes {
 		return "", fmt.Errorf("%w: HTML length %d exceeds %d bytes", ErrLimit, len(htmlSrc), maxBytes)
 	}
+	maxOutBytes := min(hardMaxHTMLBytes, max(maxBytes*8, 64<<10))
 
 	var out strings.Builder
 	out.Grow(len(htmlSrc))
+	writeExpanded := func(s string) error {
+		if out.Len()+len(s) > maxOutBytes {
+			return fmt.Errorf("%w: expanded HTML exceeds %d bytes", ErrLimit, maxOutBytes)
+		}
+		out.WriteString(s)
+		return nil
+	}
 
 	var skipStack []string
 	i := 0
@@ -57,10 +65,14 @@ func ConvertHTML(htmlSrc string, opts HTMLOptions) (string, error) {
 		if strings.HasPrefix(htmlSrc[i:], "<!--") {
 			end := strings.Index(htmlSrc[i+4:], "-->")
 			if end < 0 {
-				out.WriteString(htmlSrc[i:])
+				if err := writeExpanded(htmlSrc[i:]); err != nil {
+					return "", err
+				}
 				break
 			}
-			out.WriteString(htmlSrc[i : i+4+end+3])
+			if err := writeExpanded(htmlSrc[i : i+4+end+3]); err != nil {
+				return "", err
+			}
 			i += 4 + end + 3
 			continue
 		}
@@ -82,21 +94,27 @@ func ConvertHTML(htmlSrc string, opts HTMLOptions) (string, error) {
 					skipStack = append(skipStack, tagName)
 				}
 			}
-			out.WriteString(rawTag)
+			if err := writeExpanded(rawTag); err != nil {
+				return "", err
+			}
 			i = tagEnd
 			continue
 		}
 
 		// Inside skipped elements (<code>, <pre>, <script>, <style>, <svg>, <math>, ...), copy verbatim.
 		if len(skipStack) > 0 {
-			out.WriteByte(htmlSrc[i])
+			if err := writeExpanded(htmlSrc[i : i+1]); err != nil {
+				return "", err
+			}
 			i++
 			continue
 		}
 
 		// 3. Escaped \$ when dollar delimiters are active
 		if !opts.DisableDollar && htmlSrc[i] == '\\' && i+1 < n && htmlSrc[i+1] == '$' {
-			out.WriteByte('$')
+			if err := writeExpanded("$"); err != nil {
+				return "", err
+			}
 			i += 2
 			continue
 		}
@@ -118,7 +136,9 @@ func ConvertHTML(htmlSrc string, opts HTMLOptions) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			out.WriteString(mml)
+			if err := writeExpanded(mml); err != nil {
+				return "", err
+			}
 			i = end + 2
 			continue
 		}
@@ -135,7 +155,9 @@ func ConvertHTML(htmlSrc string, opts HTMLOptions) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			out.WriteString(mml)
+			if err := writeExpanded(mml); err != nil {
+				return "", err
+			}
 			i = end + 2
 			continue
 		}
@@ -149,12 +171,17 @@ func ConvertHTML(htmlSrc string, opts HTMLOptions) (string, error) {
 				if err != nil {
 					return "", err
 				}
-				out.WriteString(mml)
+				if err := writeExpanded(mml); err != nil {
+					return "", err
+				}
 				i = end + 1
 				continue
 			}
 		}
 
+		if out.Len()+1 > maxOutBytes {
+			return "", fmt.Errorf("%w: expanded HTML exceeds %d bytes", ErrLimit, maxOutBytes)
+		}
 		out.WriteByte(htmlSrc[i])
 		i++
 	}
