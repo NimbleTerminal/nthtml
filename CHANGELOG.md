@@ -2,31 +2,38 @@
 
 ## Unreleased
 
-- Add 2D Unicode cell-grid `<math display="block">` and single-line inline `<math>`
-  rendering in `Document.TTY` and `Document.TTYLayout` (`document/tty_math.go`,
-  `document/testdata/mathml-tty/`) with baseline-aligned fractions, radicals,
-  stretchy Appendix B.4 delimiters/integrals, `<mtable>` matrices/`cases`, links,
-  anchors, terminal styles, and narrow-width wrap fallback.
-- Bridge `<math display="block">` and standalone `<math>` elements into
-  rasterized `nttypeset.KindImage` blocks (and inline `<math>` into styled
-  text spans) in `document.ExtractTypeset` and `nimbleterminal.dev/nthtml/typeset`.
-- Add `latex.ConvertHTML`, `cmd/nthtml -latex`, and the `math` demo document
-  (`examples/demo/documents/math.html`, `examples/demo/previews/math.png`) in
-  the terminal viewer and WebAssembly browser gallery.
-- Add `nimbleterminal.dev/nthtml/latex` to convert a bounded TeX and `amsmath`
-  math dialect into canonical W3C MathML Core markup (`latex.Convert`,
-  `latex.Write`, `latex.Options`) with strict resource limits (`latex.Limits`)
-  and optional `<semantics><annotation encoding="application/x-tex">` and
-  `<merror>` output.
+## v0.8.0 (2026-12-01)
+
+This release adds native [W3C MathML Core](https://w3c.github.io/mathml-core/)
+equation layout across every `nthtml` surface: pixel rasterization backed by
+OpenType `MATH` metrics and embedded **STIX Two Math**, a standalone bounded TeX
+and `amsmath` to MathML Core compiler (`nimbleterminal.dev/nthtml/latex`),
+`nttypeset` block/span bridging, and 2D Unicode cell-grid `TTY` math rendering.
+
+**Adoption:** No existing API was removed or changed incompatibly. MathML renders
+out of the box in `document.Render`, `Document.TTY`, `Document.TTYLayout`, and
+`typeset.Build`/`RenderResult` using embedded `document.DefaultMathFonts`
+(SIL OFL-1.1 STIX Two Math; `+1.36 MB` in `web/app.wasm`). Callers with raw TeX
+delimiters can preprocess documents via `latex.Convert` or `latex.ConvertHTML`
+(or `-latex` in `cmd/nthtml`). Offline `@font-face` web fonts can be supplied
+through `document.Options.WebFonts`.
+
+**Limits:** `latex` compiles a bounded TeX + `amsmath` math subset (`latex.Limits`)
+and intentionally omits Turing-complete user macro expansion (`\def`,
+`\newcommand`, `\csname`). Non-Core MathML 3 elements (`<menclose>`, `<mfenced>`,
+automatic equation line breaking, elementary math) and speech/`intent` evaluation
+are outside scope (`intent` and unknown attributes are preserved in the DOM).
+
 - Implement native [W3C MathML Core](https://w3c.github.io/mathml-core/) layout
   (`display: inline math` and `display: block math`) directly inside `document`:
   - HTML5 MathML foreign-content parsing (preserving `intent`, `arg`, and unknown
     attributes), Appendix A UA stylesheet rules, `math-style`, `math-shift`,
     `math-depth`, `font-size: math`, and `text-transform: math-auto`.
   - Pure-Go OpenType `MATH` table reader (`MathConstants`, `MathGlyphInfo`,
-    `MathVariants`), bounded `zlib` WOFF 1.0 unpacker, `@font-face` web fonts via
-    `Options.WebFonts`, and embedded SIL OFL-1.1 **STIX Two Math**
-    (`document.DefaultMathFonts`) for `font-family: math`.
+    `MathVariants`), bounded `zlib` WOFF 1.0 unpacker (`uint64`-hardened for
+    32-bit `GOOS=js GOARCH=wasm`), `@font-face` web fonts via `Options.WebFonts`,
+    and embedded SIL OFL-1.1 **STIX Two Math** (`document.DefaultMathFonts`) for
+    `font-family: math`.
   - Layout for `<math>`, tokens (`<mi>`, `<mn>`, `<mo>`, `<mtext>`, `<mspace>`,
     `<ms>`), normative Appendix B Operator Dictionary, `<mrow>` operator spacing
     and two-pass vertical stretching, `<mfrac>`, `<msqrt>`/`<mroot>`, scripts and
@@ -34,6 +41,25 @@
     `<munderover>`, `<mmultiscripts>`/`<mprescripts>`), `<mpadded>`,
     `<mphantom>`, `<merror>`, and `<mtable>`/`<mtr>`/`<mtd>`.
   - Strip a leading UTF-8 BOM in `document.Parse` per HTML5 §13.2.3.5.
+- Add `nimbleterminal.dev/nthtml/latex` to convert a bounded TeX and `amsmath`
+  math dialect into canonical W3C MathML Core markup (`latex.Convert`,
+  `latex.Write`, `latex.ConvertHTML`, `latex.Options`, `latex.HTMLOptions`) with
+  strict input/output resource limits (`latex.Limits`) and optional
+  `<semantics><annotation encoding="application/x-tex">` and `<merror>` output.
+- Bridge `<math display="block">` and standalone `<math>` elements into
+  rasterized `nttypeset.KindImage` blocks (and inline `<math>` into styled
+  text spans) in `document.ExtractTypeset` and `nimbleterminal.dev/nthtml/typeset`.
+- Add 2D Unicode cell-grid `<math display="block">` and single-line inline `<math>`
+  rendering in `Document.TTY` and `Document.TTYLayout` (`document/tty_math.go`,
+  `document/testdata/mathml-tty/`) with baseline-aligned fractions, radicals,
+  stretchy Appendix B.4 delimiters/integrals, `<mtable>` matrices/`cases`, OSC 8
+  links, `#id` anchors, terminal styles, and narrow-width wrap fallback.
+- Add `cmd/nthtml -latex` and the `math` gallery demo
+  (`examples/demo/documents/math.html`, `examples/demo/previews/math.png`) in
+  the terminal viewer and WebAssembly browser gallery.
+- Add fuzz targets `FuzzWOFFAndMathFont`, `FuzzConvert`, and `FuzzConvertHTML`
+  plus MathML seeds in `FuzzRender`, `FuzzTTYNavigation`, and
+  `FuzzBuildWithSources` (`scripts/fuzz.sh`).
 - Vendor pinned WPT `mathml/` (618 tests) and `fonts/math/` (81 `.woff` test
   fonts) with `cmd/nthtml-mathml` (`task mathml`): **386 PASS · 56 FAIL · 176
   UNSUPPORTED** across reftests, extracted Chrome box geometry, and crashtests.

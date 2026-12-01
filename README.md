@@ -132,6 +132,7 @@ Checked-in preview images: [overview](document/testdata/demo.png),
 [documentation guide](examples/demo/previews/guide.png),
 [typography](examples/demo/previews/typography.png),
 [diagrams](examples/demo/previews/diagrams.png),
+[math](examples/demo/previews/math.png),
 [navigation](examples/demo/previews/navigation.png),
 [reports](examples/demo/previews/reports.png),
 [positioning](examples/demo/previews/positioning.png).
