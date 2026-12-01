@@ -150,7 +150,7 @@ tasks:
       GOARCH: wasm
     cmds:
       - go build -mod=readonly ./...
-      - go test -mod=readonly -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" {{.CLI_ARGS}} ./document ./typeset ./examples/demo ./internal/conformance
+      - go test -mod=readonly -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" {{.CLI_ARGS}} ./document ./latex ./typeset ./examples/demo ./internal/conformance
 
   test-web:
     desc: Build and smoke-test all browser demos under Node
@@ -188,3 +188,4 @@ tasks:
       - task: test-wasm
       - task: test-web
       - task: conformance
+      - task: mathml

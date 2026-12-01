@@ -42,8 +42,8 @@ viewer := nthtml.New(result)
 _ = viewer
 ```
 
-Import `nimbleterminal.dev/nthtml`, `nimbleterminal.dev/nthtml/document`, and
-optionally `nimbleterminal.dev/nthtml/typeset`. Use `document.Parse` followed by
+Import `nimbleterminal.dev/nthtml`, `nimbleterminal.dev/nthtml/document`,
+`nimbleterminal.dev/nthtml/latex`, and optionally `nimbleterminal.dev/nthtml/typeset`. Use `latex.Convert` to turn TeX / `amsmath` expressions into canonical `<math>` markup, and `document.Parse` followed by
 `Document.Render`, `Document.TTYLayout`, or `typeset.BuildWithSources` to reuse a
 parsed document across native raster, terminal-cell TTY, and `nttypeset`-backed
 rendering. The `document` package has no Bubble Tea dependency. Its image can be

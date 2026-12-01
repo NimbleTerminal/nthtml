@@ -24,7 +24,7 @@ jobs:
           for demo in overview invoice field-notes status-report guide typography diagrams navigation reports positioning; do
             node scripts/wasm-smoke.cjs "$demo"
           done
-      - run: GOOS=js GOARCH=wasm go test -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./document ./typeset ./examples/demo ./internal/conformance
+      - run: GOOS=js GOARCH=wasm go test -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./document ./latex ./typeset ./examples/demo ./internal/conformance
       - uses: actions/upload-artifact@v7
         with:
           name: browser-demo
@@ -35,3 +35,9 @@ jobs:
         with:
           name: conformance
           path: artifacts/conformance/
+      - run: CGO_ENABLED=0 go run ./cmd/nthtml-mathml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mathml-conformance
+          path: artifacts/mathml/

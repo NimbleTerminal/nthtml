@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `nimbleterminal.dev/nthtml/latex` to convert a bounded TeX and `amsmath`
+  math dialect into canonical W3C MathML Core markup (`latex.Convert`,
+  `latex.Write`, `latex.Options`) with strict resource limits (`latex.Limits`)
+  and optional `<semantics><annotation encoding="application/x-tex">` and
+  `<merror>` output.
 - Implement native [W3C MathML Core](https://w3c.github.io/mathml-core/) layout
   (`display: inline math` and `display: block math`) directly inside `document`:
   - HTML5 MathML foreign-content parsing (preserving `intent`, `arg`, and unknown
