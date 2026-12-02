@@ -313,7 +313,7 @@ func isStatePseudoClass(name string) bool {
 
 func parsePseudoClass(name, s string, depth int) (pseudoSelector, int, int, string, bool) {
 	switch {
-	case name == "root" || name == "scope" || name == "first-child" || name == "last-child" ||
+	case name == "host" || name == "root" || name == "scope" || name == "first-child" || name == "last-child" ||
 		name == "only-child" || name == "empty" || name == "first-of-type" || name == "last-of-type" ||
 		name == "only-of-type" || name == "link" || name == "any-link" || name == "-webkit-any-link" ||
 		name == "-moz-any-link" || isStatePseudoClass(name):

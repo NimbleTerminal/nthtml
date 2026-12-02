@@ -143,3 +143,11 @@ func TestGridButtonIntrinsicWidthSumsColumns(t *testing.T) {
 		t.Fatalf("buttons left the row: %v vs %v", label.Bounds, fork.Bounds)
 	}
 }
+
+func TestNestedFlexCrossSizesBeforeAlignment(t *testing.T) {
+	r := renderCSS(t, `<main style="display:flex;width:200px;height:100px"><section style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center"><aside style="width:100%;max-width:40px;height:20px"></aside></section></main>`)
+	box := tagged(r, "aside").Bounds
+	if box.Min.X != 80 || box.Min.Y != 40 || box.Dx() != 40 || box.Dy() != 20 {
+		t.Fatalf("centered flex item = %v", box)
+	}
+}

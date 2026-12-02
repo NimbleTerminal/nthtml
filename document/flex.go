@@ -198,6 +198,14 @@ func (l *layout) flexRow(items []*flexItem, cx, cy, cw, height, rGap, cGap int, 
 			itemStyle.margin = [4]cssLength{}
 			itemStyle.width = px(it.finalW)
 			itemStyle.borderBox = true
+			// A single-line row with a definite cross size can lay out
+			// stretched children at their final height on the first pass.
+			stretch := s.alignItems == "" || s.alignItems == "stretch"
+			autoHeight := it.cs.height.unit == lengthUnset || it.cs.height.unit == lengthAuto
+			autoMargin := it.cs.margin[0].unit == lengthAuto || it.cs.margin[2].unit == lengthAuto
+			if stretch && autoHeight && !autoMargin && s.flexWrap != "wrap" && height >= 0 {
+				itemStyle.height = px(max(0, height-it.margin[0]-it.margin[2]))
+			}
 			it.opStart = len(l.ops)
 			it.innerH = l.blockStyled(it.node, 0, 0, max(1, it.finalW), height, itemStyle)
 			it.opEnd = len(l.ops)
@@ -270,6 +278,13 @@ func (l *layout) flexColumn(items []*flexItem, cx, cy, cw, height, rGap int, isR
 			itemW = min(itemW, max(1, bw))
 		} else if s.alignItems != "" && s.alignItems != "stretch" {
 			itemW = min(itemW, max(1, it.prefW))
+		}
+		if it.cs.maxWidth.definite(cw) {
+			limit := it.cs.maxWidth.resolve(cw, 16384)
+			if !it.cs.borderBox {
+				limit += it.padding[1] + it.padding[3] + bH
+			}
+			itemW = min(itemW, max(1, limit))
 		}
 		it.finalW = itemW
 		itemStyle := it.cs

@@ -61,6 +61,14 @@ func TestInvalidSelectorList(t *testing.T) {
 	}
 }
 
+// A document stylesheet can share design tokens with a shadow stylesheet.
+func TestDocumentRootAndHostSelectorList(t *testing.T) {
+	r := renderCSS(t, `<style>:root,:host{--ink:red}:host{--ink:blue}p{color:var(--ink)}</style><p>Hello</p>`)
+	if got := tagged(r, "text").Color; got != (color.RGBA{255, 0, 0, 255}) {
+		t.Fatalf("document text color = %v, want inherited red", got)
+	}
+}
+
 func TestDynamicPseudoClassesInSelectorLists(t *testing.T) {
 	red := color.RGBA{255, 0, 0, 255}
 	white := color.RGBA{255, 255, 255, 255}
