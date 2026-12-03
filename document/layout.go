@@ -37,6 +37,7 @@ type Box struct {
 	Color                                color.RGBA
 }
 type Result struct {
+	rootStyles [2]rootStyleSnapshot
 	// MissingGlyphs counts visible characters with no glyph after font fallback.
 	MissingGlyphs int
 	// Warnings describe diagrams replaced by readable fallbacks.
@@ -68,6 +69,7 @@ type operation struct {
 	source     image.Image
 }
 type layout struct {
+	rootStyles                  [2]rootStyleSnapshot
 	floats                      *floatArea
 	floatWork, flexWork         int
 	frame, rootFrame            *positionFrame
@@ -288,7 +290,7 @@ func (d *Document) Render(ctx context.Context, o Options) (*Result, error) {
 		return nil, limitError("pixels")
 	}
 	page := image.Rect(0, 0, o.Width, h)
-	result := &Result{Anchors: map[string]image.Point{}, Warnings: l.warnings, document: origDoc, Boxes: make([]Box, 0, len(l.ops)), ops: l.ops, opts: o, limits: lim, bg: l.canvasBg, size: page.Max}
+	result := &Result{rootStyles: l.rootStyles, Anchors: map[string]image.Point{}, Warnings: l.warnings, document: origDoc, Boxes: make([]Box, 0, len(l.ops)), ops: l.ops, opts: o, limits: lim, bg: l.canvasBg, size: page.Max}
 	links, err := d.Links(ctx)
 	if err != nil {
 		return nil, err
@@ -353,6 +355,11 @@ func (l *layout) block(n *node, x, y, w, parentHeight int, parent style) int {
 }
 
 func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
+	if n.tag == "html" && n.parent == l.d.root {
+		l.rootStyles[0] = snapshotRootStyle(s)
+	} else if n.tag == "body" && (n.parent == l.d.root || n.parent != nil && n.parent.tag == "html" && n.parent.parent == l.d.root) {
+		l.rootStyles[1] = snapshotRootStyle(s)
+	}
 	s = l.controlSize(n, s)
 	previousHidden := l.activeHidden
 	l.activeHidden = s.visibilityHidden
