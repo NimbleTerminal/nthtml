@@ -141,6 +141,8 @@ type Model struct {
 	focusKey                      focusOverlayKey
 	initial                       tea.Cmd
 	disableKeys                   bool
+	html                          *htmlState
+	htmlOpts                      document.Options
 	zoom, x, y, cols, rows        int
 }
 
@@ -181,6 +183,7 @@ func NewWithOptions(result *document.Result, opts ModelOptions) *Model {
 		reflowTypeset: opts.ReflowTypeset,
 		renderOpts:    opts.RenderOptions,
 		disableKeys:   opts.DisableKeys,
+		htmlOpts:      opts.RenderOptions,
 	}
 	if opts.HostPainted {
 		m.hostPaint = &hostPaintState{}
@@ -250,6 +253,7 @@ func (m *Model) Result() *document.Result { return m.result }
 
 // SetResult replaces the displayed document Result and resets scroll/selection state.
 func (m *Model) SetResult(result *document.Result) tea.Cmd {
+	m.cancelHTML(true)
 	return m.setResult(result, false)
 }
 
@@ -259,6 +263,7 @@ func (m *Model) SetResult(result *document.Result) tea.Cmd {
 // their text offsets may refer to different content in the replacement Result.
 // Source focus is always cleared; hosts should reapply ShowFocusSource after replacement.
 func (m *Model) SetResultKeepView(result *document.Result) tea.Cmd {
+	m.cancelHTML(true)
 	return m.setResult(result, true)
 }
 
@@ -456,6 +461,7 @@ func (m *Model) scrollTTY(delta int) {
 	m.ttyTop = max(0, min(max(0, len(m.ttyLines)-m.rows), m.ttyTop+delta))
 }
 func (m *Model) Close() tea.Cmd {
+	m.cancelHTML(true)
 	if m.hostPaint != nil {
 		m.cancelPaint()
 		m.hostPaint.closed = true
@@ -492,18 +498,8 @@ func (m *Model) SetSize(cols, rows int) tea.Cmd {
 	}
 	var reflowCmd tea.Cmd
 	reflowed := false
-	if m.reflowTypeset && m.result != nil && m.result.Document() != nil {
-		targetW := m.pic.RasterGeometry().Pixels.X
-		if m.pic.Mode() == ntpicture.PictureKitty {
-			cw, _ := m.pic.CellPixelSize()
-			if cw > 0 {
-				targetW = max(1, int(math.Round(float64(m.cols)*float64(cw)*m.pic.Resolution())))
-			}
-		}
-		if targetW <= 0 || targetW == m.cols {
-			targetW = m.cols * 10
-		}
-		targetW = max(32, min(4096, targetW))
+	if m.reflowTypeset && m.html == nil && m.result != nil && m.result.Document() != nil {
+		targetW := m.targetPixelWidth()
 		curW := m.result.Bounds().Dx()
 		if curW == 0 && m.source != nil {
 			curW = m.source.Bounds().Dx()
@@ -708,6 +704,9 @@ func (m *Model) cropRect() image.Rectangle {
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	if ready, ok := msg.(PaintReady); ok {
 		return m.applyPaint(ready)
+	}
+	if rendered, ok := msg.(htmlRenderedMsg); ok {
+		return m.applyHTML(rendered)
 	}
 	var cmd tea.Cmd
 	previousHover := m.hoverID
