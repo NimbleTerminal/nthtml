@@ -32,9 +32,35 @@
   `overflow`, and the placeholder takes `document.FragmentDefaultPadding`
   (`0.2em`), which does not cover accents over slanted letters. A host that
   hit-tests `Result.Boxes` itself must intersect `Bounds` with `Clip`. In TTY
-  output the placeholder adds no cells. `Parse` and callers that pass no
-  fragments are unchanged. The element and attribute allowlists are listed in
-  the README section "Untrusted MathML fragments".
+  output the placeholder adds no cells, and hit testing and focus are by cell
+  for fragment elements: `TTYResult.SourceAt`, `TTYResult.AnchorBounds`, the
+  TTY `TextIndex` and `Model.SourceAtCell` and TTY focus resolve a fragment ID
+  only on the cells of its own text, never on host text sharing its line, and
+  the new `TTYResult.AnchorRanges` returns those text ranges (`AnchorRects`
+  still holds full-width rows). Fragment text runs own only their own offsets,
+  so `TextIndex.SourceAt`, `Model.SelectedSourceID` and
+  `Model.ActiveSourceID` never report a fragment ID for neighbouring host text.
+  A placeholder inside a Mermaid source (`pre.mermaid`, `div.mermaid`,
+  `pre > code.language-mermaid`) or a `select`, `option` or `optgroup`, whose
+  text nthtml would draw as a diagram or a control label, is refused with a
+  `FragmentError`, and text extraction never reads into a placeholder. A
+  fragment's `merror` gets none of its built-in border, background or terminal
+  frame and renders as `mrow` unless host CSS styles it. Host `::before` and
+  `::after` content on a placeholder no longer changes its display or sizing.
+  Math layout of fragment content is bounded per render: past
+  `max(500000, Limits.Nodes*50)` element stylings `Render` fails with a
+  `FragmentError` wrapping `ErrLimit`. `ExtractTypeset` and `Blocks` carry no
+  fragment protections; their `<pre>` code blocks leave fragment text out.
+  `Parse` and callers that pass no fragments are unchanged. The element and
+  attribute allowlists are listed in the README section "Untrusted MathML
+  fragments".
+- Speed up MathML layout of deep nesting and long rows: embellished-operator
+  and space-like checks walk a subtree once instead of once per enclosing
+  level, operator form reads only a row's ends, and math lengths no longer
+  allocate a font scratch buffer each. 58 nested `mrow`, `mstyle`, `mpadded`
+  or `merror` (1 KB) took up to 18 s and 5 GB of allocation and now take
+  about 20 ms and 40 MB; 2,000 operators in one row took minutes and now take
+  about 0.1 s. Output is unchanged.
 
 ## v0.8.0 (2026-12-01)
 

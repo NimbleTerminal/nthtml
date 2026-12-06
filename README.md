@@ -248,7 +248,11 @@ result, err := doc.Render(ctx, document.Options{Width: 800})
   every other attribute outside the list below are dropped silently, and none of
   them changes which formula is shown. Links (`<a>`), `annotation`,
   `annotation-xml`, `maction`, `mglyph`, `malignmark` and every HTML or SVG
-  element are not in the element allowlist.
+  element are not in the element allowlist. `merror` is allowed but has none of
+  its built-in style inside a fragment (no red border, background or terminal
+  frame): it renders as a plain `mrow` unless host CSS styles it, by tag or by
+  namespaced ID. No other allowed element or attribute brings colour, a border,
+  a background or decoration of its own.
 - It cannot change how the host document is parsed or styled. Fragment bytes
   never pass through the host tokenizer, so a fragment cannot close a wrapper or
   open a `<style>`.
@@ -283,8 +287,8 @@ The rules, all enforced by `ParseWith`:
   `largeop`, `movablelimits`, `lspace`, `rspace`, `minsize`, `maxsize`,
   `accent`, `accentunder`, `linethickness`, `columnspan`, `rowspan`,
   `columnalign`, `width`, `height`, `depth`, `voffset`, `lquote` and `rquote`.
-  The rule for any other attribute is layout only, never colour, size, link,
-  class or style.
+  The allowlist holds layout attributes only: no colour, font size, link, class
+  or style.
 - **Text and attribute values.** C0 controls other than tab, LF, FF and CR (so
   ESC and BEL), DEL, C1 controls, the bidi embeddings and overrides
   U+202A-U+202E, the bidi isolates U+2066-U+2069, and invalid UTF-8 are errors.
@@ -305,8 +309,9 @@ The rules, all enforced by `ParseWith`:
 - **Limits.** Fragment bytes, nodes and depth count against the same `Limits` as
   the host document.
 
-Every failure above, plus a placeholder with no `name`, with no map entry, or
-used by a second placeholder, is a `*document.FragmentError`.
+Every failure above, plus a placeholder with no `name`, with no map entry, used
+by a second placeholder, or inside a text-flattening container (see The
+placeholder below), is a `*document.FragmentError`.
 `errors.Is(err, document.ErrFragment)` is true, and `Name` is the placeholder
 (empty when the placeholder has no name). A limit exceeded inside a fragment
 also satisfies `errors.Is(err, document.ErrLimit)`; a limit exceeded in the host
@@ -327,7 +332,18 @@ class.
 The placeholder always generates a box. It defaults to `display: inline-block`
 for inline math and `block` for `display="block"` math. A host `display` that
 would not generate a box (`inline`, `contents`, and similar) is treated as
-`inline-block`; `display: none` hides it.
+`inline-block`; `display: none` hides it. Host `::before` and `::after` content
+on the placeholder is host content inside its box and does not change these
+defaults or its sizing.
+
+A placeholder is refused, with a `FragmentError` naming its fragment, when an
+ancestor flattens its descendants' text into text nthtml draws itself: a Mermaid
+source (`pre.mermaid`, `div.mermaid`, or a `pre` holding
+`code.language-mermaid`), whose text becomes the diagram, or a `select`,
+`option` or `optgroup`, whose text becomes the control's label. That text would
+be drawn as host chrome, outside any placeholder box. nthtml's own text
+extraction also never reads into a placeholder, so no consumer can carry a
+fragment's text into host-drawn text.
 
 ### Clipping, padding and sizing
 
@@ -337,7 +353,10 @@ to the padding box of its placeholder. The clip is unconditional: a host
 testing through the document and viewer APIs (`SourceAt`, `AnchorBounds`,
 `Fragment`, text-index hits, search and selection regions, `Model.SourceAtCell`
 and focus), so `mpadded` or `mspace` with negative sizes cannot slide ink or hit
-regions over host chrome.
+regions over host chrome. Fragment text owns only its own offsets in a
+`TextIndex`: `TextIndex.SourceAt`, and so `Model.SelectedSourceID` and
+`Model.ActiveSourceID`, never report a fragment ID for host text beside it,
+even host text with no ID of its own.
 
 `Result.Boxes` still reports each box's raw `Bounds` together with the `Clip` it
 is confined to. A host that hit-tests `Result.Boxes` itself must intersect
@@ -379,6 +398,19 @@ CSS set on the placeholder (colour, font weight) still reaches the formula.
 Fragment text cannot forge the in-band link and anchor sequences that TTY output
 carries, because control characters are rejected when the fragment is parsed.
 
+Hit testing and focus in the terminal are by cell for fragment elements, not by
+line as for host elements. `TTYResult.SourceAt` and `Model.SourceAtCell` return
+a fragment ID only on the cells of that element's own text, wherever it sits on
+the line, and host text on the same line resolves to host elements.
+`TTYResult.AnchorBounds` of a fragment ID bounds those cells,
+`TTYResult.AnchorRanges` returns their byte ranges in `Text`, and TTY focus
+(`Model.FocusSource`, `ShowFocusSource`) highlights only them.
+`TTYResult.AnchorRects` keeps its meaning, the full-width rows an anchor's text
+spans, for every anchor. In a multi-row display formula (a fraction, say) the
+cells between a multi-row element's first and last row are attributed by the
+order TTY math writes them, so a neighbouring operator on a middle row can
+resolve to that element: always an ID of the same fragment, never a host cell.
+
 ### Viewer
 
 ```go
@@ -414,7 +446,14 @@ displayed.
 - A fragment can still say anything in text: it can contain the characters
   "verified". It just cannot look like host chrome.
 - A hostile fragment can make a render fail on `Limits`; handle that error as
-  you handle any other.
+  you handle any other. Math layout of fragment content has its own budget per
+  render: past `max(500000, Limits.Nodes*50)` element stylings (realistic
+  formulas take about 8 per element) `Render` fails with a `FragmentError`
+  naming the fragment and wrapping `ErrLimit`. Nesting no longer costs time
+  cubic in its depth, nor a long row of operators time quadratic in its length
+  (for host MathML too): a 1 KB fragment nested 58 deep lays out in about
+  20 ms. The budget bounds what remains, pathological input such as thousands
+  of elements in chains nested 60 deep.
 - Fragments are not wrapped in pixel layout (inline math is one unbreakable
   box), so bound wide ones with `max-width`.
 - Only MathML is accepted: no general HTML or SVG fragments, no per-fragment
@@ -422,6 +461,12 @@ displayed.
 - Fragments are available through `document.ParseWith` and
   `Model.SetHTMLSource` only, not through `document.Render`, the `typeset`
   builders, `latex.ConvertHTML`, `cmd/nthtml` or the browser demo.
+- Typeset extraction carries none of the clipping, hit-testing or focus
+  protections. `Document.ExtractTypeset` and `Document.Blocks` on a `ParseWith`
+  document treat fragment math like host-written MathML, already sanitized and
+  with namespaced IDs: a display formula becomes its own block, inline fragment
+  text joins the text of the surrounding paragraph, and a block's source ID may
+  be a fragment ID. `<pre>` code blocks leave fragment text and IDs out.
 - The result does not report that a host `max-width` or `max-height` cut a
   formula.
 

@@ -8,11 +8,44 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // fuzzFragmentLimits keeps each iteration cheap: a hostile fragment can fail on
 // limits (a FragmentError wrapping ErrLimit) but cannot make the render large.
 var fuzzFragmentLimits = Limits{Bytes: 2048, Nodes: 120, Depth: 24, Rules: 16, Pixels: 1 << 19, Height: 1024, LayoutHeight: 2048}
+
+// fuzzLinePage puts host text with no id of its own beside the placeholder on
+// one terminal line, before and after it, and on the next line.
+const fuzzLinePage = `<p>HOSTAA <nthtml-fragment name="goal"> HOSTBB</p><p>HOSTCC</p>`
+
+var fuzzLineWords = []string{"HOSTAA", "HOSTBB", "HOSTCC"}
+
+// checkTTYHostCells fails if a cell of host text in tr resolves to a fragment
+// id. A host word that occurs other than once (the fragment can spell it too)
+// is skipped.
+func checkTTYHostCells(t *testing.T, tr *TTYResult) {
+	t.Helper()
+	lines := strings.Split(tr.Text, "\n")
+	for _, w := range fuzzLineWords {
+		if strings.Count(tr.Text, w) != 1 {
+			continue
+		}
+		for y, line := range lines {
+			i := strings.Index(line, w)
+			if i < 0 {
+				continue
+			}
+			x := ansi.StringWidth(line[:i])
+			for c := x; c < x+len(w); c++ {
+				if id, _ := tr.SourceAt(image.Pt(c, y)); strings.HasPrefix(id, "g1-") {
+					t.Fatalf("TTY SourceAt(%d,%d) on host %q = fragment id %q in %q", c, y, w, id, tr.Text)
+				}
+			}
+		}
+	}
+}
 
 // ttyKnownSequences are the in-band sequences TTY output may carry: anchor
 // markers (numeric ids only), hyperlink start and end, and SGR.
@@ -168,6 +201,13 @@ func FuzzFragment(f *testing.F) {
 		}
 		if s, err := d.TTY(ctx, 40); err == nil {
 			checkTTYOutput(t, "TTY", s)
+		}
+
+		// Host text on the fragment's terminal line stays the host's.
+		if d, err := ParseWith(ctx, strings.NewReader(fuzzLinePage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
+			if tr, err := d.TTYLayout(ctx, 40); err == nil {
+				checkTTYHostCells(t, tr)
+			}
 		}
 	})
 }
