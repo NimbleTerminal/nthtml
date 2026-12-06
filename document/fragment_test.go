@@ -3,8 +3,10 @@ package document
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func frag(t *testing.T, src string) (*node, error) {
@@ -117,8 +119,8 @@ func TestFragmentRejectsDisallowedElements(t *testing.T) {
 		t.Run(c.tag, func(t *testing.T) {
 			_, err := frag(t, c.src)
 			fe := mustFragError(t, err)
-			if !strings.Contains(fe.Error(), "<"+c.tag+">") {
-				t.Fatalf("message %q does not name <%s>", fe.Error(), c.tag)
+			if !strings.Contains(fe.Error(), strconv.Quote(c.tag)) {
+				t.Fatalf("message %q does not name %q", fe.Error(), c.tag)
 			}
 		})
 	}
@@ -193,7 +195,7 @@ func TestFragmentTextRules(t *testing.T) {
 		}
 	}
 	// Kept attribute values get the same check.
-	for _, v := range []string{"a\x1bb", "&#x202E;"} {
+	for _, v := range []string{"a\x1bb", "&#x202E;", "\x9b2J", "\xff"} {
 		_, err := frag(t, `<math><mi mathvariant="`+v+`">x</mi></math>`)
 		mustFragError(t, err)
 	}
@@ -298,5 +300,62 @@ func TestFragmentErrorUnwrap(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "n") || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("message %q", err.Error())
+	}
+}
+
+func TestFragmentErrorMessagesAreTerminalSafe(t *testing.T) {
+	hostile := []string{
+		"<math><m\x1b]8;;https://evil\x07></math>",
+		"<math></m\x1b[2J></math>",
+		"<math><mi></m\x07i></mi></math>",
+		"<m\x1b[31m></m\x1b[31m>",
+		"<math></m\x9b2J>",
+		"<math><m\x9d8;;x\x9c></math>",
+		"<math><m\u202eab></math>",
+		"<math><m\u2066ab/></math>",
+		"<math></m\xff></math>",
+		"<math><mi id=\"\x1b]8;;x\x07\">x</mi></math>",
+		"<math><mi id=\"\x9b2J\">x</mi></math>",
+		"<math><mi id=\"a\u202eb\">x</mi></math>",
+		"<math><mi mathvariant=\"\x1b[2J\">x</mi></math>",
+		"<math><mi mathvariant=\"\x9b2J\">x</mi></math>",
+		"<math><mi dir=\"a\u2067b\">x</mi></math>",
+		"<math><mi>\x1b[2J</mi></math>",
+		"<math><mi>\x9b2J</mi></math>",
+		"<math></math>\x1b[2J",
+		"<math><mi>x</mi></math><m\x1b[2J>",
+	}
+	for _, src := range hostile {
+		_, err := frag(t, src)
+		if err == nil {
+			t.Errorf("%q accepted", src)
+			continue
+		}
+		mustFragError(t, err)
+		msg := err.Error()
+		if !utf8.ValidString(msg) {
+			t.Errorf("%q: message %q is not valid UTF-8", src, msg)
+		}
+		for _, r := range msg {
+			if rejectedFragmentRune(r) {
+				t.Errorf("%q: message %q contains U+%04X", src, msg, r)
+			}
+		}
+	}
+	for _, prefix := range []string{"\x1b[2J", "a\x9bb", "a\u202eb"} {
+		_, err := parseMathFragment(context.Background(), "f", MathFragment{MathML: "<math></math>", IDPrefix: prefix}, &parseBudget{}, 0)
+		if err == nil {
+			t.Errorf("prefix %q accepted", prefix)
+			continue
+		}
+		for _, r := range err.Error() {
+			if rejectedFragmentRune(r) || r == utf8.RuneError {
+				t.Errorf("prefix %q: message %q contains U+%04X", prefix, err.Error(), r)
+			}
+		}
+	}
+	_, err := parseMathFragment(context.Background(), "f", MathFragment{MathML: "<math></math>", IDPrefix: "p-", Display: "\x1b[2J"}, &parseBudget{}, 0)
+	if err == nil || strings.ContainsRune(err.Error(), 0x1b) {
+		t.Errorf("display message %v", err)
 	}
 }

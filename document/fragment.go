@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -105,7 +106,12 @@ func rejectedFragmentRune(r rune) bool {
 	return false
 }
 
+// checkFragmentText rejects invalid UTF-8 first: a raw 0x9B, 0x9D or 0x9C byte
+// is an 8-bit CSI, OSC or ST to many terminals but decodes to U+FFFD here.
 func checkFragmentText(s string) error {
+	if !utf8.ValidString(s) {
+		return errors.New("text is not valid UTF-8")
+	}
 	for _, r := range s {
 		if rejectedFragmentRune(r) {
 			return fmt.Errorf("text contains disallowed character U+%04X", r)
@@ -156,13 +162,13 @@ func parseMathFragment(ctx context.Context, name string, f MathFragment, b *pars
 		case html.StartTagToken, html.SelfClosingTagToken:
 			t := z.Token()
 			if !strings.Contains(fragmentElements, " "+t.Data+" ") {
-				return fail(fmt.Errorf("element <%s> is not allowed", t.Data))
+				return fail(fmt.Errorf("element %q is not allowed", t.Data))
 			}
 			if root != nil && len(stack) == 0 {
-				return fail(fmt.Errorf("content <%s> after the root element", t.Data))
+				return fail(fmt.Errorf("content %q after the root element", t.Data))
 			}
 			if root == nil && t.Data != "math" {
-				return fail(fmt.Errorf("root element is <%s>, not <math>", t.Data))
+				return fail(fmt.Errorf("root element is %q, not \"math\"", t.Data))
 			}
 			b.nodes++
 			if b.nodes > l.Nodes {
@@ -177,11 +183,11 @@ func parseMathFragment(ctx context.Context, name string, f MathFragment, b *pars
 					continue
 				}
 				if err := checkFragmentText(a.Val); err != nil {
-					return fail(fmt.Errorf("attribute %s of <%s>: %w", a.Key, t.Data, err))
+					return fail(fmt.Errorf("attribute %q of %q: %w", a.Key, t.Data, err))
 				}
 				if a.Key == "id" {
 					if !validFragmentID(a.Val) {
-						return fail(fmt.Errorf("invalid id %q on <%s>", a.Val, t.Data))
+						return fail(fmt.Errorf("invalid id %q on %q", a.Val, t.Data))
 					}
 					a.Val = f.IDPrefix + a.Val
 				}
@@ -200,10 +206,10 @@ func parseMathFragment(ctx context.Context, name string, f MathFragment, b *pars
 		case html.EndTagToken:
 			t := z.Token()
 			if len(stack) == 0 {
-				return fail(fmt.Errorf("unexpected end tag </%s>", t.Data))
+				return fail(fmt.Errorf("unexpected end tag %q", t.Data))
 			}
 			if top := stack[len(stack)-1]; top.tag != t.Data {
-				return fail(fmt.Errorf("end tag </%s> does not match open <%s>", t.Data, top.tag))
+				return fail(fmt.Errorf("end tag %q does not match open %q", t.Data, top.tag))
 			}
 			stack = stack[:len(stack)-1]
 		case html.TextToken:
@@ -230,7 +236,7 @@ func parseMathFragment(ctx context.Context, name string, f MathFragment, b *pars
 		return fail(errors.New("no <math> root element"))
 	}
 	if len(stack) > 0 {
-		return fail(fmt.Errorf("unclosed element <%s>", stack[len(stack)-1].tag))
+		return fail(fmt.Errorf("unclosed element %q", stack[len(stack)-1].tag))
 	}
 	if f.Display != "" {
 		root.attrs["display"] = f.Display
