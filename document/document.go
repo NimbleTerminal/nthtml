@@ -354,7 +354,7 @@ func ParseWith(ctx context.Context, r io.Reader, o ParseOptions) (*Document, err
 				n.attrs[a.Key] = a.Val
 			}
 			parent.children = append(parent.children, n)
-			if o.Fragments != nil && t.Data == fragmentTag && !inMath && !parent.mathNS {
+			if o.Fragments != nil && t.Data == fragmentTag && !inMath && !inMathContent(stack) {
 				// Void, host-owned placeholder; its only child is the fragment root.
 				// Depth counts the placeholder as one level, as if it were pushed.
 				if err := spliceFragment(ctx, n, o.Fragments, used, budget, len(stack)+1); err != nil {

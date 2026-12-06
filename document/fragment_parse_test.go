@@ -181,6 +181,9 @@ func TestParseWithPlaceholderRules(t *testing.T) {
 		`<math><mrow><nthtml-fragment name="goal"></nthtml-fragment></mrow></math>`,
 		`<math><mi><nthtml-fragment name="goal"></nthtml-fragment></mi></math>`,
 		`<svg><nthtml-fragment name="goal"></nthtml-fragment></svg>`,
+		// An HTML element between the placeholder and the math ancestor.
+		`<math><mtext><span><nthtml-fragment name="goal"></nthtml-fragment></span></mtext></math>`,
+		`<math><annotation-xml encoding="text/html"><div><nthtml-fragment name="goal"></div></annotation-xml></math>`,
 	} {
 		d, err := parseWith(page, goal, Limits{})
 		if err != nil {
@@ -485,6 +488,69 @@ func TestFragmentMarksSurviveInteractionClone(t *testing.T) {
 	for _, s := range src {
 		if want := map[string]string{"g1-e": "goal"}[s.ID]; s.Fragment != want {
 			t.Errorf("source %q Fragment = %q, want %q", s.ID, s.Fragment, want)
+		}
+	}
+}
+
+func TestParseWithHostAnchorsCannotBeTakenOver(t *testing.T) {
+	// Synthetic control anchor: nthtml-control-N is the button's anchor name.
+	page := `<div><nthtml-fragment name="goal"></div><button>Go</button>`
+	d, err := parseWith(page, map[string]MathFragment{"goal": {MathML: `<math><mi id="x">x</mi></math>`, IDPrefix: "g-"}}, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	button := findNode(d.root, func(n *node) bool { return n.tag == "button" })
+	if button == nil {
+		t.Fatal("no button")
+	}
+	synthetic := anchorName(button)
+	if !strings.HasPrefix(synthetic, "nthtml-control-") {
+		t.Fatalf("button anchor = %q", synthetic)
+	}
+	prefix, local := "n", strings.TrimPrefix(synthetic, "n")
+	_, err = parseWith(page, map[string]MathFragment{"goal": {MathML: `<math><mi id="` + local + `">x</mi></math>`, IDPrefix: prefix}}, Limits{})
+	wantFragmentError(t, err, "goal")
+
+	// Anchor <a name>.
+	_, err = parseWith(`<a name="g1-top">t</a><nthtml-fragment name="goal">`, map[string]MathFragment{"goal": {MathML: `<math><mi id="top">x</mi></math>`, IDPrefix: "g1-"}}, Limits{})
+	wantFragmentError(t, err, "goal")
+
+	// A prefix that, with a fragment id, could spell the synthetic name of a
+	// host control numbered 12 (nthtml-control-1 + 2).
+	page = `<nthtml-fragment name="goal">` + strings.Repeat(`<p>x</p>`, 3) + strings.Repeat(`<input>`, 8)
+	d, err = parseWith(page, map[string]MathFragment{"goal": {MathML: `<math><mi id="2">x</mi></math>`, IDPrefix: "p"}}, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	walk(d.root, func(n *node) {
+		if isControl(n) {
+			names = append(names, anchorName(n))
+		}
+	})
+	var twelve string
+	for _, n := range names {
+		if n == "nthtml-control-12" {
+			twelve = n
+		}
+	}
+	if twelve == "" {
+		t.Fatalf("no control numbered 12 in %v", names)
+	}
+	_, err = parseWith(page, map[string]MathFragment{"goal": {MathML: `<math><mi id="2">x</mi></math>`, IDPrefix: "nthtml-control-1"}}, Limits{})
+	wantFragmentError(t, err, "goal")
+	// Sources never lists a fragment element under a host control's name.
+	d, err = parseWith(page, map[string]MathFragment{"goal": {MathML: `<math><mi id="2">x</mi></math>`, IDPrefix: "q"}}, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := d.Sources(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range src {
+		if s.Fragment != "" && !strings.HasPrefix(s.ID, "q") {
+			t.Errorf("fragment source %q lacks its prefix", s.ID)
 		}
 	}
 }

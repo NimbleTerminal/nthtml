@@ -280,18 +280,20 @@ func fragmentPrefixes(frags map[string]MathFragment) (map[string]string, error) 
 	return owner, nil
 }
 
-// checkHostIDs fails if any host element, placeholders included, has an id
-// starting with a fragment's prefix. Fragment content is not host content.
+// checkHostIDs fails if any host element, placeholders included, has an anchor
+// name starting with a fragment's prefix. Fragment content is not host content.
 func checkHostIDs(root *node, prefixes map[string]string) error {
 	if len(prefixes) == 0 {
 		return nil
 	}
 	var walk func(*node) error
 	walk = func(n *node) error {
-		if id := n.attrs["id"]; id != "" {
+		// Every anchor name a host node answers to, not only its id attribute:
+		// <a name> and the synthetic nthtml-control-N names are final by now.
+		if id := anchorName(n); id != "" {
 			for i := 1; i <= len(id) && i <= fragmentMaxPrefix; i++ {
 				if name, ok := prefixes[id[:i]]; ok {
-					return &FragmentError{Name: name, Err: fmt.Errorf("host id %q starts with the id prefix %q", id, id[:i])}
+					return &FragmentError{Name: name, Err: fmt.Errorf("host anchor %q starts with the id prefix %q", id, id[:i])}
 				}
 			}
 		}
@@ -332,4 +334,15 @@ func spliceFragment(ctx context.Context, n *node, frags map[string]MathFragment,
 	root.parent = n
 	n.children = []*node{root}
 	return nil
+}
+
+// inMathContent reports whether any open element is in the MathML namespace,
+// so HTML nested inside math integration points is still not host HTML content.
+func inMathContent(stack []*node) bool {
+	for _, n := range stack {
+		if n.mathNS {
+			return true
+		}
+	}
+	return false
 }
