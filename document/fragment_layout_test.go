@@ -551,6 +551,15 @@ func TestFragmentInStructuralContexts(t *testing.T) {
 		{"block in paragraph", `<p><span id="before">before</span> <nthtml-fragment id="ph" name="goal"> <span id="tail">after</span></p><p id="next">next</p>`, "block", []string{"before", "tail", "next"}},
 		{"bordered span", `<p><span id="sp" style="border:1px solid #00f;padding:0 3px">left <nthtml-fragment id="ph" name="goal"> right</span> <span id="tail">tail</span></p>`, "", []string{"sp", "tail"}},
 		{"inline in justified paragraph", `<p style="text-align:justify;width:260px"><span id="w1">one two three four five</span> <nthtml-fragment id="ph" name="goal"> <span id="w2">six seven eight nine ten eleven twelve thirteen</span></p>`, "", []string{"w1", "w2"}},
+		// Neighbouring host text with no id of its own: nothing but the
+		// fragment's own runs may resolve to a fragment id.
+		{"caption", `<table><caption>cap <nthtml-fragment id="ph" name="goal"> tail</caption><tr><td>cell</td></tr></table><p id="after">after</p>`, "", []string{"after"}},
+		{"th", `<table><tr><th>head <nthtml-fragment id="ph" name="goal"> more</th><th>other</th></tr></table><p id="after">after</p>`, "", []string{"after"}},
+		{"label", `<p><label>lbl <nthtml-fragment id="ph" name="goal"></label> tail</p><p id="after">after</p>`, "", []string{"after"}},
+		{"legend", `<fieldset><legend>leg <nthtml-fragment id="ph" name="goal"> end</legend>body</fieldset><p id="after">after</p>`, "", []string{"after"}},
+		{"summary", `<details open><summary>sum <nthtml-fragment id="ph" name="goal"> end</summary>body</details><p id="after">after</p>`, "", []string{"after"}},
+		{"sup", `<p>a<sup>s <nthtml-fragment id="ph" name="goal"> t</sup> b</p><p id="after">after</p>`, "", []string{"after"}},
+		{"plain paragraph", `<p>plain <nthtml-fragment id="ph" name="goal"> text</p><p id="after">after</p>`, "", []string{"after"}},
 	}
 	for _, c := range contexts {
 		for i, m := range spoofFragments {
@@ -726,6 +735,69 @@ func TestFragmentDocumentConcurrentRender(t *testing.T) {
 	for i, w := range widths {
 		if string(results[i][0]) != string(results[i][1]) {
 			t.Errorf("width %d renders differ between runs", w)
+		}
+	}
+}
+
+// A fragment run owns only the offsets inside it: host text with no id of its
+// own beside a fragment never resolves to the fragment's id through
+// TextIndex.SourceAt, in pixel or terminal layout.
+func TestTextIndexSourceAtKeepsFragmentRunsToThemselves(t *testing.T) {
+	const word = "lbl"
+	r := renderFrag(t, `<label>`+word+` <nthtml-fragment id="ph" name="goal"></label>`, goalFragments(spoofFragments[5]), 300)
+	idx := r.TextIndex()
+	off := strings.Index(idx.Text, word)
+	if off < 0 {
+		t.Fatalf("%q not in %q", word, idx.Text)
+	}
+	if !strings.Contains(idx.Text, "SPOOF") {
+		t.Fatalf("the spoof fragment left no text run in %q; the test is vacuous", idx.Text)
+	}
+	var run TextRun
+	for _, rn := range idx.Runs {
+		if off >= rn.Start && off < rn.End {
+			run = rn
+		}
+	}
+	m, ok := idx.Hit(image.Rect(run.Bounds.Min.X, run.Bounds.Min.Y, run.Bounds.Min.X+1, run.Bounds.Min.Y+1))
+	if !ok || m.Start != off {
+		t.Fatalf("Hit on %q = %v %v, want offset %d", word, m, ok, off)
+	}
+	for o := off; o < off+len(word); o++ {
+		if id, _ := idx.SourceAt(o); strings.HasPrefix(id, "g1-") {
+			t.Errorf("TextIndex.SourceAt(%d) on host %q = fragment id %q", o, idx.Text[off:off+len(word)], id)
+		}
+	}
+	// Fragment text is still the fragment's.
+	if s := strings.Index(idx.Text, "SPOOF"); s >= 0 {
+		if id, ok := idx.SourceAt(s); !ok || id != "g1-s" {
+			t.Errorf("TextIndex.SourceAt(%d) on fragment text = %q %v, want g1-s", s, id, ok)
+		}
+	}
+
+	d, err := parseWith(`<p>one <nthtml-fragment name="a"> two <nthtml-fragment name="b"> three</p>`, map[string]MathFragment{
+		"a": {MathML: `<math><mi id="e">alpha</mi></math>`, IDPrefix: "a-"},
+		"b": {MathML: `<math><mi id="e">beta</mi></math>`, IDPrefix: "b-"},
+	}, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tty, err := d.TTYLayout(context.Background(), 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tidx := tty.TextIndex()
+	for _, w := range []string{"one", "two", "three"} {
+		o := strings.Index(tidx.Text, w)
+		for i := o; i < o+len(w); i++ {
+			if id, _ := tidx.SourceAt(i); strings.HasPrefix(id, "a-") || strings.HasPrefix(id, "b-") {
+				t.Errorf("TTY TextIndex.SourceAt(%d) on host %q = fragment id %q", i, w, id)
+			}
+		}
+	}
+	for w, want := range map[string]string{"alpha": "a-e", "beta": "b-e"} {
+		if id, ok := tidx.SourceAt(strings.Index(tidx.Text, w)); !ok || id != want {
+			t.Errorf("TTY TextIndex.SourceAt on %q = %q %v, want %q", w, id, ok, want)
 		}
 	}
 }

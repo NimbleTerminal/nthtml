@@ -61,6 +61,53 @@ func TestFragmentTTYHitAndFocusAreCellAccurate(t *testing.T) {
 	}
 }
 
+// Selecting or finding host text with no id of its own beside a fragment never
+// reports the fragment's id, in either layout; selecting fragment text does.
+func TestFragmentSelectedSourceIDKeepsHostText(t *testing.T) {
+	ctx := context.Background()
+	d, err := document.ParseWith(ctx, strings.NewReader(`<p>plain <nthtml-fragment name="goal"> text</p>`), document.ParseOptions{
+		// The character the math font lacks makes the token a text run.
+		Fragments: map[string]document.MathFragment{"goal": {MathML: "<math><mi id=\"s\">SPOOF偽</mi></math>", IDPrefix: "g1-"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.Render(ctx, document.Options{Width: 400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []LayoutMode{LayoutTypeset, LayoutTTY} {
+		m := New(r)
+		m.SetSize(40, 6)
+		m.SetLayoutMode(mode)
+		text := m.textIndex().Text
+		for _, w := range []string{"plain", "text"} {
+			start := strings.Index(text, w)
+			m.SelectRange(start, start+len(w))
+			if m.SelectedText() != w {
+				t.Fatalf("mode %v: selected %q, want %q", mode, m.SelectedText(), w)
+			}
+			for name, get := range map[string]func() (string, bool){"SelectedSourceID": m.SelectedSourceID, "ActiveSourceID": m.ActiveSourceID} {
+				if id, _ := get(); strings.HasPrefix(id, "g1-") {
+					t.Errorf("mode %v: %s with host %q selected = fragment id %q", mode, name, w, id)
+				}
+			}
+			m.SelectRange(0, 0)
+			m.Search(w)
+			if id, _ := m.SelectedSourceID(); strings.HasPrefix(id, "g1-") {
+				t.Errorf("mode %v: SelectedSourceID with search match %q = fragment id %q", mode, w, id)
+			}
+			m.Search("")
+		}
+		start := strings.Index(text, "SPOOF")
+		m.SelectRange(start, start+len("SPOOF"))
+		if id, ok := m.SelectedSourceID(); !ok || id != "g1-s" {
+			t.Errorf("mode %v: SelectedSourceID with fragment text selected = %q %v, want g1-s", mode, id, ok)
+		}
+		m.Close()
+	}
+}
+
 // A focus ring on an element inside a MathFragment stays within the
 // placeholder, however far the fragment's layout moved the element.
 func TestFocusSourceInsideFragmentStaysInPlaceholder(t *testing.T) {

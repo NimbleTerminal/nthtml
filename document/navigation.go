@@ -637,14 +637,16 @@ func (t *TextIndex) Hit(area image.Rectangle) (Match, bool) {
 }
 
 // SourceAt returns the HTML element SourceID owning the text run at or nearest
-// UTF-8 byte offset.
+// UTF-8 byte offset. Text of a MathFragment owns only the offsets inside it:
+// host text with no id of its own beside it never resolves to a fragment id.
 func (t *TextIndex) SourceAt(offset int) (string, bool) {
 	return t.sourceAt(offset, image.Rectangle{})
 }
 
 // sourceAt is SourceAt for a hit on area: when area is set, a fragment run
 // whose placeholder area does not touch owns no offset, so a hit beside a
-// placeholder never resolves to the fragment text next to it in Text.
+// placeholder never resolves to the fragment text next to it in Text. A
+// fragment run is never the nearest run for an offset outside it.
 func (t *TextIndex) sourceAt(offset int, area image.Rectangle) (string, bool) {
 	if t == nil || len(t.Runs) == 0 {
 		return "", false
@@ -660,7 +662,7 @@ func (t *TextIndex) sourceAt(offset int, area image.Rectangle) (string, bool) {
 	best := ""
 	bestDist := int(^uint(0) >> 1)
 	for _, run := range t.Runs {
-		if !eligible(run) {
+		if !eligible(run) || !run.clip.Empty() {
 			continue
 		}
 		d := 0
