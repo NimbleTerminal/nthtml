@@ -760,7 +760,9 @@ func (w *blockExtractor) walk(n *node, parent style, indent, availW int) error {
 						if cid := anchorName(c); cid != "" {
 							inlineIDs = append(inlineIDs, cid)
 						}
-						collectIDs(c)
+						if !c.fragmentHost { // as collectRawText leaves its text out
+							collectIDs(c)
+						}
 					}
 				}
 			}

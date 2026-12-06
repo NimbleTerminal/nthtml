@@ -630,7 +630,7 @@ func TestRawTextWalkersSkipPlaceholders(t *testing.T) {
 // ExtractTypeset does not carry fragment protections, but its <pre> code
 // blocks, which flatten raw text, leave fragment text out.
 func TestTypesetCodeBlockLeavesFragmentTextOut(t *testing.T) {
-	d, err := parseWith(`<pre>code <nthtml-fragment name="goal"></pre>`, goalFragments(`<math><mtext>ZQXSENTINEL</mtext></math>`), Limits{})
+	d, err := parseWith(`<pre>code <nthtml-fragment name="goal"></pre>`, goalFragments(`<math><mtext id="t">ZQXSENTINEL</mtext></math>`), Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -644,6 +644,9 @@ func TestTypesetCodeBlockLeavesFragmentTextOut(t *testing.T) {
 			found = true
 			if strings.Contains(b.Code, "ZQXSENTINEL") {
 				t.Errorf("code block %q carries fragment text", b.Code)
+			}
+			if strings.HasPrefix(b.SourceID, "g1-") {
+				t.Errorf("code block without fragment text has fragment source %q", b.SourceID)
 			}
 		}
 	}
