@@ -185,6 +185,8 @@ Update goroutine, at the widget's current pixel width, using
 one lands. A later `SetHTML`, `SetResult`, or `Close` cancels the render, and a
 superseded completion is dropped, so hosts need no context or sequence counter
 of their own. `SetHTMLKeepView` preserves the view as `SetResultKeepView` does.
+`SetHTMLSource` is the general form and also takes untrusted MathML fragments;
+see [Untrusted MathML fragments](#untrusted-mathml-fragments).
 
 When a render is installed or fails, the model emits
 `nthtml.RenderedMsg{Owner, Err}`; on failure `Err()` is set and the previous
@@ -199,6 +201,229 @@ Kitty support is detected by ntpicture, with half-block glyph fallback.
 Zoom crops the raster; it does not reflow or regenerate higher-resolution text.
 The example uses a full-screen component; multiple positioned Kitty widgets are
 not exposed by this first wrapper.
+
+## Untrusted MathML fragments
+
+A host that shows MathML written by someone else (a proof bundle, a pasted
+answer) should not splice it into its own HTML string. A stray `class`, a
+`<style>`, or an unclosed tag can then look like host chrome or change the
+host's markup, and duplicate element IDs from two bundles collide in `Sources`,
+focus and hover. Fragments move that boundary into nthtml: the host passes the
+MathML separately, and nthtml checks it, namespaces its IDs and confines it to a
+box.
+
+The host writes a placeholder where the formula goes and supplies the MathML in
+`document.ParseOptions.Fragments`, keyed by the placeholder's `name`:
+
+```go
+page := `<style>.badge { background: #0a0; color: #fff }
+  #g1-step2 { background: #ff0 }</style>
+<p><span class="badge">verified</span> Goal:
+<nthtml-fragment name="goal"></nthtml-fragment></p>`
+
+doc, err := document.ParseWith(ctx, strings.NewReader(page), document.ParseOptions{
+    Fragments: map[string]document.MathFragment{
+        "goal": {
+            MathML:   bundle.Goal, // untrusted: one <math> element
+            IDPrefix: "g1-",       // every id in the fragment becomes g1-<id>
+            Display:  "",          // "inline" or "block" overrides the source's display
+        },
+    },
+})
+var fe *document.FragmentError
+if errors.As(err, &fe) {
+    // fe.Name is the placeholder; replace that fragment and parse again.
+}
+result, err := doc.Render(ctx, document.Options{Width: 800})
+```
+
+`ParseWith` returns an ordinary `*Document`, so `Render`, `TTYLayout`, `TTY`,
+`Sources`, links, search and selection need no other change. `Parse` is
+`ParseWith` with no fragments.
+
+### What a fragment can and cannot do
+
+- It cannot bring styling. `class`, `style`, `<style>`, `mathcolor`,
+  `mathbackground`, `mathsize`, `href`, `name`, event handlers, `data-*` and
+  every other attribute outside the list below are dropped silently, and none of
+  them changes which formula is shown. Links (`<a>`), `annotation`,
+  `annotation-xml`, `maction`, `mglyph`, `malignmark` and every HTML or SVG
+  element are not in the element allowlist.
+- It cannot change how the host document is parsed or styled. Fragment bytes
+  never pass through the host tokenizer, so a fragment cannot close a wrapper or
+  open a `<style>`.
+- Host CSS still applies inside it. Tag, attribute, ID and descendant selectors
+  match fragment elements, and inherited properties flow in.
+  `Options.HoverSource` with a namespaced ID drives `:hover` inside a fragment.
+- Its IDs are namespaced, and the namespaced ID is the one used everywhere: host
+  CSS, `Sources`, `SourceAt`, `AnchorBounds`, `Model.SourceAtCell`,
+  `Model.ShowFocusSource`, `Model.NavigateSource` and `Options.HoverSource`.
+  `SourceScope.Fragment` names the fragment an element came from (empty for host
+  elements).
+- It is shown exactly as supplied or not at all. A disallowed element is an
+  error, never dropped, because dropping a child of `msub` or `mfrac` would
+  change the mathematics.
+- It cannot paint, or be hit, outside its placeholder (see Clipping below).
+- It cannot put terminal control sequences or text-reordering controls into
+  output.
+
+The rules, all enforced by `ParseWith`:
+
+- **Structure.** Optional whitespace and comments, exactly one `<math>` element,
+  optional whitespace and comments. Comments, doctypes and processing
+  instructions are dropped. Text is entity-decoded and kept only inside the
+  allowed elements. Unclosed, mismatched and stray tags are errors.
+- **Elements.** `math`, `mrow`, `mi`, `mn`, `mo`, `mtext`, `ms`, `mspace`,
+  `mfrac`, `msqrt`, `mroot`, `msub`, `msup`, `msubsup`, `munder`, `mover`,
+  `munderover`, `mmultiscripts`, `mprescripts`, `mtable`, `mtr`, `mtd`,
+  `mstyle`, `merror`, `mpadded`, `mphantom` and `semantics`. Any other element
+  is an error.
+- **Attributes.** `id`, `display`, `displaystyle`, `scriptlevel`,
+  `mathvariant`, `dir`, `form`, `fence`, `separator`, `stretchy`, `symmetric`,
+  `largeop`, `movablelimits`, `lspace`, `rspace`, `minsize`, `maxsize`,
+  `accent`, `accentunder`, `linethickness`, `columnspan`, `rowspan`,
+  `columnalign`, `width`, `height`, `depth`, `voffset`, `lquote` and `rquote`.
+  The rule for any other attribute is layout only, never colour, size, link,
+  class or style.
+- **Text and attribute values.** C0 controls other than tab, LF, FF and CR (so
+  ESC and BEL), DEL, C1 controls, the bidi embeddings and overrides
+  U+202A-U+202E, the bidi isolates U+2066-U+2069, and invalid UTF-8 are errors.
+  The invisible operators U+2061-U+2064 and the directional marks U+200E, U+200F
+  and U+061C are ordinary content, and `dir` is allowed, so a fragment can order
+  its own text but not text outside itself.
+- **IDs.** A local `id` must match `[A-Za-z0-9_.:-]{1,128}` and becomes
+  `IDPrefix + id`; any other value is an error, because dropping it would make
+  the host's highlight and hover on that sub-expression fail with no signal.
+- **Prefixes.** `IDPrefix` matches `[A-Za-z][A-Za-z0-9_-]{0,63}`. No prefix may
+  be a prefix of another fragment's prefix (`g1` and `g10` conflict; `g1-` and
+  `g10-` do not), and no host anchor name may start with any fragment prefix.
+  Host anchor names are element `id`s, `<a name>`, and the `nthtml-control-N`
+  names that built-in form controls get, so avoid a prefix that is a prefix of
+  `nthtml-control-`. Prefixes are checked for every map entry, used or not.
+- **Display.** `MathFragment.Display` is `""`, `"inline"` or `"block"`; any
+  other value is an error.
+- **Limits.** Fragment bytes, nodes and depth count against the same `Limits` as
+  the host document.
+
+Every failure above, plus a placeholder with no `name`, with no map entry, or
+used by a second placeholder, is a `*document.FragmentError`.
+`errors.Is(err, document.ErrFragment)` is true, and `Name` is the placeholder
+(empty when the placeholder has no name). A limit exceeded inside a fragment
+also satisfies `errors.Is(err, document.ErrLimit)`; a limit exceeded in the host
+part stays a plain `ErrLimit`. Messages quote untrusted bytes, so they are safe
+to print. A map entry with no placeholder is ignored, so a host can keep one map
+and show panes conditionally.
+
+### The placeholder
+
+`<nthtml-fragment name="NAME">` is a void element: it takes no children from the
+host document, and a stray `</nthtml-fragment>` is ignored. It is recognised
+only when `ParseOptions.Fragments` is non-nil, and only in HTML content: not
+under any MathML ancestor and not inside SVG. With plain `Parse`, or a nil map,
+it is an ordinary unknown element. Its own attributes (`id`, `class`, `style`)
+come from the host document, and the host can style it by tag, `[name]`, `id` or
+class.
+
+The placeholder always generates a box. It defaults to `display: inline-block`
+for inline math and `block` for `display="block"` math. A host `display` that
+would not generate a box (`inline`, `contents`, and similar) is treated as
+`inline-block`; `display: none` hides it.
+
+### Clipping, padding and sizing
+
+Everything a fragment paints, and everything in it that can be hit, is clipped
+to the padding box of its placeholder. The clip is unconditional: a host
+`overflow: visible` does not disable it. It applies to painting and to hit
+testing through the document and viewer APIs (`SourceAt`, `AnchorBounds`,
+`Fragment`, text-index hits, search and selection regions, `Model.SourceAtCell`
+and focus), so `mpadded` or `mspace` with negative sizes cannot slide ink or hit
+regions over host chrome.
+
+`Result.Boxes` still reports each box's raw `Bounds` together with the `Clip` it
+is confined to. A host that hit-tests `Result.Boxes` itself must intersect
+`Bounds` with `Clip`.
+
+The clip box is the placeholder's, not the formula's, so its padding is the room
+for glyph overhang. `document.FragmentDefaultPadding` is `"0.2em"`, applied by
+nthtml's built-in stylesheet. It is the smallest multiple of 0.05em that, after
+em lengths are truncated to whole pixels, covers the ink overhang of the
+embedded math font at every font size measured (6px to 24px, then 28, 32, 40,
+48, 56, 64, 72 and 96px): a formula of italic, bold-italic, script, bold-script
+or fraktur letters, Greek letters, large operators with limits and scripts, or
+radicals paints the same pixels as the same MathML written directly in the host
+document, when the host sets no CSS on the placeholder. It does not cover
+accents or over-scripts above slanted letters (a tilde over an italic *f*, for
+example); those need more, about `0.5em`. Host CSS overrides the padding, to
+zero included. A host that draws decoration inside a fragment (a highlight with
+padding and a border on an edge sub-expression) must add matching padding on the
+placeholder, or the decoration is clipped.
+
+By default the placeholder sizes to the formula, not to the line, so a formula
+wider than the pane overflows and can be panned to, as inline math does. A
+fragment controls the size of its own content, though (a huge `mpadded` height).
+To bound it, set `max-width` and `max-height` (or `width` and `height`) on the
+placeholder. Content beyond them is clipped, and host content after it keeps its
+place:
+
+```css
+nthtml-fragment { max-width: 100%; max-height: 6em }
+```
+
+### TTY
+
+In TTY output the placeholder adds no cells: its padding, border, margin,
+`display`, `width` and `height` are ignored and never become blank columns or
+rows. The formula is laid out as if written at that position, and inline
+fragment text wraps with the surrounding line as TTY math does. Inherited host
+CSS set on the placeholder (colour, font weight) still reaches the formula.
+Fragment text cannot forge the in-band link and anchor sequences that TTY output
+carries, because control characters are rejected when the fragment is parsed.
+
+### Viewer
+
+```go
+cmd := model.SetHTMLSource(nthtml.HTMLSource{
+    HTML:      page,
+    Fragments: map[string]document.MathFragment{"goal": {MathML: goal, IDPrefix: "g1-"}},
+    KeepView:  true,
+})
+```
+
+`SetHTML(html)` and `SetHTMLKeepView(html)` are shorthands for `SetHTMLSource`.
+The map is copied at the call, so the host may change it afterwards; a nil or
+empty map leaves placeholders inert, as `SetHTML` does. Background reflow on a
+width change reuses the parsed document, so fragments are not parsed again. A
+rejected fragment arrives like any render failure: `RenderedMsg.Err` and
+`Err()` hold a `*document.FragmentError`, and the previous result stays
+displayed.
+
+### For hosts
+
+- Delete your own ID prefixing and `display` rewriting; `IDPrefix` and
+  `MathFragment.Display` replace them.
+- nthtml's allowlist is the outer bound. Have your own bundle validator accept a
+  subset of it, including the text and `id` rules, so a bad bundle is rejected
+  when it is opened and not when it renders.
+- Pad the placeholder to match decoration you draw inside a fragment, and bound
+  it with `max-width` and `max-height`.
+- When you skip re-rendering unchanged content, compare the fragment map as
+  well as the HTML.
+
+### Limits of this feature
+
+- A fragment can still say anything in text: it can contain the characters
+  "verified". It just cannot look like host chrome.
+- A hostile fragment can make a render fail on `Limits`; handle that error as
+  you handle any other.
+- Fragments are not wrapped in pixel layout (inline math is one unbreakable
+  box), so bound wide ones with `max-width`.
+- Only MathML is accepted: no general HTML or SVG fragments, no per-fragment
+  styles, and no lenient mode that drops disallowed elements.
+- Fragments are available through `document.ParseWith` and
+  `Model.SetHTMLSource` only, not through `document.Render`, the `typeset`
+  builders, `latex.ConvertHTML`, `cmd/nthtml` or the browser demo.
+- The result does not report that a host `max-width` or `max-height` cut a
+  formula.
 
 ## Links, lists, and code
 

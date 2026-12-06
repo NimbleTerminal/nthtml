@@ -1,0 +1,240 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"image"
+	"regexp"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// fuzzFragmentLimits keeps each iteration cheap: a hostile fragment can fail on
+// limits (a FragmentError wrapping ErrLimit) but cannot make the render large.
+var fuzzFragmentLimits = Limits{Bytes: 2048, Nodes: 120, Depth: 24, Rules: 16, Pixels: 1 << 19, Height: 1024, LayoutHeight: 2048}
+
+// ttyKnownSequences are the in-band sequences TTY output may carry: anchor
+// markers (numeric ids only), hyperlink start and end, and SGR.
+var ttyKnownSequences = regexp.MustCompile("\x1b\\]1337;nthtml-anchor(?:-end)?=[0-9]+\x07|\x1b\\]8;;(?:nthtml:[0-9]+)?\x07|\x1b\\[[0-9;]*m")
+
+// checkTTYOutput fails if s holds an escape or bell that is not one of the
+// sequences nthtml itself emits, and returns the count of hyperlink sequences.
+func checkTTYOutput(t *testing.T, label, s string) int {
+	t.Helper()
+	if rest := ttyKnownSequences.ReplaceAllString(s, ""); strings.ContainsAny(rest, "\x1b\x07\x9b\x9d\x9c") {
+		t.Fatalf("%s: unrecognised control sequence in output %q", label, s)
+	}
+	return strings.Count(s, "\x1b]8;")
+}
+
+// fuzzForbiddenRune restates the rejected code points independently of the
+// parser: C0 controls except tab, LF, FF and CR, DEL, C1 controls, and the bidi
+// embeddings, overrides and isolates.
+func fuzzForbiddenRune(r rune) bool {
+	for _, ok := range "\t\n\f\r" {
+		if r == ok {
+			return false
+		}
+	}
+	return r < 0x20 || r >= 0x7f && r <= 0x9f || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069
+}
+
+func FuzzFragment(f *testing.F) {
+	for _, s := range spoofFragments {
+		f.Add(s)
+	}
+	for _, s := range []string{
+		`<math><mi id="e">x</mi></math>`,
+		`<math display="block"><mfrac><mi id="a">a</mi><mi id="b">b</mi></mfrac></math>`,
+		`<math><mi id="e" class="badge">x</mi></math>`,
+		`<math><mi id="e" style="background:red">x</mi></math>`,
+		`<math><mi id="e" mathcolor="#0a0" mathbackground="red" mathsize="40px">x</mi></math>`,
+		`<math><mtext>&lt;/nthtml-fragment&gt;&lt;/div&gt;&lt;span class=badge&gt;</mtext></math>`,
+		`<math><mi>x</mi></math></nthtml-fragment></div><span class=badge>x</span>`,
+		`<math><style>.badge{color:red}</style></math>`,
+		`<math><svg></svg></math>`,
+		`<math><mtext><b>x</b></mtext></math>`,
+		`<math><annotation-xml encoding="text/html"><p>x</p></annotation-xml></math>`,
+		`<math><a href="https://example.com">x</a></math>`,
+		`<math><mtext><mglyph/></mtext></math>`,
+		`<math><mi id="a b">x</mi></math>`,
+		"<math><mtext>\x1b]8;;http://x\x07click\x1b]8;;\x07</mtext></math>",
+		"<math><mtext>\x1b]1337;nthtml-anchor=1\x07</mtext></math>",
+		"<math><mtext>\x1b[31mred\x9b31m\x07\x00</mtext></math>",
+		"<math><mtext>‮txt⁦x⁩</mtext></math>",
+		"<math><mo>⁡</mo><mi>f‏</mi><mtext>؜</mtext></math>",
+		"<math><mi>\xff\xfe</mi></math>",
+		`<math><mrow><mi>x</mi>`,
+		`<math><mi>x</mo></math>`,
+		`<math></math></math>`,
+		`<math/><math/>`,
+		`<mi>x</mi>`,
+	} {
+		f.Add(s)
+	}
+
+	ctx := context.Background()
+	baseFrags := goalFragments(`<math><mi id="e">x</mi></math>`)
+	base, err := ParseWith(ctx, strings.NewReader(badgePage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: baseFrags})
+	if err != nil {
+		f.Fatal(err)
+	}
+	var baseDump strings.Builder
+	dumpHost(base.root, &baseDump)
+	baseRules := len(base.rules)
+	baseTTY, err := base.TTYLayout(ctx, 40)
+	if err != nil {
+		f.Fatal(err)
+	}
+	baseLinks := checkTTYOutputFatal(f, baseTTY.ANSI())
+
+	f.Fuzz(func(t *testing.T, mathml string) {
+		if len(mathml) > 4096 {
+			t.Skip()
+		}
+		d, err := ParseWith(ctx, strings.NewReader(badgePage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)})
+		if err != nil {
+			var fe *FragmentError
+			if !errors.As(err, &fe) || !errors.Is(err, ErrFragment) {
+				t.Fatalf("error %T %v is not a fragment error", err, err)
+			}
+			if fe.Name != "goal" {
+				t.Fatalf("FragmentError.Name = %q, want goal", fe.Name)
+			}
+			msg := err.Error()
+			if !utf8.ValidString(msg) {
+				t.Fatalf("error text is not valid UTF-8: %q", msg)
+			}
+			for _, r := range msg {
+				if fuzzForbiddenRune(r) {
+					t.Fatalf("error text carries U+%04X: %q", r, msg)
+				}
+			}
+			return
+		}
+
+		// The host part of the tree is the baseline's.
+		var sb strings.Builder
+		dumpHost(d.root, &sb)
+		if sb.String() != baseDump.String() || len(d.rules) != baseRules {
+			t.Fatalf("host tree changed by %q\n got %s (%d rules)\nwant %s (%d rules)", mathml, sb.String(), len(d.rules), baseDump.String(), baseRules)
+		}
+		var ph *node
+		walk(d.root, func(n *node) {
+			if n.fragmentHost {
+				ph = n
+			} else if n.fragment != "" && !inSubtree(n, ph) {
+				t.Fatalf("host node %q marked as fragment %q", n.tag, n.fragment)
+			}
+		})
+		if ph == nil {
+			t.Fatal("no placeholder in the tree")
+		}
+		checkFragmentSubtree(t, ph)
+
+		// Render and TTY do not panic; their errors are allowed.
+		r, err := d.Render(ctx, Options{Width: 300})
+		if err == nil {
+			checkNoFragmentHitsOutside(t, r)
+		}
+		if tr, err := d.TTYLayout(ctx, 40); err == nil {
+			if got := checkTTYOutput(t, "TTYLayout.ANSI", tr.ANSI()); got != baseLinks {
+				t.Fatalf("%d hyperlink sequences, baseline has %d, for %q", got, baseLinks, mathml)
+			}
+			if strings.ContainsAny(tr.Text, "\x1b\x07") {
+				t.Fatalf("escape in TTYResult.Text %q", tr.Text)
+			}
+		}
+		if s, err := d.TTY(ctx, 40); err == nil {
+			checkTTYOutput(t, "TTY", s)
+		}
+	})
+}
+
+func checkTTYOutputFatal(f *testing.F, s string) int {
+	if rest := ttyKnownSequences.ReplaceAllString(s, ""); strings.ContainsAny(rest, "\x1b\x07") {
+		f.Fatalf("baseline output has unrecognised sequences: %q", s)
+	}
+	return strings.Count(s, "\x1b]8;")
+}
+
+func inSubtree(n, root *node) bool {
+	for ; n != nil; n = n.parent {
+		if n == root {
+			return true
+		}
+	}
+	return false
+}
+
+// checkFragmentSubtree asserts the allowlist on every node under placeholder ph.
+func checkFragmentSubtree(t *testing.T, ph *node) {
+	t.Helper()
+	if len(ph.children) != 1 || ph.children[0].tag != "math" {
+		t.Fatalf("placeholder children = %+v", ph.children)
+	}
+	walk(ph.children[0], func(n *node) {
+		if n.fragment != "goal" {
+			t.Fatalf("node %q/%q has fragment %q", n.tag, n.text, n.fragment)
+		}
+		if n.tag == "" {
+			if !utf8.ValidString(n.text) {
+				t.Fatalf("text %q is not valid UTF-8", n.text)
+			}
+			for _, r := range n.text {
+				if fuzzForbiddenRune(r) {
+					t.Fatalf("text %q holds U+%04X", n.text, r)
+				}
+			}
+			if len(n.children) != 0 {
+				t.Fatalf("text node has children")
+			}
+			return
+		}
+		if !n.mathNS || !strings.Contains(fragmentElements, " "+n.tag+" ") {
+			t.Fatalf("element %q (mathNS %v) is not allowlisted", n.tag, n.mathNS)
+		}
+		for k, v := range n.attrs {
+			if k == "class" || k == "style" || !strings.Contains(fragmentAttributes, " "+k+" ") {
+				t.Fatalf("%q has attribute %q", n.tag, k)
+			}
+			if k == "id" && !strings.HasPrefix(v, "g1-") {
+				t.Fatalf("%q has id %q without the prefix", n.tag, v)
+			}
+			if !utf8.ValidString(v) {
+				t.Fatalf("attribute %s=%q is not valid UTF-8", k, v)
+			}
+			for _, r := range v {
+				if fuzzForbiddenRune(r) {
+					t.Fatalf("attribute %s=%q holds U+%04X", k, v, r)
+				}
+			}
+		}
+	})
+}
+
+// checkNoFragmentHitsOutside probes SourceAt on a coarse grid around the
+// placeholder's box and fails if a point outside it resolves to a fragment id.
+func checkNoFragmentHitsOutside(t *testing.T, r *Result) {
+	t.Helper()
+	var ph image.Rectangle
+	for _, b := range r.Boxes {
+		if b.Tag == fragmentTag {
+			ph = b.Bounds
+			break
+		}
+	}
+	area := r.Bounds().Intersect(image.Rect(0, 0, 320, 480))
+	for y := area.Min.Y; y < area.Max.Y; y += 8 {
+		for x := area.Min.X; x < area.Max.X; x += 8 {
+			p := image.Pt(x, y)
+			if p.In(ph) {
+				continue
+			}
+			if id, ok := r.SourceAt(p); ok && strings.HasPrefix(id, "g1-") {
+				t.Fatalf("SourceAt(%v) = %q outside placeholder %v", p, id, ph)
+			}
+		}
+	}
+}

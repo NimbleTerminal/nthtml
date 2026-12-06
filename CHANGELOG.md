@@ -13,6 +13,28 @@
   with collapsible **Find** and **Tools** drawers, hide redundant single-pane
   headers and mobile resize gutters, and wrap paired equations in
   `examples/demo/documents/math.html` on narrow screens.
+- Add untrusted MathML fragments. A host places `<nthtml-fragment name="NAME">`
+  in its HTML and passes the MathML separately through `document.ParseWith`
+  (`ParseOptions.Fragments`, `MathFragment{MathML, IDPrefix, Display}`) or
+  `Model.SetHTMLSource(HTMLSource{HTML, Fragments, KeepView})`; `SetHTML` and
+  `SetHTMLKeepView` become shorthands for it. A fragment is parsed on its own
+  and accepts only allowlisted MathML presentation elements and layout
+  attributes: a disallowed element, malformed structure, an invalid `id` or
+  prefix, a forbidden code point (C0 and C1 controls, DEL, bidi embeddings,
+  overrides and isolates) or invalid UTF-8 is a `*document.FragmentError`
+  (`errors.Is(err, document.ErrFragment)`; limit failures also satisfy
+  `document.ErrLimit`), and `class`, `style`, `mathcolor` and other
+  non-layout attributes are dropped. Fragment IDs get the caller's prefix and
+  appear namespaced in `Sources`, `SourceAt`, `AnchorBounds`, hover and focus,
+  and `SourceScope.Fragment` names the fragment; host anchor names may not
+  start with a fragment prefix. Everything a fragment paints or can be hit
+  through is clipped to its placeholder's padding box, regardless of host
+  `overflow`, and the placeholder takes `document.FragmentDefaultPadding`
+  (`0.2em`), which does not cover accents over slanted letters. A host that
+  hit-tests `Result.Boxes` itself must intersect `Bounds` with `Clip`. In TTY
+  output the placeholder adds no cells. `Parse` and callers that pass no
+  fragments are unchanged. The element and attribute allowlists are listed in
+  the README section "Untrusted MathML fragments".
 
 ## v0.8.0 (2026-12-01)
 
