@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `ModelOptions.DisableKeys` so hosts with their own key handling can turn
+  off the viewer's key bindings while keeping mouse, wheel, and method control.
 - Compact the browser demo chrome (`web/index.html`) into a single-row top bar
   with collapsible **Find** and **Tools** drawers, hide redundant single-pane
   headers and mobile resize gutters, and wrap paired equations in

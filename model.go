@@ -95,6 +95,10 @@ type ModelOptions struct {
 	// RenderOptions supplies images, fonts, or diagram settings used when
 	// ReflowTypeset re-renders the Document.
 	RenderOptions document.Options
+	// DisableKeys makes Update ignore key presses and pastes for the model's own
+	// bindings. Mouse, wheel and exported methods are unaffected; hosts drive
+	// search through Search and NextMatch.
+	DisableKeys bool
 }
 
 // Model follows ntpicture's pointer-mutating component convention. Forward all
@@ -136,6 +140,7 @@ type Model struct {
 	focusCellRect                 image.Rectangle
 	focusKey                      focusOverlayKey
 	initial                       tea.Cmd
+	disableKeys                   bool
 	zoom, x, y, cols, rows        int
 }
 
@@ -175,6 +180,7 @@ func NewWithOptions(result *document.Result, opts ModelOptions) *Model {
 		match:         -1,
 		reflowTypeset: opts.ReflowTypeset,
 		renderOpts:    opts.RenderOptions,
+		disableKeys:   opts.DisableKeys,
 	}
 	if opts.HostPainted {
 		m.hostPaint = &hostPaintState{}
@@ -707,7 +713,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	previousHover := m.hoverID
 	switch v := msg.(type) {
 	case tea.PasteMsg:
-		if m.searching {
+		if m.searching && !m.disableKeys {
 			for _, r := range v.Content {
 				if r >= 32 && len([]rune(m.searchInput)) < 256 {
 					m.searchInput += string(r)
@@ -722,6 +728,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.MouseMotionMsg:
 		cmd = m.mouseMotion(v)
 	case tea.KeyPressMsg:
+		if m.disableKeys {
+			break
+		}
 		if m.searching {
 			return m.searchKey(v)
 		}
@@ -793,7 +802,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			cmd = m.Pan(0, 40)
 		}
 	}
-	if _, key := msg.(tea.KeyPressMsg); key && previousHover != m.hoverID {
+	if _, key := msg.(tea.KeyPressMsg); key && !m.disableKeys && previousHover != m.hoverID {
 		cmd = tea.Batch(cmd, m.refreshHighlights())
 	}
 	if m.hostPaint != nil {

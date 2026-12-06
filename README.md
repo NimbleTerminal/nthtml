@@ -173,6 +173,9 @@ Arrows / hjkl pan, Page Up / Down scroll, + / − zoom the Typeset view, and
 0 / Home reset the active view. Each zoom step increases magnification by about
 19%; four steps double it. `task build` produces `bin/nthtml-demo` (run, for
 example, `bin/nthtml-demo -demo tty-styles`).
+Hosts with their own key handling can set `ModelOptions.DisableKeys`: the component
+then ignores key presses and pastes, while mouse, wheel, and exported methods such
+as `Pan`, `Zoom`, `NextLink`, `Search`, and `NextMatch` keep working.
 Kitty support is detected by ntpicture, with half-block glyph fallback.
 Zoom crops the raster; it does not reflow or regenerate higher-resolution text.
 The example uses a full-screen component; multiple positioned Kitty widgets are
