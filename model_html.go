@@ -3,6 +3,7 @@ package nthtml
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 
@@ -13,7 +14,7 @@ import (
 )
 
 // RenderedMsg reports that a background render started by SetHTML,
-// SetHTMLKeepView, or a width change of that content has been installed
+// SetHTMLKeepView, SetHTMLSource, or a width change of that content has been installed
 // (Err nil) or has failed (the previous result stays displayed). Superseded and
 // cancelled renders emit nothing. Source focus is cleared on install; hosts
 // reapply ShowFocusSource here.
@@ -22,7 +23,8 @@ type RenderedMsg struct {
 	Err   error
 }
 
-// htmlState exists while the model owns an HTML source set through SetHTML.
+// htmlState exists while the model owns an HTML source set through SetHTML or
+// SetHTMLSource.
 type htmlState struct {
 	doc       *document.Document // parsed source of the installed result, kept for reflow
 	seq       uint64             // current render; older completions are stale
@@ -43,6 +45,20 @@ type htmlRenderedMsg struct {
 	err      error
 }
 
+// HTMLSource is the input to SetHTMLSource.
+type HTMLSource struct {
+	// HTML is the page source. A <nthtml-fragment name="NAME"> element in it
+	// is replaced by Fragments["NAME"] when Fragments is non-empty.
+	HTML string
+	// Fragments holds untrusted MathML keyed by placeholder name. SetHTMLSource
+	// copies the map, so the host may change it afterwards. A nil or empty map
+	// leaves placeholders inert, exactly as SetHTML does. A rejected fragment
+	// fails the render with a *document.FragmentError.
+	Fragments map[string]document.MathFragment
+	// KeepView preserves scroll and selection state as SetResultKeepView does.
+	KeepView bool
+}
+
 // SetHTML parses and renders html in the returned command, off the Update
 // goroutine, at the widget's current pixel width, then replaces the displayed
 // Result and resets scroll/selection state. A later SetHTML, SetResult, or
@@ -50,12 +66,22 @@ type htmlRenderedMsg struct {
 // Result is unchanged until the render lands; RenderedMsg follows. While the
 // model holds this content, width changes re-render it in the background
 // regardless of ReflowTypeset. Rendering uses ModelOptions.RenderOptions.
-func (m *Model) SetHTML(html string) tea.Cmd { return m.setHTML(html, false) }
+// It is SetHTMLSource(HTMLSource{HTML: html}).
+func (m *Model) SetHTML(html string) tea.Cmd { return m.SetHTMLSource(HTMLSource{HTML: html}) }
 
 // SetHTMLKeepView is SetHTML with SetResultKeepView's view preservation.
-func (m *Model) SetHTMLKeepView(html string) tea.Cmd { return m.setHTML(html, true) }
+func (m *Model) SetHTMLKeepView(html string) tea.Cmd {
+	return m.SetHTMLSource(HTMLSource{HTML: html, KeepView: true})
+}
 
-func (m *Model) setHTML(html string, keepView bool) tea.Cmd {
+// SetHTMLSource is SetHTML for a page with untrusted MathML fragments. The
+// fragments are parsed with document.ParseWith, so fragment element ids are
+// IDPrefix-namespaced in Result and focus APIs, and width changes reflow from
+// the kept parsed Document with the fragments intact. A fragment failure
+// arrives as RenderedMsg.Err and Err holding a *document.FragmentError, and
+// the previous result stays displayed. In host-painted mode it is rejected
+// like SetHTML.
+func (m *Model) SetHTMLSource(src HTMLSource) tea.Cmd {
 	if m.hostPaint != nil {
 		m.err = fmt.Errorf("nthtml: use SetPaintedResult in host-painted mode")
 		return nil
@@ -65,11 +91,16 @@ func (m *Model) setHTML(html string, keepView bool) tea.Cmd {
 	}
 	m.html.replacing = true
 	m.html.width = m.html.installed // any in-flight reflow is superseded
-	return m.startHTMLRender(html, nil, m.targetPixelWidth(), keepView)
+	var fragments map[string]document.MathFragment
+	if len(src.Fragments) > 0 {
+		fragments = maps.Clone(src.Fragments) // the host may mutate its map while the command runs
+	}
+	return m.startHTMLRender(src.HTML, fragments, nil, m.targetPixelWidth(), src.KeepView)
 }
 
-// startHTMLRender supersedes any in-flight render. A nil doc parses html first.
-func (m *Model) startHTMLRender(html string, doc *document.Document, width int, keepView bool) tea.Cmd {
+// startHTMLRender supersedes any in-flight render. A nil doc parses html first,
+// with fragments (nil keeps fragment placeholders inert).
+func (m *Model) startHTMLRender(html string, fragments map[string]document.MathFragment, doc *document.Document, width int, keepView bool) tea.Cmd {
 	h := m.html
 	if h.cancel != nil {
 		h.cancel()
@@ -90,7 +121,7 @@ func (m *Model) startHTMLRender(html string, doc *document.Document, width int, 
 	return func() tea.Msg {
 		msg := htmlRenderedMsg{owner: m, seq: seq, doc: doc, width: width, source: doc == nil, keepView: keepView}
 		if msg.doc == nil {
-			msg.doc, msg.err = document.Parse(ctx, strings.NewReader(html), opts.Limits)
+			msg.doc, msg.err = document.ParseWith(ctx, strings.NewReader(html), document.ParseOptions{Limits: opts.Limits, Fragments: fragments})
 		}
 		if msg.err == nil {
 			msg.result, msg.err = msg.doc.Render(ctx, opts)
@@ -174,5 +205,5 @@ func (m *Model) reflowHTML() tea.Cmd {
 		// than requested, or a failed reflow, must not re-render forever.
 		return nil
 	}
-	return m.startHTMLRender("", h.doc, w, true)
+	return m.startHTMLRender("", nil, h.doc, w, true)
 }

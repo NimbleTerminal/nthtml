@@ -3,6 +3,7 @@ package nthtml
 import (
 	"context"
 	"errors"
+	"image"
 	"reflect"
 	"strings"
 	"testing"
@@ -450,5 +451,184 @@ func TestFailedSetHTMLAfterSupersededReflowStillReflows(t *testing.T) {
 	deliver(t, m, oneHTML(t, m.SetHTML(strings.Repeat("x", 4096))))
 	if got := m.Result().Bounds().Dx(); got != m.targetPixelWidth() {
 		t.Fatalf("width %d, target %d", got, m.targetPixelWidth())
+	}
+}
+
+const fragmentPage = `<p>before</p><nthtml-fragment name="A"><p>between</p><nthtml-fragment name="B"><p>after</p>`
+
+func fragmentSource() HTMLSource {
+	return HTMLSource{HTML: fragmentPage, Fragments: map[string]document.MathFragment{
+		"A": {MathML: `<math><mi id="e">alpha</mi></math>`, IDPrefix: "a-"},
+		"B": {MathML: `<math><mi id="e">beta</mi></math>`, IDPrefix: "b-"},
+	}}
+}
+
+// cellOfSource finds a terminal cell whose innermost source element is id.
+func cellOfSource(m *Model, id string) (image.Point, bool) {
+	for y := 0; y < m.rows; y++ {
+		for x := 0; x < m.cols; x++ {
+			if got, ok := m.SourceAtCell(image.Pt(x, y).Add(m.origin)); ok && got == id {
+				return image.Pt(x, y).Add(m.origin), true
+			}
+		}
+	}
+	return image.Point{}, false
+}
+
+func sourceIDs(t *testing.T, m *Model) map[string]string {
+	t.Helper()
+	scopes, err := m.Result().Document().Sources(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, s := range scopes {
+		out[s.ID] = s.Fragment
+	}
+	return out
+}
+
+func TestSetHTMLSourceRendersFragments(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	driveRaw(t, m, m.SetSize(60, 20))
+	rendered := deliver(t, m, oneHTML(t, m.SetHTMLSource(fragmentSource())))
+	if len(rendered) != 1 || rendered[0].Err != nil || m.Err() != nil {
+		t.Fatalf("rendered = %+v err = %v", rendered, m.Err())
+	}
+	ids := sourceIDs(t, m)
+	if ids["a-e"] != "A" || ids["b-e"] != "B" {
+		t.Fatalf("sources = %v", ids)
+	}
+	var bounds []image.Rectangle
+	for _, id := range []string{"a-e", "b-e"} {
+		if _, ok := m.ShowFocusSource(id); !ok {
+			t.Fatalf("ShowFocusSource(%q) failed", id)
+		}
+		bounds = append(bounds, m.sourceFocusBounds)
+	}
+	if bounds[0] == bounds[1] {
+		t.Fatalf("both ids focus %v", bounds[0])
+	}
+	for _, id := range []string{"a-e", "b-e"} {
+		cell, ok := cellOfSource(m, id)
+		if !ok {
+			t.Fatalf("no cell resolves to %q", id)
+		}
+		if got, _ := m.SourceAtCell(cell); got != id {
+			t.Fatalf("SourceAtCell(%v) = %q, want %q", cell, got, id)
+		}
+	}
+}
+
+func TestSetHTMLSourceCopiesFragmentMap(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	src := fragmentSource()
+	cmd := m.SetHTMLSource(src)
+	src.Fragments["A"] = document.MathFragment{MathML: `<math><mi id="e">mutated</mi></math>`, IDPrefix: "z-"}
+	delete(src.Fragments, "B")
+	deliver(t, m, oneHTML(t, cmd))
+	if m.Err() != nil {
+		t.Fatal(m.Err())
+	}
+	ids := sourceIDs(t, m)
+	if ids["a-e"] != "A" || ids["b-e"] != "B" || len(ids) < 2 {
+		t.Fatalf("render used the mutated map: %v", ids)
+	}
+	if _, ok := ids["z-e"]; ok || strings.Contains(resultText(m), "mutated") {
+		t.Fatal("mutation leaked into the render")
+	}
+}
+
+func TestSetHTMLSourceFragmentError(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTMLSource(fragmentSource())))
+	prev := m.Result()
+	if prev == nil {
+		t.Fatal(m.Err())
+	}
+	bad := HTMLSource{HTML: fragmentPage, Fragments: map[string]document.MathFragment{
+		"A": {MathML: `<math><span>x</span></math>`, IDPrefix: "a-"},
+		"B": {MathML: `<math><mi>b</mi></math>`, IDPrefix: "b-"},
+	}}
+	rendered := deliver(t, m, oneHTML(t, m.SetHTMLSource(bad)))
+	if m.Result() != prev {
+		t.Fatal("failed render replaced result")
+	}
+	if len(rendered) != 1 {
+		t.Fatalf("rendered = %+v", rendered)
+	}
+	for name, err := range map[string]error{"RenderedMsg": rendered[0].Err, "Err": m.Err()} {
+		var fe *document.FragmentError
+		if !errors.As(err, &fe) || fe.Name != "A" || !errors.Is(err, document.ErrFragment) {
+			t.Fatalf("%s = %v, want *FragmentError for A", name, err)
+		}
+	}
+}
+
+func TestSetHTMLSourceReflowKeepsFragments(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTMLSource(fragmentSource())))
+	doc, w := m.html.doc, m.Result().Bounds().Dx()
+	drive(t, m, m.SetSize(60, 8))
+	if m.html.doc != doc {
+		t.Fatal("reflow re-parsed the document")
+	}
+	if got := m.Result().Bounds().Dx(); got == w || got != m.targetPixelWidth() {
+		t.Fatalf("width %d -> %d, target %d", w, got, m.targetPixelWidth())
+	}
+	ids := sourceIDs(t, m)
+	if ids["a-e"] != "A" || ids["b-e"] != "B" {
+		t.Fatalf("sources after reflow = %v", ids)
+	}
+	for _, id := range []string{"a-e", "b-e"} {
+		if _, ok := m.ShowFocusSource(id); !ok {
+			t.Fatalf("ShowFocusSource(%q) failed after reflow", id)
+		}
+	}
+}
+
+func TestSetHTMLSourceKeepView(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTMLSource(HTMLSource{HTML: tallHTML})))
+	driveRaw(t, m, m.Pan(0, 200))
+	y := m.y
+	if y == 0 {
+		t.Fatal("precondition: did not scroll")
+	}
+	deliver(t, m, oneHTML(t, m.SetHTMLSource(HTMLSource{HTML: tallHTML, KeepView: true})))
+	if m.y != y {
+		t.Fatalf("keep view moved scroll %d -> %d", y, m.y)
+	}
+	deliver(t, m, oneHTML(t, m.SetHTMLSource(HTMLSource{HTML: tallHTML})))
+	if m.y != 0 {
+		t.Fatalf("scroll kept without KeepView: %d", m.y)
+	}
+}
+
+func TestSetHTMLShorthandsUnchanged(t *testing.T) {
+	for name, set := range map[string]func(*Model) tea.Cmd{
+		"SetHTML":         func(m *Model) tea.Cmd { return m.SetHTML(fragmentPage) },
+		"SetHTMLKeepView": func(m *Model) tea.Cmd { return m.SetHTMLKeepView(fragmentPage) },
+		"nil map":         func(m *Model) tea.Cmd { return m.SetHTMLSource(HTMLSource{HTML: fragmentPage}) },
+		"empty map": func(m *Model) tea.Cmd {
+			return m.SetHTMLSource(HTMLSource{HTML: fragmentPage, Fragments: map[string]document.MathFragment{}})
+		},
+	} {
+		m := htmlModel(t, ModelOptions{})
+		rendered := deliver(t, m, oneHTML(t, set(m)))
+		if len(rendered) != 1 || rendered[0].Err != nil || m.Err() != nil {
+			t.Fatalf("%s: rendered = %+v err = %v", name, rendered, m.Err())
+		}
+		if !strings.Contains(resultText(m), "between") {
+			t.Fatalf("%s: text = %q", name, resultText(m))
+		}
+	}
+}
+
+func TestSetHTMLSourceHostPaintedRejected(t *testing.T) {
+	m := NewWithOptions(nil, ModelOptions{HostPainted: true})
+	t.Cleanup(func() { driveRaw(t, m, m.Close()) })
+	if cmd := m.SetHTMLSource(fragmentSource()); cmd != nil || m.Err() == nil {
+		t.Fatal("host-painted SetHTMLSource not rejected")
 	}
 }
