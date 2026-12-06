@@ -18,11 +18,29 @@ var fuzzFragmentLimits = Limits{Bytes: 2048, Nodes: 120, Depth: 24, Rules: 16, P
 // markers (numeric ids only), hyperlink start and end, and SGR.
 var ttyKnownSequences = regexp.MustCompile("\x1b\\]1337;nthtml-anchor(?:-end)?=[0-9]+\x07|\x1b\\]8;;(?:nthtml:[0-9]+)?\x07|\x1b\\[[0-9;]*m")
 
-// checkTTYOutput fails if s holds an escape or bell that is not one of the
-// sequences nthtml itself emits, and returns the count of hyperlink sequences.
+// ttyLeak reports whether s, less the sequences nthtml itself emits, holds an
+// ESC or BEL byte or a C1 control character. C1 is checked as runes: the bytes
+// 0x9B, 0x9D and 0x9C are invalid UTF-8 and would match the valid, allowed
+// U+FFFD in a byte cutset.
+func ttyLeak(s string) bool {
+	rest := ttyKnownSequences.ReplaceAllString(s, "")
+	if strings.ContainsAny(rest, "\x1b\x07") {
+		return true
+	}
+	for _, r := range rest {
+		if r >= 0x80 && r <= 0x9f {
+			return true
+		}
+	}
+	return false
+}
+
+// checkTTYOutput fails if s holds an escape, bell or C1 control that is not
+// one of the sequences nthtml itself emits, and returns the count of hyperlink
+// sequences.
 func checkTTYOutput(t *testing.T, label, s string) int {
 	t.Helper()
-	if rest := ttyKnownSequences.ReplaceAllString(s, ""); strings.ContainsAny(rest, "\x1b\x07\x9b\x9d\x9c") {
+	if ttyLeak(s) {
 		t.Fatalf("%s: unrecognised control sequence in output %q", label, s)
 	}
 	return strings.Count(s, "\x1b]8;")
@@ -65,6 +83,7 @@ func FuzzFragment(f *testing.F) {
 		"<math><mtext>‮txt⁦x⁩</mtext></math>",
 		"<math><mo>⁡</mo><mi>f‏</mi><mtext>؜</mtext></math>",
 		"<math><mi>\xff\xfe</mi></math>",
+		"<math><mtext>\ufffd</mtext><mi id=\"e\">\ufffd</mi></math>",
 		`<math><mrow><mi>x</mi>`,
 		`<math><mi>x</mo></math>`,
 		`<math></math></math>`,
@@ -142,7 +161,7 @@ func FuzzFragment(f *testing.F) {
 			if got := checkTTYOutput(t, "TTYLayout.ANSI", tr.ANSI()); got != baseLinks {
 				t.Fatalf("%d hyperlink sequences, baseline has %d, for %q", got, baseLinks, mathml)
 			}
-			if strings.ContainsAny(tr.Text, "\x1b\x07") {
+			if ttyLeak(tr.Text) {
 				t.Fatalf("escape in TTYResult.Text %q", tr.Text)
 			}
 		}
@@ -153,7 +172,7 @@ func FuzzFragment(f *testing.F) {
 }
 
 func checkTTYOutputFatal(f *testing.F, s string) int {
-	if rest := ttyKnownSequences.ReplaceAllString(s, ""); strings.ContainsAny(rest, "\x1b\x07") {
+	if ttyLeak(s) {
 		f.Fatalf("baseline output has unrecognised sequences: %q", s)
 	}
 	return strings.Count(s, "\x1b]8;")
