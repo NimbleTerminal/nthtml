@@ -521,12 +521,12 @@ func (m *Model) SetSize(cols, rows int) tea.Cmd {
 	}
 	if m.mode == LayoutTTY {
 		m.reflowTTY()
-		return tea.Batch(cropCmd, sizeCmd, reflowCmd, m.refreshHighlights())
+		return tea.Batch(cropCmd, sizeCmd, reflowCmd, m.refreshHighlights(), m.reflowHTML())
 	}
 	if reflowed {
 		return tea.Batch(cropCmd, sizeCmd, reflowCmd)
 	}
-	return tea.Batch(cropCmd, sizeCmd, m.refreshHighlights())
+	return tea.Batch(cropCmd, sizeCmd, m.refreshHighlights(), m.reflowHTML())
 }
 
 // Zoom changes magnification by delta steps; four steps double the scale.
@@ -841,5 +841,5 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.pic.ResetViewport()
 		postBandCmd = tea.Batch(m.pic.SetCrop(m.cropRect()), m.pic.SetSize(m.cols, m.rows), m.presentSource())
 	}
-	return tea.Batch(cmd, preBandCmd, picCmd, focusCmd, postBandCmd)
+	return tea.Batch(cmd, preBandCmd, picCmd, focusCmd, postBandCmd, m.reflowHTML())
 }

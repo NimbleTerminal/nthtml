@@ -27,7 +27,7 @@ type htmlState struct {
 	doc     *document.Document // parsed source, kept for reflow
 	seq     uint64             // current render; older completions are stale
 	cancel  context.CancelFunc
-	width   int  // pixel width of the in-flight render
+	width   int  // pixel width requested by the latest render
 	pending bool // a render for seq is in flight
 }
 
@@ -108,7 +108,8 @@ func (m *Model) applyHTML(msg htmlRenderedMsg) tea.Cmd {
 	}
 	m.err = nil
 	h.doc = msg.doc
-	return tea.Batch(m.setResult(msg.result, msg.keepView), rendered)
+	install := m.setResult(msg.result, msg.keepView)
+	return tea.Batch(install, rendered, m.reflowHTML())
 }
 
 // cancelHTML stops in-flight work; drop also releases the HTML source.
@@ -141,4 +142,22 @@ func (m *Model) targetPixelWidth() int {
 		targetW = m.cols * 10
 	}
 	return max(32, min(4096, targetW))
+}
+
+// reflowHTML re-renders owned HTML content when the target pixel width no
+// longer matches the installed (or in-flight) render.
+func (m *Model) reflowHTML() tea.Cmd {
+	h := m.html
+	if h == nil || m.hostPaint != nil || h.doc == nil {
+		// Without a parsed document the initial render is still in flight;
+		// applyHTML rechecks the width when it lands.
+		return nil
+	}
+	w := m.targetPixelWidth()
+	if h.width == w {
+		// h.width is the requested width, not Result.Bounds: a layout wider
+		// than requested, or a failed render, must not re-render forever.
+		return nil
+	}
+	return m.startHTMLRender("", h.doc, w, true)
 }

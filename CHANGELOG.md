@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `Model.SetHTML` and `Model.SetHTMLKeepView`: parse and render in a
+  background command with model-owned cancellation and stale-result dropping,
+  `RenderedMsg{Owner, Err}` on completion, and background reflow of that content
+  when the widget's pixel width changes. `SetResult` and the synchronous
+  `ReflowTypeset` path are unchanged.
 - Add `ModelOptions.DisableKeys` so hosts with their own key handling can turn
   off the viewer's key bindings while keeping mouse, wheel, and method control.
 - Compact the browser demo chrome (`web/index.html`) into a single-row top bar

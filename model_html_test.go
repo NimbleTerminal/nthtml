@@ -232,3 +232,125 @@ func TestSetHTMLHostPaintedRejected(t *testing.T) {
 		t.Fatal("host-painted SetHTML not rejected")
 	}
 }
+
+const wrapHTML = `<p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p><p>some wrapping text here that is long enough to wrap across lines</p>`
+
+func TestHTMLReflowsOnResize(t *testing.T) {
+	m := htmlModel(t, ModelOptions{}) // ReflowTypeset deliberately off
+	deliver(t, m, oneHTML(t, m.SetHTML(wrapHTML)))
+	w, doc, prev := m.Result().Bounds().Dx(), m.html.doc, m.Result()
+	msgs := collect(t, m.SetSize(60, 8))
+	if m.Result() != prev {
+		t.Fatal("resize replaced the result synchronously")
+	}
+	h := htmlMsgs(msgs)
+	if len(h) != 1 {
+		t.Fatalf("got %d reflow renders, want 1", len(h))
+	}
+	for _, msg := range msgs {
+		if _, ok := msg.(htmlRenderedMsg); !ok {
+			deliver(t, m, msg)
+		}
+	}
+	rendered := deliver(t, m, h[0])
+	got := m.Result().Bounds().Dx()
+	if got == w || got != m.targetPixelWidth() {
+		t.Fatalf("width %d -> %d, target %d", w, got, m.targetPixelWidth())
+	}
+	if m.html.doc != doc {
+		t.Fatal("reflow re-parsed the document")
+	}
+	if len(rendered) != 1 || rendered[0].Err != nil {
+		t.Fatalf("rendered = %+v", rendered)
+	}
+}
+
+func TestHTMLReflowKeepsView(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTML(tallHTML)))
+	driveRaw(t, m, m.Pan(0, 200))
+	if m.y == 0 {
+		t.Fatal("precondition: did not scroll")
+	}
+	drive(t, m, m.SetSize(60, 8))
+	if m.Result().Bounds().Dx() != m.targetPixelWidth() {
+		t.Fatal("did not reflow")
+	}
+	if m.y == 0 {
+		t.Fatal("reflow reset scroll")
+	}
+}
+
+func TestHTMLReflowBurstInstallsLast(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTML(wrapHTML)))
+	var pending []htmlRenderedMsg
+	for _, cols := range []int{40, 50, 60} {
+		pending = append(pending, htmlMsgs(collect(t, m.SetSize(cols, 8)))...)
+	}
+	if len(pending) != 3 {
+		t.Fatalf("got %d renders, want 3", len(pending))
+	}
+	var rendered []RenderedMsg
+	for _, msg := range pending {
+		rendered = append(rendered, deliver(t, m, msg)...)
+	}
+	if len(rendered) != 1 || rendered[0].Err != nil {
+		t.Fatalf("rendered = %+v", rendered)
+	}
+	if got := m.Result().Bounds().Dx(); got != m.targetPixelWidth() {
+		t.Fatalf("width %d, target %d", got, m.targetPixelWidth())
+	}
+}
+
+func TestHTMLReflowNoRestartSameWidth(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTML(wrapHTML)))
+	first := htmlMsgs(collect(t, m.SetSize(60, 8)))
+	seq := m.html.seq
+	if again := htmlMsgs(collect(t, m.SetSize(60, 9))); len(first) != 1 || len(again) != 0 || m.html.seq != seq {
+		t.Fatalf("first=%d again=%d seq %d -> %d", len(first), len(again), seq, m.html.seq)
+	}
+}
+
+func TestHTMLReflowOnCellSizeDiscovery(t *testing.T) {
+	m := NewWithOptions(nil, ModelOptions{})
+	t.Cleanup(func() { driveRaw(t, m, m.Close()) })
+	drive(t, m, m.Init())
+	drive(t, m, m.SetHTML(wrapHTML))
+	w := m.Result().Bounds().Dx()
+	drive(t, m, m.Picture().SetTerminal(true, 12, 24))
+	got := m.Result().Bounds().Dx()
+	if got == w || got != m.targetPixelWidth() {
+		t.Fatalf("width %d -> %d, target %d", w, got, m.targetPixelWidth())
+	}
+}
+
+func TestHTMLResizeDuringInitialRender(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	initial := oneHTML(t, m.SetHTML(wrapHTML))
+	if extra := htmlMsgs(collect(t, m.SetSize(60, 8))); len(extra) != 0 {
+		t.Fatal("resize started a render before the document was parsed")
+	}
+	rendered := deliver(t, m, initial)
+	if got := m.Result().Bounds().Dx(); got != m.targetPixelWidth() {
+		t.Fatalf("width %d, target %d", got, m.targetPixelWidth())
+	}
+	if len(rendered) != 2 {
+		t.Fatalf("rendered = %+v", rendered)
+	}
+}
+
+func TestSetResultContentStillReflowsSynchronously(t *testing.T) {
+	r := mustRender(t, wrapHTML)
+	m := NewWithOptions(r, ModelOptions{ReflowTypeset: true})
+	t.Cleanup(func() { driveRaw(t, m, m.Close()) })
+	driveRaw(t, m, m.initial, m.Picture().SetTerminal(false, 10, 20))
+	cmd := m.SetSize(60, 8)
+	if m.Result() == r || m.Result().Bounds().Dx() != m.targetPixelWidth() {
+		t.Fatal("SetResult content did not reflow before SetSize returned")
+	}
+	if len(htmlMsgs(collect(t, cmd))) != 0 {
+		t.Fatal("SetResult content used the background path")
+	}
+}
