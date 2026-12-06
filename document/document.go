@@ -422,6 +422,11 @@ func ParseWith(ctx context.Context, r io.Reader, o ParseOptions) (*Document, err
 	if err := checkHostIDs(root, prefixes); err != nil {
 		return nil, err
 	}
+	if o.Fragments != nil {
+		if err := checkPlaceholderContainers(root); err != nil {
+			return nil, err
+		}
+	}
 	normalizeDetails(root)
 	d := &Document{root: root, limits: l, state: RenderState{Media: (MediaPreferences{}).normalized()}}
 	layers := &cssLayers{}

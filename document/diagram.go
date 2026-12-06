@@ -118,15 +118,15 @@ func isIconSVG(kind, source string) bool {
 	return w > 0 && h > 0 && w <= iconSVGEdge && h <= iconSVGEdge
 }
 
-func diagramSource(n *node) (kind, source string) {
-	if n.svg != "" {
-		return "svg", n.svg
-	}
-	isMermaid := false
+// isMermaidSource reports an element whose descendant text diagramSource
+// reads as Mermaid source: pre.mermaid, div.mermaid and pre holding
+// code.language-mermaid. ParseWith refuses a MathFragment placeholder inside
+// one, so the two cannot disagree on what counts.
+func isMermaidSource(n *node) bool {
 	if n.tag == "pre" || n.tag == "div" {
 		for _, class := range strings.Fields(n.attrs["class"]) {
 			if class == "mermaid" {
-				isMermaid = true
+				return true
 			}
 		}
 	}
@@ -135,18 +135,28 @@ func diagramSource(n *node) (kind, source string) {
 			if c.tag == "code" {
 				for _, class := range strings.Fields(c.attrs["class"]) {
 					if class == "language-mermaid" {
-						isMermaid = true
+						return true
 					}
 				}
 			}
 		}
 	}
-	if !isMermaid {
+	return false
+}
+
+func diagramSource(n *node) (kind, source string) {
+	if n.svg != "" {
+		return "svg", n.svg
+	}
+	if !isMermaidSource(n) {
 		return "", ""
 	}
 	var b strings.Builder
 	var visit func(*node)
 	visit = func(n *node) {
+		if n.fragmentHost {
+			return // fragment text is never host text
+		}
 		b.WriteString(n.text)
 		for _, c := range n.children {
 			visit(c)

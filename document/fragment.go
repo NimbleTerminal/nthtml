@@ -310,6 +310,37 @@ func checkHostIDs(root *node, prefixes map[string]string) error {
 	return walk(root)
 }
 
+// checkPlaceholderContainers fails if a placeholder sits inside an element
+// whose descendant text a consumer flattens into text nthtml draws as host
+// chrome, unclipped: a Mermaid diagram source or a select's label. It runs on
+// the finished tree, as pre > code.language-mermaid is known only once the pre
+// is complete, and asks the predicates those consumers use.
+func checkPlaceholderContainers(root *node) error {
+	var walk func(n, container *node) error
+	walk = func(n, container *node) error {
+		if n.fragmentHost {
+			if container == nil {
+				return nil
+			}
+			what := "a select control's label"
+			if isMermaidSource(container) {
+				what = "a Mermaid diagram's source"
+			}
+			return &FragmentError{Name: n.attrs["name"], Err: fmt.Errorf("placeholder is inside %q, whose text is drawn as %s", container.tag, what)}
+		}
+		if container == nil && (isMermaidSource(n) || isSelectLabelSource(n)) {
+			container = n
+		}
+		for _, c := range n.children {
+			if err := walk(c, container); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(root, nil)
+}
+
 // spliceFragment parses the fragment named by the placeholder n and makes its
 // root the placeholder's only child. depth is the nesting depth of the first
 // fragment element, in the units parseMathFragment checks.

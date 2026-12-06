@@ -24,11 +24,14 @@ func charCount(n *node, key string, fallback int) int {
 	}
 	return min(v, 4096)
 }
+
+// textContent is the text of n and its descendants, less generated content
+// and MathFragment content, which is never host text.
 func textContent(n *node) string {
 	var b strings.Builder
 	var walk func(*node)
 	walk = func(n *node) {
-		if n.pseudo != "" {
+		if n.pseudo != "" || n.fragmentHost {
 			return
 		}
 		b.WriteString(n.text)
@@ -39,6 +42,14 @@ func textContent(n *node) string {
 	walk(n)
 	return b.String()
 }
+
+// isSelectLabelSource reports an element whose descendant text controlText
+// can read into a select's label: the select and the options and option
+// groups in it. ParseWith refuses a MathFragment placeholder inside one.
+func isSelectLabelSource(n *node) bool {
+	return !n.mathNS && (n.tag == "select" || n.tag == "option" || n.tag == "optgroup")
+}
+
 func controlText(n *node) (string, bool) {
 	switch n.tag {
 	case "input":

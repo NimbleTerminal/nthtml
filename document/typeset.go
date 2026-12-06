@@ -441,6 +441,9 @@ func collectRawText(n *node) string {
 			b.WriteByte('\n')
 			return
 		}
+		if cur.fragmentHost {
+			return // fragment text is never host text
+		}
 		b.WriteString(cur.text)
 		for _, c := range cur.children {
 			visit(c)

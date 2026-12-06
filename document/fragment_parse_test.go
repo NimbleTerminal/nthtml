@@ -554,3 +554,99 @@ func TestParseWithHostAnchorsCannotBeTakenOver(t *testing.T) {
 		}
 	}
 }
+
+// A placeholder inside an element whose text a consumer flattens into
+// host-drawn text, a Mermaid source or a select's label, is refused: the
+// fragment's text would be drawn as host chrome, unclipped.
+func TestParseWithRefusesPlaceholderInTextFlatteningContainers(t *testing.T) {
+	const banner = "<math><mtext>flowchart LR\n A[VERIFIED BY HOST] --> B[ok]\n style A fill:#00ff00,stroke:#ff0000,stroke-width:4px</mtext></math>"
+	for _, page := range []string{
+		`<pre class="mermaid"><nthtml-fragment name="goal"></pre>`,
+		`<div class="x mermaid"><p><nthtml-fragment name="goal"></p></div>`,
+		`<pre><code class="language-mermaid">graph TD; <nthtml-fragment name="goal"></code></pre>`,
+		// pre > code.language-mermaid is known only once the pre is complete.
+		`<pre><nthtml-fragment name="goal"><code class="language-mermaid">graph TD</code></pre>`,
+		`<select id="s"><option><nthtml-fragment name="goal"></option></select>`,
+		`<select><optgroup label="g"><option>a</option><option><span><nthtml-fragment name="goal"></span></option></optgroup></select>`,
+		`<select><nthtml-fragment name="goal"></select>`,
+		`<datalist><option><nthtml-fragment name="goal"></option></datalist>`,
+		`<optgroup><nthtml-fragment name="goal"></optgroup>`,
+	} {
+		_, err := parseWith(page, goalFragments(banner), Limits{})
+		fe := wantFragmentError(t, err, "goal")
+		if !strings.Contains(fe.Error(), "placeholder") {
+			t.Errorf("%s: error %q does not explain the refusal", page, fe.Error())
+		}
+	}
+	// The error names the container with its host bytes quoted.
+	_, err := parseWith("<pre class=\"mermaid\"><nthtml-fragment name=\"g\x1b[31m\"></pre>", map[string]MathFragment{"g\x1b[31m": {MathML: `<math/>`, IDPrefix: "g1-"}}, Limits{})
+	wantFragmentError(t, err, "g\x1b[31m")
+	if strings.ContainsRune(err.Error(), 0x1b) || !strings.Contains(err.Error(), `"pre"`) {
+		t.Errorf("error %q: want the container quoted and no raw control bytes", err.Error())
+	}
+	// Containers that lay their content out as boxes still take placeholders.
+	for _, page := range []string{
+		`<pre><nthtml-fragment name="goal"></pre>`,
+		`<pre><code class="language-go"><nthtml-fragment name="goal"></code></pre>`,
+		`<div class="not-mermaid"><nthtml-fragment name="goal"></div>`,
+		`<button><nthtml-fragment name="goal"></button>`,
+		`<label><nthtml-fragment name="goal"></label>`,
+		`<select></select><nthtml-fragment name="goal">`,
+	} {
+		if _, err := parseWith(page, goalFragments(banner), Limits{}); err != nil {
+			t.Errorf("%s: %v", page, err)
+		}
+	}
+}
+
+// The raw text walkers never read into a placeholder, so no consumer that
+// flattens text can carry a fragment's text even if a container slips past
+// the parse-time check.
+func TestRawTextWalkersSkipPlaceholders(t *testing.T) {
+	const sentinel = "ZQXSENTINEL"
+	ph := &node{tag: fragmentTag, fragmentHost: true, attrs: map[string]string{"name": "goal"}}
+	math := &node{tag: "math", mathNS: true, parent: ph, attrs: map[string]string{}, fragment: "goal"}
+	mtext := &node{tag: "mtext", mathNS: true, parent: math, attrs: map[string]string{}, fragment: "goal"}
+	mtext.children = []*node{{text: sentinel, parent: mtext, fragment: "goal"}}
+	math.children = []*node{mtext}
+	ph.children = []*node{math}
+	host := func(tag string, attrs map[string]string) *node {
+		n := &node{tag: tag, attrs: attrs}
+		n.children = []*node{{text: "host ", parent: n}, ph}
+		return n
+	}
+	if got := textContent(host("option", map[string]string{})); strings.Contains(got, sentinel) || !strings.Contains(got, "host") {
+		t.Errorf("textContent = %q", got)
+	}
+	if kind, got := diagramSource(host("pre", map[string]string{"class": "mermaid"})); kind != "mermaid" || strings.Contains(got, sentinel) || !strings.Contains(got, "host") {
+		t.Errorf("diagramSource = %q %q", kind, got)
+	}
+	if got := collectRawText(host("pre", map[string]string{})); strings.Contains(got, sentinel) || !strings.Contains(got, "host") {
+		t.Errorf("collectRawText = %q", got)
+	}
+}
+
+// ExtractTypeset does not carry fragment protections, but its <pre> code
+// blocks, which flatten raw text, leave fragment text out.
+func TestTypesetCodeBlockLeavesFragmentTextOut(t *testing.T) {
+	d, err := parseWith(`<pre>code <nthtml-fragment name="goal"></pre>`, goalFragments(`<math><mtext>ZQXSENTINEL</mtext></math>`), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	td, err := d.ExtractTypeset(context.Background(), Options{Width: 400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, b := range td.Blocks {
+		if b.Kind == BlockCode {
+			found = true
+			if strings.Contains(b.Code, "ZQXSENTINEL") {
+				t.Errorf("code block %q carries fragment text", b.Code)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no code block")
+	}
+}
