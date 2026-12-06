@@ -24,11 +24,12 @@ type RenderedMsg struct {
 
 // htmlState exists while the model owns an HTML source set through SetHTML.
 type htmlState struct {
-	doc     *document.Document // parsed source, kept for reflow
-	seq     uint64             // current render; older completions are stale
-	cancel  context.CancelFunc
-	width   int  // pixel width requested by the latest render
-	pending bool // a render for seq is in flight
+	doc       *document.Document // parsed source of the installed result, kept for reflow
+	seq       uint64             // current render; older completions are stale
+	cancel    context.CancelFunc
+	width     int  // pixel width last requested for doc, landed or not
+	installed int  // pixel width the installed result was rendered at
+	replacing bool // a SetHTML render is in flight; reflow waits for it
 }
 
 type htmlRenderedMsg struct {
@@ -36,6 +37,8 @@ type htmlRenderedMsg struct {
 	seq      uint64
 	doc      *document.Document
 	result   *document.Result
+	width    int
+	source   bool // from SetHTML rather than a reflow
 	keepView bool
 	err      error
 }
@@ -60,7 +63,8 @@ func (m *Model) setHTML(html string, keepView bool) tea.Cmd {
 	if m.html == nil {
 		m.html = &htmlState{}
 	}
-	m.html.doc = nil
+	m.html.replacing = true
+	m.html.width = m.html.installed // any in-flight reflow is superseded
 	return m.startHTMLRender(html, nil, m.targetPixelWidth(), keepView)
 }
 
@@ -72,15 +76,19 @@ func (m *Model) startHTMLRender(html string, doc *document.Document, width int, 
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
-	h.seq++
-	h.width = width
-	h.pending = true
+	// The counter lives on the Model so it survives SetResult/Close dropping
+	// the HTML state: an earlier render must never match a later one.
+	m.htmlSeq++
+	h.seq = m.htmlSeq
+	if doc != nil {
+		h.width = width
+	}
 	seq := h.seq
 	opts := m.htmlOpts
 	opts.Width = width
 	opts.NoImage = false
 	return func() tea.Msg {
-		msg := htmlRenderedMsg{owner: m, seq: seq, doc: doc, keepView: keepView}
+		msg := htmlRenderedMsg{owner: m, seq: seq, doc: doc, width: width, source: doc == nil, keepView: keepView}
 		if msg.doc == nil {
 			msg.doc, msg.err = document.Parse(ctx, strings.NewReader(html), opts.Limits)
 		}
@@ -96,18 +104,23 @@ func (m *Model) applyHTML(msg htmlRenderedMsg) tea.Cmd {
 	if msg.owner != m || h == nil || msg.seq != h.seq {
 		return nil
 	}
-	h.pending = false
 	if h.cancel != nil {
 		h.cancel()
 		h.cancel = nil
 	}
+	if msg.source {
+		h.replacing = false
+	}
 	rendered := func() tea.Msg { return RenderedMsg{Owner: m, Err: msg.err} }
 	if msg.err != nil {
 		m.err = msg.err
-		return rendered
+		// A failed SetHTML leaves the installed content reflowable; a failed
+		// reflow keeps h.width so it is not retried until the width changes.
+		return tea.Batch(rendered, m.reflowHTML())
 	}
 	m.err = nil
 	h.doc = msg.doc
+	h.width, h.installed = msg.width, msg.width
 	install := m.setResult(msg.result, msg.keepView)
 	return tea.Batch(install, rendered, m.reflowHTML())
 }
@@ -122,8 +135,10 @@ func (m *Model) cancelHTML(drop bool) {
 		h.cancel()
 		h.cancel = nil
 	}
-	h.seq++
-	h.pending = false
+	m.htmlSeq++
+	h.seq = m.htmlSeq
+	h.replacing = false
+	h.width = h.installed
 	if drop {
 		m.html = nil
 	}
@@ -148,15 +163,15 @@ func (m *Model) targetPixelWidth() int {
 // longer matches the installed (or in-flight) render.
 func (m *Model) reflowHTML() tea.Cmd {
 	h := m.html
-	if h == nil || m.hostPaint != nil || h.doc == nil {
-		// Without a parsed document the initial render is still in flight;
-		// applyHTML rechecks the width when it lands.
+	if h == nil || m.hostPaint != nil || h.doc == nil || h.replacing {
+		// With a SetHTML render in flight (or nothing installed yet),
+		// applyHTML rechecks the width when it lands or fails.
 		return nil
 	}
 	w := m.targetPixelWidth()
 	if h.width == w {
 		// h.width is the requested width, not Result.Bounds: a layout wider
-		// than requested, or a failed render, must not re-render forever.
+		// than requested, or a failed reflow, must not re-render forever.
 		return nil
 	}
 	return m.startHTMLRender("", h.doc, w, true)

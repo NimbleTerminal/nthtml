@@ -354,3 +354,101 @@ func TestSetResultContentStillReflowsSynchronously(t *testing.T) {
 		t.Fatal("SetResult content used the background path")
 	}
 }
+
+func TestSetHTMLAfterDropIgnoresEarlierRender(t *testing.T) {
+	for _, name := range []string{"SetResult", "Close"} {
+		m := htmlModel(t, ModelOptions{})
+		early := oneHTML(t, m.SetHTML(`<p>early</p>`)) // rendered, not yet delivered
+		if early.err != nil {
+			t.Fatal(early.err)
+		}
+		if name == "SetResult" {
+			driveRaw(t, m, m.SetResult(mustRender(t, `<p>placeholder</p>`)))
+		} else {
+			driveRaw(t, m, m.Close())
+		}
+		later := m.SetHTML(`<p>later</p>`)
+		if out := deliver(t, m, early); len(out) != 0 || strings.Contains(resultText(m), "early") {
+			t.Fatalf("%s: earlier render landed after a newer SetHTML: %+v", name, out)
+		}
+		rendered := deliver(t, m, oneHTML(t, later))
+		if len(rendered) != 1 || rendered[0].Err != nil || m.Err() != nil || !strings.Contains(resultText(m), "later") {
+			t.Fatalf("%s: rendered = %+v err = %v text = %q", name, rendered, m.Err(), resultText(m))
+		}
+	}
+}
+
+func TestFailedSetHTMLKeepsDisplayedContentReflowing(t *testing.T) {
+	m := htmlModel(t, ModelOptions{RenderOptions: document.Options{Limits: document.Limits{Bytes: 2048}}})
+	deliver(t, m, oneHTML(t, m.SetHTML(wrapHTML)))
+	prev := m.Result()
+	if prev == nil {
+		t.Fatal(m.Err())
+	}
+	deliver(t, m, oneHTML(t, m.SetHTML(strings.Repeat("x", 4096))))
+	if m.Result() != prev || m.Err() == nil {
+		t.Fatal("precondition: failed render should keep the previous result")
+	}
+	drive(t, m, m.SetSize(60, 8))
+	if got := m.Result().Bounds().Dx(); got != m.targetPixelWidth() {
+		t.Fatalf("width %d, target %d", got, m.targetPixelWidth())
+	}
+}
+
+func TestResizeDuringFailedSetHTMLStillReflows(t *testing.T) {
+	m := htmlModel(t, ModelOptions{RenderOptions: document.Options{Limits: document.Limits{Bytes: 2048}}})
+	deliver(t, m, oneHTML(t, m.SetHTML(wrapHTML)))
+	failing := oneHTML(t, m.SetHTML(strings.Repeat("x", 4096)))
+	if extra := htmlMsgs(collect(t, m.SetSize(60, 8))); len(extra) != 0 {
+		t.Fatal("resize started a reflow while a replacement was in flight")
+	}
+	deliver(t, m, failing)
+	if got := m.Result().Bounds().Dx(); got != m.targetPixelWidth() {
+		t.Fatalf("width %d, target %d", got, m.targetPixelWidth())
+	}
+}
+
+func TestFailedReflowIsNotRetriedUntilWidthChanges(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTML(wrapHTML)))
+	prev := m.Result()
+	reflow := oneHTML(t, m.SetSize(60, 8))
+	reflow.result, reflow.err = nil, errors.New("boom")
+	rendered := deliver(t, m, reflow)
+	if len(rendered) != 1 || rendered[0].Err == nil || m.Result() != prev {
+		t.Fatalf("rendered = %+v", rendered)
+	}
+	if again := htmlMsgs(collect(t, m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown}))); len(again) != 0 {
+		t.Fatal("failed reflow retried without a width change")
+	}
+	drive(t, m, m.SetSize(50, 8))
+	if got := m.Result().Bounds().Dx(); got != m.targetPixelWidth() || m.Err() != nil {
+		t.Fatalf("width %d, target %d, err %v", got, m.targetPixelWidth(), m.Err())
+	}
+}
+
+func TestSetHTMLOnRealGoroutines(t *testing.T) {
+	m := htmlModel(t, ModelOptions{})
+	msgs := make(chan tea.Msg, 16)
+	cmds := []tea.Cmd{m.SetHTML(`<p>one</p>`), m.SetHTML(wrapHTML), m.SetHTML(`<p>final</p>`)}
+	for _, cmd := range cmds {
+		go func() { msgs <- cmd() }()
+	}
+	var rendered []RenderedMsg
+	for range cmds {
+		rendered = append(rendered, deliver(t, m, <-msgs)...)
+	}
+	if len(rendered) != 1 || rendered[0].Err != nil || !strings.Contains(resultText(m), "final") {
+		t.Fatalf("rendered = %+v text = %q", rendered, resultText(m))
+	}
+}
+
+func TestFailedSetHTMLAfterSupersededReflowStillReflows(t *testing.T) {
+	m := htmlModel(t, ModelOptions{RenderOptions: document.Options{Limits: document.Limits{Bytes: 2048}}})
+	deliver(t, m, oneHTML(t, m.SetHTML(wrapHTML)))
+	_ = oneHTML(t, m.SetSize(60, 8)) // reflow in flight, superseded below
+	deliver(t, m, oneHTML(t, m.SetHTML(strings.Repeat("x", 4096))))
+	if got := m.Result().Bounds().Dx(); got != m.targetPixelWidth() {
+		t.Fatalf("width %d, target %d", got, m.targetPixelWidth())
+	}
+}

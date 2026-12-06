@@ -142,6 +142,7 @@ type Model struct {
 	initial                       tea.Cmd
 	disableKeys                   bool
 	html                          *htmlState
+	htmlSeq                       uint64
 	htmlOpts                      document.Options
 	zoom, x, y, cols, rows        int
 }
