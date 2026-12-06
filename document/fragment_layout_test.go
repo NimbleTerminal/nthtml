@@ -1004,3 +1004,72 @@ func TestFragmentMathWorkBudget(t *testing.T) {
 		t.Fatalf("host-written math: %v", err)
 	}
 }
+
+// Generated content on the placeholder is host content, not its formula: a
+// host ::before or ::after leaves a display="block" fragment's placeholder a
+// block that holds the whole formula, and an inline fragment's formula on the
+// text baseline, as with no generated content.
+func TestFragmentPlaceholderPseudoElementsKeepRootSizing(t *testing.T) {
+	const blockMath = `<math display="block"><mi id="e">x</mi><mo>+</mo><mi id="f">y</mi></math>`
+	const inlineMath = `<math><msup><mi id="e">x</mi><mn>2</mn></msup></math>`
+	textBaseline := func(t *testing.T, r *Result, text string) int {
+		t.Helper()
+		for _, b := range r.Boxes {
+			if b.Tag == "text" && b.Text == text {
+				return b.Bounds.Min.Y + b.Baseline
+			}
+		}
+		t.Fatalf("no text box %q", text)
+		return 0
+	}
+	for _, css := range []string{
+		`nthtml-fragment::before{content:"Goal: "}`,
+		`nthtml-fragment::after{content:" (end)"}`,
+		`nthtml-fragment::before{content:"Goal: "} nthtml-fragment::after{content:" (end)"}`,
+	} {
+		t.Run(css, func(t *testing.T) {
+			page := `<style>` + css + `</style><p id="p">Let</p><nthtml-fragment id="ph" name="goal"><p id="after">after</p>`
+			r := renderFrag(t, page, goalFragments(blockMath), 400)
+			ph, p, after := placeholderBox(t, r, "ph"), box(t, r, "p"), box(t, r, "after")
+			if ph.Min.X != p.Min.X || ph.Dx() != p.Dx() || ph.Min.Y < p.Max.Y || after.Min.Y < ph.Max.Y {
+				t.Errorf("block fragment placeholder %v is not a full-width block between %v and %v", ph, p, after)
+			}
+			for _, id := range []string{"g1-e", "g1-f"} {
+				if b := box(t, r, id); !b.In(ph) {
+					t.Errorf("%s %v outside placeholder %v", id, b, ph)
+				}
+			}
+
+			// A block formula wider than the pane: the placeholder grows to
+			// hold it, as with no generated content.
+			var wide strings.Builder
+			wide.WriteString(`<math display="block">`)
+			for i := range 40 {
+				fmt.Fprintf(&wide, `<mi id="x%d">x</mi><mo>+</mo>`, i)
+			}
+			wide.WriteString(`</math>`)
+			r = renderFrag(t, page, goalFragments(wide.String()), 200)
+			ph = placeholderBox(t, r, "ph")
+			var last image.Rectangle
+			for _, b := range r.Boxes {
+				if b.Anchor == "g1-x39" {
+					last = b.Bounds
+				}
+			}
+			if got, ok := r.AnchorBounds("g1-x39"); !ok || got != last || !last.In(ph) {
+				t.Errorf("wide block formula: last term %v %v, laid out at %v, placeholder %v: cut", got, ok, last, ph)
+			}
+
+			// Inline, the formula sits on the text baseline as when written
+			// directly.
+			sentence := `<style>` + css + `</style><p id="s"><span id="let">Let</span> <nthtml-fragment id="ph" name="goal"> <span id="be">be</span> given.</p>`
+			r = renderFrag(t, sentence, goalFragments(inlineMath), 400)
+			plain := renderFrag(t, strings.Replace(sentence, css, "", 1), goalFragments(inlineMath), 400)
+			got := box(t, r, "g1-e").Min.Y - textBaseline(t, r, "Let")
+			want := box(t, plain, "g1-e").Min.Y - textBaseline(t, plain, "Let")
+			if got != want {
+				t.Errorf("inline: x sits %d px from the text baseline, %d with no generated content", got, want)
+			}
+		})
+	}
+}

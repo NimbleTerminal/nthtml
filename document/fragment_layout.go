@@ -50,10 +50,24 @@ func fragmentHostDisplay(d string) string {
 	return "inline-block"
 }
 
-// fragmentRoot is the <math> root a placeholder holds.
+// fragmentRoot is the <math> root a placeholder holds. Generated content a
+// host rule gives the placeholder (::before, ::after) is not its formula.
 func fragmentRoot(n *node) *node {
-	if n.fragmentHost && len(n.children) == 1 && n.children[0].mathNS && n.children[0].tag == "math" {
-		return n.children[0]
+	if !n.fragmentHost {
+		return nil
+	}
+	var root *node
+	for _, c := range n.children {
+		if c.pseudo != "" {
+			continue
+		}
+		if root != nil {
+			return nil
+		}
+		root = c
+	}
+	if root != nil && root.mathNS && root.tag == "math" {
+		return root
 	}
 	return nil
 }
