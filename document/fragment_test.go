@@ -1,0 +1,302 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func frag(t *testing.T, src string) (*node, error) {
+	t.Helper()
+	return parseMathFragment(context.Background(), "f", MathFragment{MathML: src, IDPrefix: "p-"}, &parseBudget{}, 0)
+}
+
+func walk(n *node, fn func(*node)) {
+	fn(n)
+	for _, c := range n.children {
+		walk(c, fn)
+	}
+}
+
+func mustFragError(t *testing.T, err error) *FragmentError {
+	t.Helper()
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	var fe *FragmentError
+	if !errors.As(err, &fe) {
+		t.Fatalf("error %T %v is not a *FragmentError", err, err)
+	}
+	if !errors.Is(err, ErrFragment) {
+		t.Fatalf("error %v does not satisfy ErrFragment", err)
+	}
+	if fe.Name != "f" {
+		t.Fatalf("FragmentError.Name = %q, want f", fe.Name)
+	}
+	return fe
+}
+
+func TestFragmentAllowlistedTree(t *testing.T) {
+	root, err := frag(t, `<math display="block"><mrow id="a"><mi>x</mi><mo>+</mo><mn>1</mn></mrow></math>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root.tag != "math" {
+		t.Fatalf("root tag %q", root.tag)
+	}
+	var texts []string
+	var mrow *node
+	walk(root, func(n *node) {
+		if n.fragment != "f" {
+			t.Errorf("node %q/%q fragment = %q", n.tag, n.text, n.fragment)
+		}
+		if n.tag != "" && !n.mathNS {
+			t.Errorf("element %q not mathNS", n.tag)
+		}
+		if n.tag == "mrow" {
+			mrow = n
+		}
+		if n.tag == "" {
+			texts = append(texts, n.text)
+		}
+	})
+	if mrow == nil || len(mrow.attrs) != 1 || mrow.attrs["id"] != "p-a" {
+		t.Fatalf("mrow attrs = %v", mrow)
+	}
+	if got := strings.Join(texts, "|"); got != "x|+|1" {
+		t.Fatalf("texts = %q", got)
+	}
+	if root.attrs["display"] != "block" {
+		t.Fatalf("root attrs = %v", root.attrs)
+	}
+}
+
+func TestFragmentDropsStylingAttributes(t *testing.T) {
+	bad := []string{"class", "style", "mathcolor", "mathbackground", "mathsize", "href", "name", "hidden", "popover", "intent", "onclick", "data-pos"}
+	var attrs strings.Builder
+	for _, a := range bad {
+		attrs.WriteString(" " + a + `="v"`)
+	}
+	root, err := frag(t, `<math`+attrs.String()+`><mi mathvariant="bold"`+attrs.String()+`>x</mi></math>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenVariant := false
+	walk(root, func(n *node) {
+		for _, a := range bad {
+			if _, ok := n.attrs[a]; ok {
+				t.Errorf("%s kept attribute %s", n.tag, a)
+			}
+		}
+		if n.tag == "mi" && n.attrs["mathvariant"] == "bold" {
+			seenVariant = true
+		}
+	})
+	if !seenVariant {
+		t.Fatal("mathvariant was dropped")
+	}
+}
+
+func TestFragmentRejectsDisallowedElements(t *testing.T) {
+	cases := []struct{ tag, src string }{
+		{"annotation", `<math><semantics><mi>x</mi><annotation encoding="text/plain">x</annotation></semantics></math>`},
+		{"annotation-xml", `<math><semantics><mi>x</mi><annotation-xml encoding="text/html"><span>x</span></annotation-xml></semantics></math>`},
+		{"maction", `<math><maction><mi>x</mi></maction></math>`},
+		{"a", `<math><a href="https://example.com">x</a></math>`},
+		{"mglyph", `<math><mi><mglyph src="x"></mglyph></mi></math>`},
+		{"malignmark", `<math><mtext><malignmark></malignmark></mtext></math>`},
+		{"svg", `<math><svg></svg></math>`},
+		{"style", `<math><style>mi{color:red}</style></math>`},
+		{"script", `<math><script>alert(1)</script></math>`},
+		{"span", `<math><mtext><span>x</span></mtext></math>`},
+		{"div", `<math><mrow><mrow><div>x</div></mrow></mrow></math>`},
+		{"menclose", `<math><menclose>x</menclose></math>`},
+	}
+	for _, c := range cases {
+		t.Run(c.tag, func(t *testing.T) {
+			_, err := frag(t, c.src)
+			fe := mustFragError(t, err)
+			if !strings.Contains(fe.Error(), "<"+c.tag+">") {
+				t.Fatalf("message %q does not name <%s>", fe.Error(), c.tag)
+			}
+		})
+	}
+}
+
+func TestFragmentRootRules(t *testing.T) {
+	for _, src := range []string{
+		"", "   ", "text<math></math>", "<mrow></mrow>", "<math></math><math></math>",
+		"<math></math>trailing", "<math><mi>x</mi>", "<math><mi>x</mn></math>", "</math>",
+		"<math></math></math>", "<math></mi></math>",
+	} {
+		if _, err := frag(t, src); err == nil {
+			t.Errorf("%q: expected error", src)
+		} else {
+			mustFragError(t, err)
+		}
+	}
+	for _, src := range []string{"<!-- c --> <math></math>\n", "<!doctype html><math></math>", "<math/>"} {
+		if _, err := frag(t, src); err != nil {
+			t.Errorf("%q: %v", src, err)
+		}
+	}
+}
+
+func TestFragmentIDRules(t *testing.T) {
+	for _, id := range []string{"a b", "", "é", strings.Repeat("a", 129)} {
+		_, err := frag(t, `<math><mi id="`+id+`">x</mi></math>`)
+		mustFragError(t, err)
+	}
+	root, err := frag(t, `<math><mi id="a.b:c_d-1">x</mi></math>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := root.children[0].attrs["id"]; got != "p-a.b:c_d-1" {
+		t.Fatalf("id = %q", got)
+	}
+	if _, err := frag(t, `<math><mi id="`+strings.Repeat("a", 128)+`">x</mi></math>`); err != nil {
+		t.Fatalf("128-char id: %v", err)
+	}
+	for _, prefix := range []string{"", "1x", "a b", strings.Repeat("a", 65)} {
+		_, err := parseMathFragment(context.Background(), "f", MathFragment{MathML: `<math><mi id="a">x</mi></math>`, IDPrefix: prefix}, &parseBudget{}, 0)
+		mustFragError(t, err)
+	}
+	root, err = parseMathFragment(context.Background(), "f", MathFragment{MathML: `<math><mi id="a">x</mi></math>`, IDPrefix: "g1--"}, &parseBudget{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := root.children[0].attrs["id"]; got != "g1--a" {
+		t.Fatalf("id = %q", got)
+	}
+}
+
+func TestFragmentTextRules(t *testing.T) {
+	rejected := []string{
+		"\x1b]8;;x\x07", "\x1b[31m", "\x00", "\x07", "\x7f", "\u0085", "‮", "⁦", "&#27;", "&#x202E;",
+		"⁩", "‪", "\u009f", "\x0b", "\x1f",
+	}
+	accepted := []string{"⁡", "⁢", "‏", "؜", "a\tb\nc", "&lt;", "\f\r"}
+	for _, tag := range []string{"mtext", "mi"} {
+		for _, s := range rejected {
+			_, err := frag(t, "<math><"+tag+">"+s+"</"+tag+"></math>")
+			if err == nil {
+				t.Errorf("<%s>%q accepted", tag, s)
+				continue
+			}
+			mustFragError(t, err)
+		}
+		for _, s := range accepted {
+			if _, err := frag(t, "<math><"+tag+">"+s+"</"+tag+"></math>"); err != nil {
+				t.Errorf("<%s>%q rejected: %v", tag, s, err)
+			}
+		}
+	}
+	// Kept attribute values get the same check.
+	for _, v := range []string{"a\x1bb", "&#x202E;"} {
+		_, err := frag(t, `<math><mi mathvariant="`+v+`">x</mi></math>`)
+		mustFragError(t, err)
+	}
+	// A dropped attribute is never examined.
+	if _, err := frag(t, "<math><mi class=\"a\x1bb\">x</mi></math>"); err != nil {
+		t.Errorf("dropped attribute with control char rejected: %v", err)
+	}
+}
+
+func TestFragmentDisplayOverride(t *testing.T) {
+	run := func(src, display string) (*node, error) {
+		return parseMathFragment(context.Background(), "f", MathFragment{MathML: src, IDPrefix: "p-", Display: display}, &parseBudget{}, 0)
+	}
+	root, err := run(`<math display="block"></math>`, "inline")
+	if err != nil || root.attrs["display"] != "inline" {
+		t.Fatalf("inline over block: %v %v", root, err)
+	}
+	root, err = run(`<math></math>`, "block")
+	if err != nil || root.attrs["display"] != "block" {
+		t.Fatalf("block over none: %v %v", root, err)
+	}
+	root, err = run(`<math display="block"></math>`, "")
+	if err != nil || root.attrs["display"] != "block" {
+		t.Fatalf("empty keeps source: %v %v", root, err)
+	}
+	_, err = run(`<math></math>`, "flex")
+	mustFragError(t, err)
+}
+
+func TestFragmentCaseFolding(t *testing.T) {
+	root, err := frag(t, `<MATH CLASS=x><MI ID=a>x</MI></MATH>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root.tag != "math" {
+		t.Fatalf("root tag %q", root.tag)
+	}
+	if _, ok := root.attrs["class"]; ok {
+		t.Fatal("class kept")
+	}
+	mi := root.children[0]
+	if mi.tag != "mi" || mi.attrs["id"] != "p-a" {
+		t.Fatalf("mi = %q %v", mi.tag, mi.attrs)
+	}
+}
+
+func TestFragmentLimits(t *testing.T) {
+	ten := "<math>" + strings.Repeat("<mi>x</mi>", 9) + "</math>"
+	deep := strings.Repeat("<mrow>", 10) + strings.Repeat("</mrow>", 10)
+	cases := []struct {
+		name string
+		src  string
+		l    Limits
+	}{
+		{"nodes", ten, Limits{Nodes: 5}},
+		{"depth", "<math>" + deep + "</math>", Limits{Depth: 5}},
+		{"bytes", ten, Limits{Bytes: 20}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := parseMathFragment(context.Background(), "f", MathFragment{MathML: c.src, IDPrefix: "p-"}, &parseBudget{limits: c.l}, 0)
+			mustFragError(t, err)
+			if !errors.Is(err, ErrLimit) {
+				t.Fatalf("not an ErrLimit: %v", err)
+			}
+		})
+	}
+	// The placeholder's depth counts against the budget, root at depth+1.
+	b := &parseBudget{limits: Limits{Depth: 3}}
+	if _, err := parseMathFragment(context.Background(), "f", MathFragment{MathML: "<math><mi>x</mi></math>", IDPrefix: "p-"}, b, 1); err != nil {
+		t.Fatalf("depth 3 at placeholder depth 1: %v", err)
+	}
+	b = &parseBudget{limits: Limits{Depth: 3}}
+	if _, err := parseMathFragment(context.Background(), "f", MathFragment{MathML: "<math><mi>x</mi></math>", IDPrefix: "p-"}, b, 2); !errors.Is(err, ErrLimit) {
+		t.Fatalf("placeholder depth 2 should exceed Depth 3: %v", err)
+	}
+	// Totals are shared across fragments through the budget.
+	b = &parseBudget{limits: Limits{Nodes: 5}}
+	one := MathFragment{MathML: "<math><mi>x</mi></math>", IDPrefix: "p-"}
+	if _, err := parseMathFragment(context.Background(), "f", one, b, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseMathFragment(context.Background(), "f", one, b, 0); !errors.Is(err, ErrLimit) {
+		t.Fatalf("shared node budget not enforced: %v", err)
+	}
+}
+
+func TestFragmentContextCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := parseMathFragment(ctx, "f", MathFragment{MathML: "<math></math>", IDPrefix: "p-"}, &parseBudget{}, 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestFragmentErrorUnwrap(t *testing.T) {
+	cause := errors.New("boom")
+	err := error(&FragmentError{Name: "n", Err: cause})
+	if !errors.Is(err, ErrFragment) || !errors.Is(err, cause) {
+		t.Fatal("Is/Unwrap")
+	}
+	if !strings.Contains(err.Error(), "n") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("message %q", err.Error())
+	}
+}

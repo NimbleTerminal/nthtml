@@ -139,6 +139,7 @@ type node struct {
 	nextSib       *node
 	pseudo        string
 	svg           string
+	fragment      string
 	id            int
 	tag, text     string
 	attrs         map[string]string
