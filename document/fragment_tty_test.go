@@ -155,6 +155,142 @@ func TestFragmentTTYNoForgedEscapes(t *testing.T) {
 	}
 }
 
+// ttyCellOwners maps each cell of res.Text holding one of words to that word;
+// words are ASCII and each occurs once.
+func ttyCellOwners(t *testing.T, res *TTYResult, words ...string) map[image.Point]string {
+	t.Helper()
+	owners := map[image.Point]string{}
+	lines := strings.Split(res.Text, "\n")
+	for _, w := range words {
+		found := false
+		for y, line := range lines {
+			if x := strings.Index(line, w); x >= 0 {
+				found = true
+				for i := range len(w) {
+					owners[image.Pt(len([]rune(line[:x]))+i, y)] = w
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%q not in TTY text %q", w, res.Text)
+		}
+	}
+	return owners
+}
+
+// Hit testing in the terminal is by cell for fragment text: host text on the
+// same line as a fragment, before or after it, never resolves to a fragment
+// id, and fragment text resolves to its own id wherever it sits on the line.
+func TestFragmentTTYHitsAreCellAccurate(t *testing.T) {
+	cases := []struct {
+		name  string
+		page  string
+		frags map[string]MathFragment
+		// own maps a word of fragment text to the id its cells resolve to;
+		// host words must resolve to no fragment id.
+		own  map[string]string
+		host []string
+	}{
+		{
+			name:  "fragment first",
+			page:  `<p><nthtml-fragment name="goal"> <span>verified host chrome</span></p>`,
+			frags: map[string]MathFragment{"goal": {MathML: `<math id="m"><mi id="x">x</mi></math>`, IDPrefix: "g1-"}},
+			own:   map[string]string{"x": "g1-x"},
+			host:  []string{"verified", "host", "chrome"},
+		},
+		{
+			name:  "fragment mid-line",
+			page:  `<p id="p"><span id="lead">before</span> <nthtml-fragment name="goal"> after</p>`,
+			frags: map[string]MathFragment{"goal": {MathML: `<math><mi id="x">x</mi><mo>+</mo><mi id="y">y</mi></math>`, IDPrefix: "g1-"}},
+			own:   map[string]string{"x": "g1-x", "y": "g1-y"},
+			host:  []string{"before", "after", "+"},
+		},
+		{
+			name: "two fragments",
+			page: `<p>one <nthtml-fragment name="a"> two <nthtml-fragment name="b"> three</p>`,
+			frags: map[string]MathFragment{
+				"a": {MathML: `<math><mi id="e">alpha</mi></math>`, IDPrefix: "a-"},
+				"b": {MathML: `<math><mi id="e">beta</mi></math>`, IDPrefix: "b-"},
+			},
+			own:  map[string]string{"alpha": "a-e", "beta": "b-e"},
+			host: []string{"one", "two", "three"},
+		},
+	}
+	isFragmentID := func(id string) bool {
+		return strings.HasPrefix(id, "g1-") || strings.HasPrefix(id, "a-") || strings.HasPrefix(id, "b-")
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d, err := parseWith(c.page, c.frags, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := d.TTYLayout(context.Background(), 60)
+			if err != nil {
+				t.Fatal(err)
+			}
+			words := append([]string{}, c.host...)
+			for w := range c.own {
+				words = append(words, w)
+			}
+			owners := ttyCellOwners(t, res, words...)
+			lines := strings.Split(res.Text, "\n")
+			for y := range len(lines) + 1 {
+				for x := range 64 {
+					p := image.Pt(x, y)
+					got, _ := res.SourceAt(p)
+					w := owners[p]
+					if want, ok := c.own[w]; ok {
+						if got != want {
+							t.Errorf("SourceAt(%v) in %q = %q, want %q", p, w, got, want)
+						}
+					} else if isFragmentID(got) {
+						t.Errorf("SourceAt(%v) on %q = fragment id %q", p, w, got)
+					}
+				}
+			}
+			for w, id := range c.own {
+				var want image.Rectangle
+				for p, o := range owners {
+					if o == w {
+						want = want.Union(image.Rect(p.X, p.Y, p.X+1, p.Y+1))
+					}
+				}
+				if got, ok := res.AnchorBounds(id); !ok || got != want {
+					t.Errorf("AnchorBounds(%q) = %v %v, want the cells of %q %v", id, got, ok, w, want)
+				}
+			}
+			// Nothing a fragment id reports reaches a host cell.
+			for id := range res.Anchors {
+				if !isFragmentID(id) {
+					continue
+				}
+				b, _ := res.AnchorBounds(id)
+				for p, w := range owners {
+					if p.In(b) && c.own[w] == "" {
+						t.Errorf("AnchorBounds(%q) = %v covers host text %q at %v", id, b, w, p)
+					}
+				}
+			}
+			// Selection and search see fragment text as the fragment's.
+			idx := res.TextIndex()
+			for w, id := range c.own {
+				off := strings.Index(res.Text, w)
+				if got, ok := idx.SourceAt(off); !ok || got != id {
+					t.Errorf("TextIndex.SourceAt(%d) on %q = %q %v, want %q", off, w, got, ok, id)
+				}
+			}
+			for w, id := range c.own {
+				for _, reg := range idx.Regions(strings.Index(res.Text, w), strings.Index(res.Text, w)+len(w)) {
+					if want, _ := res.AnchorBounds(id); !reg.In(want) {
+						t.Errorf("TextIndex region %v of %q outside its cells %v", reg, w, want)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestFragmentTTYInlineWraps(t *testing.T) {
 	long := `<math>` + strings.Repeat(`<mi>word</mi><mo>+</mo>`, 12) + `<mn>1</mn></math>`
 	narrow, _ := ttyPair(t, ``, `<p>Start %s end</p>`, long, 20)

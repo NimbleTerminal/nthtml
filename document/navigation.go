@@ -254,6 +254,17 @@ func (r *TTYResult) AnchorBounds(idOrHref string) (image.Rectangle, bool) {
 		w := max(1, r.width)
 		return image.Rect(0, 0, w, lines), true
 	}
+	if r.fragIDs[name] {
+		// An element inside a MathFragment is bounded by the cells of its own
+		// text, never by the rows it shares with host text.
+		if rect, exists := r.fragBounds[name]; exists && !rect.Empty() {
+			return rect, true
+		}
+		if p, exists := r.Anchors[name]; exists {
+			return image.Rect(p.X, p.Y, p.X+1, p.Y+1), true
+		}
+		return image.Rectangle{}, false
+	}
 	if rect, exists := r.AnchorRects[name]; exists && !rect.Empty() {
 		return rect, true
 	}
@@ -265,9 +276,15 @@ func (r *TTYResult) AnchorBounds(idOrHref string) (image.Rectangle, bool) {
 }
 
 // SourceAt returns the innermost HTML element ID at terminal cell p (col, line).
+// Elements inside a MathFragment answer only for the cells of their own text.
 func (r *TTYResult) SourceAt(p image.Point) (string, bool) {
 	if r == nil || p.Y < 0 {
 		return "", false
+	}
+	for _, s := range r.fragSpans {
+		if p.In(s.cells) {
+			return s.ids[len(s.ids)-1], true
+		}
 	}
 	if p.Y < len(r.lineSources) && r.lineSources[p.Y] != "" {
 		return r.lineSources[p.Y], true
@@ -413,19 +430,34 @@ func (r *TTYResult) TextIndex() *TextIndex {
 		return out
 	}
 	out.Text = r.Text
-	offset := 0
+	offset, span := 0, 0
 	for y, line := range strings.Split(r.Text, "\n") {
 		if line != "" {
 			srcID := ""
 			if y < len(r.lineSources) {
 				srcID = r.lineSources[y]
 			}
-			out.Runs = append(out.Runs, TextRun{
-				Start:    offset,
-				End:      offset + len(line),
-				Bounds:   image.Rect(0, y, ansi.StringWidth(line), y+1),
-				SourceID: srcID,
-			})
+			// Fragment text is its own run, confined to its cells; the rest
+			// of the line is the line's.
+			at := offset
+			host := func(end int) {
+				if end > at {
+					x0 := ansi.StringWidth(line[:at-offset])
+					out.Runs = append(out.Runs, TextRun{
+						Start:    at,
+						End:      end,
+						Bounds:   image.Rect(x0, y, x0+ansi.StringWidth(line[at-offset:end-offset]), y+1),
+						SourceID: srcID,
+					})
+				}
+			}
+			for ; span < len(r.fragSpans) && r.fragSpans[span].end <= offset+len(line); span++ {
+				s := r.fragSpans[span]
+				host(s.start)
+				out.Runs = append(out.Runs, TextRun{Start: s.start, End: s.end, Bounds: s.cells, SourceID: s.ids[len(s.ids)-1], clip: s.cells})
+				at = s.end
+			}
+			host(offset + len(line))
 		}
 		offset += len(line) + 1
 	}

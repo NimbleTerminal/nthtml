@@ -110,9 +110,21 @@ func (m *Model) sourceFocusMatches() []document.Match {
 	if m.focusSourceID == "" || m.ttyResult == nil {
 		return nil
 	}
-	var spans []document.Match
-	for _, run := range m.ttyResult.TextIndex().Runs {
+	// An element inside a MathFragment is highlighted on the cells of its own
+	// text only; a host element on every line it is the source of.
+	if ranges, ok := m.ttyResult.AnchorRanges(m.focusSourceID); ok {
+		return ranges
+	}
+	runs := m.ttyResult.TextIndex().Runs
+	lines := map[int]bool{}
+	for _, run := range runs {
 		if run.SourceID == m.focusSourceID {
+			lines[run.Bounds.Min.Y] = true
+		}
+	}
+	var spans []document.Match
+	for _, run := range runs {
+		if lines[run.Bounds.Min.Y] {
 			spans = append(spans, document.Match{Start: run.Start, End: run.End})
 		}
 	}

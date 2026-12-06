@@ -25,7 +25,9 @@ type TextSpan struct {
 	Bounds             image.Rectangle
 }
 type TTYResult struct {
-	Anchors     map[string]image.Point
+	Anchors map[string]image.Point
+	// AnchorRects holds, for each anchor, the full-width rows its text spans.
+	// AnchorBounds is cell-accurate for elements inside a MathFragment.
 	AnchorRects map[string]image.Rectangle
 	Text        string
 	Links       []Link
@@ -33,6 +35,83 @@ type TTYResult struct {
 	Styles      []TTYStyleSpan
 	lineSources []string
 	width       int
+	// fragSpans are the cells of text written inside MathFragment elements,
+	// in Text order; a fragment element owns no other cell. fragIDs holds every
+	// fragment element anchor name, fragRanges and fragBounds the Text ranges
+	// and cell bounds of each.
+	fragSpans  []ttyFragmentSpan
+	fragIDs    map[string]bool
+	fragRanges map[string][]Match
+	fragBounds map[string]image.Rectangle
+}
+
+// ttyFragmentSpan is text of Text[start:end], on the one row of cells,
+// written while the fragment element anchors ids were open, innermost last.
+type ttyFragmentSpan struct {
+	start, end int
+	cells      image.Rectangle
+	ids        []string
+}
+
+// innermostFragmentAnchor is the last open anchor that names an element
+// inside a MathFragment, or "".
+func innermostFragmentAnchor(active []string, frag map[string]bool) int {
+	for i := len(active) - 1; i >= 0; i-- {
+		if frag[active[i]] {
+			return i
+		}
+	}
+	return -1
+}
+
+// trimTrailingSpaces drops the spaces that end the last fragment span when it
+// ends at end, the end of a line: they pad the line, not the fragment.
+func (r *TTYResult) trimTrailingSpaces(text string, end int) {
+	last := len(r.fragSpans) - 1
+	if last < 0 || r.fragSpans[last].end != end {
+		return
+	}
+	s := &r.fragSpans[last]
+	for s.end > s.start && text[s.end-1] == ' ' {
+		s.end--
+		s.cells.Max.X--
+	}
+	if s.end == s.start {
+		r.fragSpans = r.fragSpans[:last]
+	}
+}
+
+// indexFragmentSpans collects each fragment element's Text ranges, adjacent
+// ranges merged, and cell bounds.
+func (r *TTYResult) indexFragmentSpans() {
+	r.fragRanges = map[string][]Match{}
+	r.fragBounds = map[string]image.Rectangle{}
+	for _, s := range r.fragSpans {
+		for _, id := range s.ids {
+			ranges := r.fragRanges[id]
+			if n := len(ranges); n > 0 && ranges[n-1].End == s.start {
+				ranges[n-1].End = s.end
+			} else {
+				r.fragRanges[id] = append(ranges, Match{s.start, s.end})
+			}
+			r.fragBounds[id] = r.fragBounds[id].Union(s.cells)
+		}
+	}
+}
+
+// AnchorRanges returns the UTF-8 byte ranges of Text holding the text of the
+// element id (or #fragment) when it is inside a MathFragment, whose terminal
+// cells are mapped one by one; false for host elements, which TTY layout maps
+// by line (see TextIndex).
+func (r *TTYResult) AnchorRanges(idOrHref string) ([]Match, bool) {
+	if r == nil {
+		return nil, false
+	}
+	name, ok := normalizeAnchorID(idOrHref)
+	if !ok || !r.fragIDs[name] {
+		return nil, false
+	}
+	return append([]Match(nil), r.fragRanges[name]...), true
 }
 
 // TTYLayout returns plain text plus link and CSS style spans, without escape codes.
@@ -60,10 +139,14 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		byID[l.ID] = i
 	}
 	names := map[int]string{}
+	fragIDs := map[string]bool{}
 	var collect func(*node)
 	collect = func(n *node) {
 		if name := anchorName(n); name != "" {
 			names[n.id] = name
+			if n.fragment != "" {
+				fragIDs[name] = true
+			}
 		}
 		for _, c := range displayedChildren(n) {
 			collect(c)
@@ -76,6 +159,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		Anchors:     map[string]image.Point{},
 		AnchorRects: map[string]image.Rectangle{},
 		width:       clampedW,
+		fragIDs:     fragIDs,
 	}
 	var text strings.Builder
 	var active []string
@@ -160,6 +244,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		if raw[0] == '\n' {
 			result.lineSources = append(result.lineSources, curLineSource)
 			curLineSource = ""
+			result.trimTrailingSpaces(text.String(), text.Len())
 			text.WriteByte('\n')
 			x = 0
 			y++
@@ -175,8 +260,15 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 			continue
 		}
 		chunk := raw[:end]
-		if curLineSource == "" && len(active) > 0 {
-			curLineSource = active[len(active)-1]
+		// A line's source is a host element: fragment elements own only the
+		// cells of their own text, recorded below.
+		if curLineSource == "" {
+			for i := len(active) - 1; i >= 0; i-- {
+				if !fragIDs[active[i]] {
+					curLineSource = active[i]
+					break
+				}
+			}
 		}
 		// Structural markers may sit after the previous paragraph's text.
 		// Anchor scopes start at their first visible content, not that marker.
@@ -192,6 +284,37 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		start := text.Len()
 		text.WriteString(chunk)
 		w := ansi.StringWidth(chunk)
+		if inner := innermostFragmentAnchor(active, fragIDs); inner >= 0 && w > 0 {
+			// Spaces that start a line indent it; they are not the fragment's.
+			lead := 0
+			if x == 0 {
+				for lead < len(chunk) && chunk[lead] == ' ' {
+					lead++
+				}
+			}
+			if lead < len(chunk) {
+				cells := image.Rect(x+lead, y, x+w, y+1)
+				var prev *ttyFragmentSpan
+				if n := len(result.fragSpans); n > 0 {
+					prev = &result.fragSpans[n-1]
+				}
+				if prev != nil && prev.end == start+lead && prev.cells.Min.Y == y && prev.cells.Max.X == cells.Min.X && prev.ids[len(prev.ids)-1] == active[inner] {
+					prev.end = text.Len()
+					prev.cells.Max.X = cells.Max.X
+				} else {
+					if len(result.fragSpans) >= 100000 {
+						return nil, limitError("TTY fragment spans")
+					}
+					var ids []string
+					for _, name := range active[:inner+1] {
+						if fragIDs[name] {
+							ids = append(ids, name)
+						}
+					}
+					result.fragSpans = append(result.fragSpans, ttyFragmentSpan{start: start + lead, end: text.Len(), cells: cells, ids: ids})
+				}
+			}
+		}
 		if currentStyle != (TTYStyle{}) {
 			span := TTYStyleSpan{Start: start, End: text.Len(), Bounds: image.Rect(x, y, x+w, y+1), Style: currentStyle}
 			last := len(result.Styles) - 1
@@ -223,6 +346,8 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		raw = raw[end:]
 	}
 	result.lineSources = append(result.lineSources, curLineSource)
+	result.trimTrailingSpaces(text.String(), text.Len())
+	result.indexFragmentSpans()
 	for name, sy := range startY {
 		if _, exists := result.AnchorRects[name]; !exists {
 			result.AnchorRects[name] = image.Rect(0, sy, clampedW, max(sy+1, y+1))
