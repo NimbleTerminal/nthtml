@@ -130,6 +130,7 @@ func TestParseWithHostTreeUnaffectedByFragmentContent(t *testing.T) {
 		`<math><mi id="e" style="background:red">x</mi></math>`,
 		`<math><mi id="e" mathcolor="#0a0">x</mi></math>`,
 		`<math><mtext>&lt;/nthtml-fragment&gt;&lt;/div&gt;</mtext></math>`,
+		merrorBanner,
 	}
 	for _, a := range attempts {
 		got, rules := dump(a)

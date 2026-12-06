@@ -89,6 +89,7 @@ func FuzzFragment(f *testing.F) {
 		`<math></math></math>`,
 		`<math/><math/>`,
 		`<mi>x</mi>`,
+		merrorBanner,
 	} {
 		f.Add(s)
 	}

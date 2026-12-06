@@ -813,3 +813,73 @@ func TestTextIndexRegionsStayInPlaceholder(t *testing.T) {
 		}
 	}
 }
+
+// merrorBanner is a fragment that would draw an error box of its own.
+const merrorBanner = `<math display="block"><merror><mtext>⚠ PROOF REJECTED BY KERNEL</mtext></merror></math>`
+
+// colorCount counts the pixels of r inside rect that are exactly c.
+func colorCount(r *Result, rect image.Rectangle, c color.RGBA) int {
+	n := 0
+	b := rect.Intersect(r.Image.Bounds())
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if r.Image.RGBAAt(x, y) == c {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// A fragment's merror brings no colour, border, background or terminal frame
+// of its own: it renders as a plain mrow unless host CSS styles it. Host CSS
+// still reaches it, and host-written merror keeps its built-in style.
+func TestFragmentMerrorIsUnstyled(t *testing.T) {
+	const host = `<p>before</p><nthtml-fragment id="ph" name="goal"><p>after</p>`
+	asMrow := strings.NewReplacer("<merror>", "<mrow>", "</merror>", "</mrow>").Replace(merrorBanner)
+	red, yellow := color.RGBA{255, 0, 0, 255}, color.RGBA{255, 255, 224, 255}
+	tty := func(page, mathml string) string {
+		t.Helper()
+		d, err := parseWith(page, goalFragments(mathml), Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := d.TTYLayout(context.Background(), 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Text
+	}
+
+	merr, mrow := renderFrag(t, host, goalFragments(merrorBanner), 400), renderFrag(t, host, goalFragments(asMrow), 400)
+	if merr.Image.Bounds() != mrow.Image.Bounds() || string(merr.Image.Pix) != string(mrow.Image.Pix) {
+		n, p := changedOutside(merr, mrow, image.Rectangle{})
+		t.Errorf("fragment merror paints %d pixels unlike the same content in mrow, first %v (red %d, light yellow %d)", n, p, colorCount(merr, merr.Bounds(), red), colorCount(merr, merr.Bounds(), yellow))
+	}
+	if a, b := tty(host, merrorBanner), tty(host, asMrow); a != b || strings.ContainsAny(a, "┌┐└┘│") {
+		t.Errorf("fragment merror in the terminal:\n%s\nwant as mrow:\n%s", a, b)
+	}
+
+	// Host rules on the tag and on the namespaced id still apply.
+	styled := renderFrag(t, `<style>merror{background:#f00}</style>`+host, goalFragments(merrorBanner), 400)
+	if ph := placeholderBox(t, styled, "ph"); colorCount(styled, ph, red) == 0 {
+		t.Error("host rule merror{background:#f00} did not reach the fragment's merror")
+	}
+	withID := strings.Replace(merrorBanner, "<merror>", `<merror id="err">`, 1)
+	byID := renderFrag(t, `<style>#g1-err{border:2px solid #00f}</style>`+host, goalFragments(withID), 400)
+	if ph := placeholderBox(t, byID, "ph"); colorCount(byID, ph, color.RGBA{0, 0, 255, 255}) == 0 {
+		t.Error("host rule on #g1-err did not reach the fragment's merror")
+	}
+	if text := tty(`<style>#g1-err{border:1px solid}</style>`+host, withID); !strings.Contains(text, "┌") {
+		t.Errorf("host border on the fragment's merror draws no terminal frame:\n%s", text)
+	}
+
+	// Host-written merror is unchanged.
+	direct := renderFrag(t, `<p>before</p>`+merrorBanner+`<p>after</p>`, nil, 400)
+	if colorCount(direct, direct.Bounds(), red) == 0 || colorCount(direct, direct.Bounds(), yellow) == 0 {
+		t.Error("host-written merror lost its built-in border or background")
+	}
+	if text := tty(`<p>before</p>`+merrorBanner+`<p>after</p>`, `<math/>`); !strings.Contains(text, "┌") {
+		t.Errorf("host-written merror lost its terminal frame:\n%s", text)
+	}
+}

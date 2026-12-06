@@ -235,6 +235,12 @@ func applyMathMLUARules(n *node, parent style, s *style, rawBW *[4]int, uaFontSi
 			s.mathStyle = "compact"
 		}
 	case "merror":
+		if n.fragment != "" {
+			// A MathFragment brings no styling of its own: its merror is a
+			// plain mrow (no border, background or terminal frame) unless
+			// host CSS styles it.
+			break
+		}
 		*rawBW = [4]int{1, 1, 1, 1}
 		s.borderStyle = [4]string{"solid", "solid", "solid", "solid"}
 		red := color.RGBA{255, 0, 0, 255}
