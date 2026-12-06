@@ -2251,6 +2251,9 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 		case "area", "base", "basefont", "datalist", "head", "link", "meta", "noembed", "noframes", "param", "rp", "script", "style", "template", "title", "colgroup", "col":
 			s.display = "none"
 		}
+		if n.fragmentHost {
+			fragmentHostDefaults(n, &s)
+		}
 		switch n.tag {
 		case "h1":
 			s.size = 32

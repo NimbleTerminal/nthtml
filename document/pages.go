@@ -23,6 +23,9 @@ func (r *Result) PageBreak(top, limit int) int {
 				continue
 			}
 			bounds := b.Bounds.Union(b.InkBounds)
+			if b.strictClip {
+				bounds = bounds.Intersect(b.Clip)
+			}
 			if bounds.Min.Y < y && y < bounds.Max.Y {
 				if bounds.Min.Y <= floor {
 					return limit

@@ -360,6 +360,7 @@ func (l *layout) placeInlineMath(n *node, x, y, basisW, parentH int, s style) (o
 		rootID = n.id
 	}
 	it := l.layoutMathElement(n, s, float64(basisW), pH, mathStretchConstraint{}, false)
+	l.noteFragmentBaseline(n, it)
 	l.emitMathItem(it, float64(x), float64(y), 1, rootID, float64(basisW), pH)
 	asc := int(math.Round(it.ascent))
 	desc := int(math.Round(it.descent))

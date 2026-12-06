@@ -22,6 +22,7 @@ type absoluteBox struct {
 	style  style
 	scope  *positionFrame
 	anchor int
+	frag   *fragmentClip // placeholder the box was queued in
 }
 
 func parseInset(v string) (cssLength, bool) {
@@ -103,7 +104,7 @@ func (l *layout) queueAbsolute(n *node, s style, x, y int) {
 	if s.fixed {
 		scope = l.rootFrame
 	}
-	l.absolute = append(l.absolute, absoluteBox{n, s, scope, index})
+	l.absolute = append(l.absolute, absoluteBox{n, s, scope, index, l.curFrag})
 }
 func (f *positionFrame) bounds(l *layout) image.Rectangle {
 	if f.op < 0 {
@@ -194,12 +195,16 @@ func (l *layout) placeAbsolute(job absoluteBox) {
 		y = cb.Min.Y + s.inset[0].offset(height)
 	}
 	first := len(l.ops)
-	previous := l.frame
-	l.frame = job.scope
+	previous, previousFrag := l.frame, l.curFrag
+	l.frame, l.curFrag = job.scope, job.frag
 	l.blockStyled(job.node, x, y, layoutWidth, height, s)
-	l.frame = previous
+	l.frame, l.curFrag = previous, previousFrag
 	if l.err != nil || first >= len(l.ops) {
 		return
+	}
+	// A box positioned from inside a fragment is still fragment content.
+	for i := first; job.frag != nil && i < len(l.ops); i++ {
+		l.ops[i].frag = job.frag
 	}
 	bounds := l.ops[first].box.Bounds
 	shift := image.Point{}

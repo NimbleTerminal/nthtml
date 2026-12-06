@@ -2,6 +2,7 @@ package nthtml
 
 import (
 	"image"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"nimbleterminal.dev/nthtml/document"
@@ -49,6 +50,14 @@ func (m *Model) setSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
 	}
 	if bounds.Empty() {
 		return nil, false
+	}
+	// AnchorBounds is the same union, less what a MathFragment placeholder
+	// clips away: a ring on fragment content stays inside the placeholder.
+	if !strings.HasPrefix(id, "#") {
+		var ok bool
+		if bounds, ok = m.result.AnchorBounds(id); !ok {
+			return nil, false
+		}
 	}
 	m.focusID = 0
 	m.pressedLink = 0

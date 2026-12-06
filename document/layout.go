@@ -34,7 +34,10 @@ type Box struct {
 	MathNodeID                           int
 	MathRootID                           int
 	hidden                               bool
-	Color                                color.RGBA
+	// strictClip makes Clip bound hit testing as well as paint: the box is
+	// inside a MathFragment placeholder.
+	strictClip bool
+	Color      color.RGBA
 }
 type Result struct {
 	rootStyles [2]rootStyleSnapshot
@@ -67,6 +70,10 @@ type operation struct {
 	owner      *positionFrame
 	box        Box
 	source     image.Image
+	// frag is the placeholder this op was laid out in; fragBox marks the
+	// placeholder's own box, whose padding box clips the rest.
+	frag    *fragmentClip
+	fragBox bool
 }
 type layout struct {
 	rootStyles                  [2]rootStyleSnapshot
@@ -78,6 +85,9 @@ type layout struct {
 	activeSource                string
 	activeHidden                bool
 	inMathEmit                  int
+	curFrag                     *fragmentClip // placeholder being laid out
+	hasFragments                bool
+	fragBaselines               map[*node]int
 	absolute                    []absoluteBox
 	diagramCount, diagramPixels int
 	iconCount                   int
@@ -278,6 +288,9 @@ func (d *Document) Render(ctx context.Context, o Options) (*Result, error) {
 	if l.err != nil {
 		return nil, l.err
 	}
+	if l.hasFragments {
+		l.clipFragments()
+	}
 	// Visible overflow contributes to the exported canvas, not normal flow.
 	for _, op := range l.ops {
 		h = max(h, op.box.paintBottom())
@@ -309,7 +322,9 @@ func (d *Document) Render(ctx context.Context, o Options) (*Result, error) {
 		result.Boxes = append(result.Boxes, b)
 		if b.Anchor != "" {
 			if _, exists := result.Anchors[b.Anchor]; !exists {
-				result.Anchors[b.Anchor] = b.Bounds.Min
+				if p, ok := anchorPoint(b); ok {
+					result.Anchors[b.Anchor] = p
+				}
 			}
 		}
 		if i, ok := linkIndex[b.LinkID]; ok && b.LinkID != 0 && !b.hidden {
@@ -396,6 +411,12 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 	}
 	profile := l.margins(n, s, w, parentHeight)
 	margin, padding, target := boxWidth(s, w)
+	if n.fragmentHost && s.display == "block" && !s.width.definite(w) && !s.maxWidth.definite(w) {
+		// A placeholder holds its whole formula, not only what fits the
+		// container: the clip would otherwise cut a formula wider than the
+		// pane, where the same MathML written directly overflows it.
+		target = max(target, l.fragmentWidth(n, s, w)-margin[1]-margin[3])
+	}
 	margin[0], margin[2] = profile.before, profile.after
 	extra := padding[1] + padding[3] + s.borderH()
 	x += margin[3]
@@ -451,6 +472,14 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 	start := y
 	opStart := len(l.ops)
 	l.add(Box{Tag: n.tag}, nil)
+	var frag *fragmentClip
+	if n.fragmentHost {
+		frag = &fragmentClip{border: s.bw}
+		l.hasFragments = true
+		previousFrag := l.curFrag
+		l.curFrag = frag
+		defer func() { l.curFrag = previousFrag }()
+	}
 	if s.position == "relative" || s.position == "absolute" || s.floatSide == "left" || s.floatSide == "right" {
 		previous := l.frame
 		zIdx := 0
@@ -521,7 +550,8 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 			firstOp := len(l.ops)
 			cy = l.block(child, cx+indent, cy, max(1, cw-indent), height, s)
 			for _, op := range l.ops[firstOp:] {
-				if op.box.Tag == "text" {
+				// Fragment text can sit anywhere; the marker follows host text.
+				if op.box.Tag == "text" && op.frag == nil {
 					markerY = op.box.Bounds.Min.Y
 					break
 				}
@@ -719,7 +749,9 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 			l.ops[opStart].source = l.renderBackgroundImage(w, cy-start, s)
 		}
 	}
-	if s.overflow == "hidden" || s.overflow == "clip" {
+	// A placeholder clips its fragment whatever its overflow; clipFragments
+	// later narrows the clip to where the placeholder finally lands.
+	if s.overflow == "hidden" || s.overflow == "clip" || frag != nil {
 		clip := image.Rect(x+s.bw[3], start+s.bw[0], x+w-s.bw[1], cy-s.bw[2])
 		if clip.Empty() {
 			clip = image.Rect(-1, -1, 0, 0)
@@ -733,6 +765,9 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 					inter = image.Rect(-1, -1, 0, 0)
 				}
 				l.ops[i].box.Clip = inter
+			}
+			if frag != nil {
+				l.ops[i].frag = frag
 			}
 		}
 	}
@@ -750,6 +785,10 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 		} else {
 			l.paintBorders(image.Rect(x, start, x+w, cy), s)
 		}
+	}
+	if frag != nil && opStart < len(l.ops) {
+		frag.ops = len(l.ops) - opStart
+		l.ops[opStart].frag, l.ops[opStart].fragBox = frag, true
 	}
 	if cy+margin[2] > l.pageHeightLimit() {
 		l.err = limitError("height")
@@ -868,13 +907,17 @@ func (l *layout) resolveInlineBlock(n *node, ib style, baseW int) (style, int) {
 		m, p := resolveEdges(ib.margin, baseW), resolveEdges(ib.padding, baseW)
 		avail := max(0, baseW-m[1]-m[3])
 		size := max(0, min(preferred, max(minimum, avail))-m[1]-m[3])
+		if n.fragmentHost && !ib.maxWidth.definite(baseW) {
+			// A placeholder holds its whole formula, not the line width.
+			size = max(0, l.fragmentWidth(n, ib, baseW)-m[1]-m[3])
+		}
 		if !ib.borderBox {
 			size = max(0, size-p[1]-p[3]-ib.borderH())
 		}
 		ib.width = px(size)
 	}
 	widthBasis := baseW
-	if (isControl(n) || placeholderSizeKnown(n)) && ib.width.definite(baseW) {
+	if (isControl(n) || placeholderSizeKnown(n) || n.fragmentHost) && ib.width.definite(baseW) {
 		m, p := resolveEdges(ib.margin, baseW), resolveEdges(ib.padding, baseW)
 		outer := ib.width.resolve(baseW, 16384)
 		if !ib.borderBox {
@@ -916,8 +959,12 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 		minX, maxX := px, px
 		hasSpanBox := false
 		for i := max(sp.startOp, lineStart); i < len(l.ops); i++ {
-			b := l.ops[i].box
-			if b.Tag == "text" || b.Tag == "img" {
+			op := &l.ops[i]
+			if op.frag != nil && !op.fragBox {
+				continue // fragment content counts as its placeholder's box
+			}
+			b := op.box
+			if b.Tag == "text" || b.Tag == "img" || op.fragBox {
 				if !hasSpanBox {
 					minX, maxX = b.Bounds.Min.X, b.Bounds.Max.X
 					hasSpanBox = true
@@ -1057,7 +1104,10 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 		} else if wrapped && s.align == "justify" && used < w {
 			var textOps []int
 			for i := lineStart; i < len(l.ops); i++ {
-				if l.ops[i].owner == l.frame && l.ops[i].box.Tag == "text" {
+				// A placeholder spreads as one unit: its text neither moves
+				// alone nor counts as a gap.
+				op := &l.ops[i]
+				if op.owner == l.frame && (op.fragBox || op.frag == nil && op.box.Tag == "text") {
 					textOps = append(textOps, i)
 				}
 			}
@@ -1066,7 +1116,16 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 				gaps := len(textOps) - 1
 				for idx := 1; idx < len(textOps); idx++ {
 					dx := spare * idx / gaps
-					l.ops[textOps[idx]].box.translate(image.Pt(dx, 0))
+					i := textOps[idx]
+					end := i + 1
+					if l.ops[i].fragBox {
+						end = min(len(l.ops), i+l.ops[i].frag.ops)
+					}
+					for j := i; j < end; j++ {
+						if l.ops[j].owner == l.frame {
+							l.ops[j].box.translate(image.Pt(dx, 0))
+						}
+					}
 				}
 			}
 		}
@@ -1390,6 +1449,12 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 						ibDesc = (endY - y) - ibAsc
 						break
 					}
+				}
+				if n.fragmentHost {
+					// Its formula sits on the baseline, as inline math does.
+					ibAsc = l.fragmentBaseline(n, startOp, y, endY)
+					ibDesc = (endY - y) - ibAsc
+					hasLineMath = true
 				}
 				lineItems = append(lineItems, lineItemSpan{
 					startOp: startOp,

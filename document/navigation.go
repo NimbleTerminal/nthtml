@@ -21,6 +21,9 @@ type TextRun struct {
 	Bounds     image.Rectangle
 	CharX      []int
 	SourceID   string
+	// clip, when set, is the placeholder box a fragment run is confined to:
+	// the run is hit only by an area that touches it.
+	clip image.Rectangle
 }
 
 // SourceScope describes a visible identified HTML element in document order,
@@ -194,11 +197,7 @@ func (r *Result) AnchorBounds(idOrHref string) (image.Rectangle, bool) {
 	var out image.Rectangle
 	for _, b := range r.Boxes {
 		if b.Anchor == name || b.SourceID == name {
-			rect := b.Bounds
-			if rect.Empty() {
-				rect = b.InkBounds
-			}
-			if !rect.Empty() {
+			if rect := visibleBounds(b); !rect.Empty() {
 				out = out.Union(rect)
 			}
 		}
@@ -301,31 +300,77 @@ func (r *Result) TextIndex() *TextIndex {
 		if b.hidden || b.Tag != "text" || b.Text == "" {
 			continue
 		}
-		if text.Len() > 0 {
-			text.WriteString(b.TextPrefix)
-		}
-		start := text.Len()
 		clean := strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) && r != '\n' && r != '\t' {
 				return -1
 			}
 			return r
 		}, b.Text)
-		text.WriteString(clean)
 		bounds := b.Bounds
 		if bounds.Empty() {
 			bounds = b.InkBounds
 		}
+		charX := measureRunCharX(l, b, clean, bounds)
+		var clip image.Rectangle
+		if b.strictClip {
+			// Fragment text keeps only what its placeholder shows, so
+			// what is clipped away is neither searched nor hit.
+			var ok bool
+			if clean, charX, bounds, ok = visibleText(clean, charX, bounds, visibleBounds(b)); !ok {
+				continue
+			}
+			clip = b.Clip
+		}
+		if text.Len() > 0 {
+			text.WriteString(b.TextPrefix)
+		}
+		start := text.Len()
+		text.WriteString(clean)
 		out.Runs = append(out.Runs, TextRun{
 			Start:    start,
 			End:      text.Len(),
 			Bounds:   bounds,
-			CharX:    measureRunCharX(l, b, clean, bounds),
+			CharX:    charX,
 			SourceID: b.SourceID,
+			clip:     clip,
 		})
 	}
 	out.Text = text.String()
 	return out
+}
+
+// visibleText trims the text of a run laid out in bounds, with character
+// right edges charX, to the characters whose advance shows in vis, and
+// returns them with their edges and vis as the run's bounds; false when no
+// character shows.
+func visibleText(clean string, charX []int, bounds, vis image.Rectangle) (string, []int, image.Rectangle, bool) {
+	if vis.Empty() {
+		return "", nil, vis, false
+	}
+	lo, hi, first, last := -1, -1, 0, 0
+	prev, i := bounds.Min.X, 0
+	for off, r := range clean {
+		x := prev
+		if i < len(charX) {
+			x = charX[i]
+		}
+		if max(prev, x) > vis.Min.X && min(prev, x) < vis.Max.X {
+			if lo < 0 {
+				lo, first = off, i
+			}
+			hi, last = off+utf8.RuneLen(r), i
+		}
+		prev = x
+		i++
+	}
+	if lo < 0 {
+		return "", nil, vis, false
+	}
+	kept := make([]int, 0, last-first+1)
+	for _, x := range charX[first:min(len(charX), last+1)] {
+		kept = append(kept, min(vis.Max.X, max(vis.Min.X, x)))
+	}
+	return clean[lo:hi], kept, vis, true
 }
 
 func measureRunCharX(l *layout, b Box, clean string, bounds image.Rectangle) []int {
@@ -503,6 +548,9 @@ func (t *TextIndex) Regions(start, end int) []image.Rectangle {
 			rect.Min.X = minX
 			rect.Max.X = max(minX+1, maxX)
 		}
+		if !run.clip.Empty() {
+			rect = rect.Intersect(run.clip)
+		}
 		if !rect.Empty() {
 			regions = append(regions, rect)
 		}
@@ -519,6 +567,9 @@ func (t *TextIndex) Hit(area image.Rectangle) (Match, bool) {
 	best := -1
 	distance := int(^uint(0) >> 1)
 	for i, run := range t.Runs {
+		if !run.clip.Empty() && !area.Overlaps(run.clip) {
+			continue // fragment text is hit only inside its placeholder
+		}
 		dx := max(0, run.Bounds.Min.X-area.Max.X+1, area.Min.X-run.Bounds.Max.X+1)
 		dy := max(0, run.Bounds.Min.Y-area.Max.Y+1, area.Min.Y-run.Bounds.Max.Y+1)
 		d := dy*100000 + dx
@@ -556,18 +607,28 @@ func (t *TextIndex) Hit(area image.Rectangle) (Match, bool) {
 // SourceAt returns the HTML element SourceID owning the text run at or nearest
 // UTF-8 byte offset.
 func (t *TextIndex) SourceAt(offset int) (string, bool) {
+	return t.sourceAt(offset, image.Rectangle{})
+}
+
+// sourceAt is SourceAt for a hit on area: when area is set, a fragment run
+// whose placeholder area does not touch owns no offset, so a hit beside a
+// placeholder never resolves to the fragment text next to it in Text.
+func (t *TextIndex) sourceAt(offset int, area image.Rectangle) (string, bool) {
 	if t == nil || len(t.Runs) == 0 {
 		return "", false
 	}
+	eligible := func(run TextRun) bool {
+		return run.SourceID != "" && (area.Empty() || run.clip.Empty() || area.Overlaps(run.clip))
+	}
 	for _, run := range t.Runs {
-		if offset >= run.Start && offset < run.End && run.SourceID != "" {
+		if offset >= run.Start && offset < run.End && eligible(run) {
 			return run.SourceID, true
 		}
 	}
 	best := ""
 	bestDist := int(^uint(0) >> 1)
 	for _, run := range t.Runs {
-		if run.SourceID == "" {
+		if !eligible(run) {
 			continue
 		}
 		d := 0
@@ -591,5 +652,5 @@ func (t *TextIndex) HitSource(area image.Rectangle) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return t.SourceAt(hit.Start)
+	return t.sourceAt(hit.Start, area)
 }
