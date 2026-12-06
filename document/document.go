@@ -140,6 +140,7 @@ type node struct {
 	pseudo        string
 	svg           string
 	fragment      string
+	fragmentHost  bool
 	id            int
 	tag, text     string
 	attrs         map[string]string
@@ -250,7 +251,24 @@ func limits(l Limits) (Limits, error) {
 // Parse accepts HTML fragments and tolerates unmatched tags. It uses a bounded
 // token stack rather than browser tree repair. Script contents are never run.
 func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
-	l, err := limits(budget)
+	return ParseWith(ctx, r, ParseOptions{Limits: budget})
+}
+
+// ParseOptions configures ParseWith.
+type ParseOptions struct {
+	Limits Limits
+	// Fragments maps the name of an <nthtml-fragment name="..."> placeholder to
+	// the untrusted MathML spliced in its place. A nil map leaves placeholders
+	// as ordinary unknown elements; a non-nil map, even an empty one, turns
+	// them into void elements that must each name an entry, once.
+	Fragments map[string]MathFragment
+}
+
+// ParseWith is Parse with MathML fragments. Fragment bytes never pass through
+// the host tokenizer, and fragments share the host's byte, node and depth
+// limits. Every fragment failure is a *FragmentError satisfying ErrFragment.
+func ParseWith(ctx context.Context, r io.Reader, o ParseOptions) (*Document, error) {
+	l, err := limits(o.Limits)
 	if err != nil {
 		return nil, err
 	}
@@ -265,9 +283,14 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 	if len(data) >= 3 && data[0] == 0xef && data[1] == 0xbb && data[2] == 0xbf {
 		data = data[3:]
 	}
+	prefixes, err := fragmentPrefixes(o.Fragments)
+	if err != nil {
+		return nil, err
+	}
+	budget := &parseBudget{bytes: len(data), limits: l}
+	used := map[string]bool{}
 	root := &node{tag: "document"}
 	stack := []*node{root}
-	count := 0
 	z := html.NewTokenizer(strings.NewReader(string(data)))
 	z.SetMaxBuf(l.Bytes)
 	for {
@@ -286,8 +309,8 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 		parent := stack[len(stack)-1]
 		switch tt {
 		case html.StartTagToken, html.SelfClosingTagToken:
-			count++
-			if count > l.Nodes {
+			budget.nodes++
+			if budget.nodes > l.Nodes {
 				return nil, limitError(fmt.Sprintf("more than %d nodes", l.Nodes))
 			}
 			inMath := false
@@ -326,11 +349,19 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 					}
 				}
 			}
-			n := &node{mathNS: inMath, parent: parent, id: count, tag: t.Data, attrs: map[string]string{}}
+			n := &node{mathNS: inMath, parent: parent, id: budget.nodes, tag: t.Data, attrs: map[string]string{}}
 			for _, a := range t.Attr {
 				n.attrs[a.Key] = a.Val
 			}
 			parent.children = append(parent.children, n)
+			if o.Fragments != nil && t.Data == fragmentTag && !inMath && !parent.mathNS {
+				// Void, host-owned placeholder; its only child is the fragment root.
+				// Depth counts the placeholder as one level, as if it were pushed.
+				if err := spliceFragment(ctx, n, o.Fragments, used, budget, len(stack)+1); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			if n.tag == "svg" {
 				n.mathNS = false
 				var source strings.Builder
@@ -349,8 +380,8 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 					}
 					source.Write(z.Raw())
 					_ = z.Token()
-					count++
-					if count > l.Nodes || source.Len() > maxSVGBytes {
+					budget.nodes++
+					if budget.nodes > l.Nodes || source.Len() > maxSVGBytes {
 						return nil, limitError("SVG input")
 					}
 					if kind == html.StartTagToken {
@@ -381,12 +412,15 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 				}
 			}
 		case html.TextToken:
-			count++
-			if count > l.Nodes {
+			budget.nodes++
+			if budget.nodes > l.Nodes {
 				return nil, limitError(fmt.Sprintf("more than %d nodes", l.Nodes))
 			}
 			parent.children = append(parent.children, &node{parent: parent, text: t.Data})
 		}
+	}
+	if err := checkHostIDs(root, prefixes); err != nil {
+		return nil, err
 	}
 	normalizeDetails(root)
 	d := &Document{root: root, limits: l, state: RenderState{Media: (MediaPreferences{}).normalized()}}
@@ -423,7 +457,7 @@ func Parse(ctx context.Context, r io.Reader, budget Limits) (*Document, error) {
 			d.hasMedia = true
 		}
 	}
-	d.nodeSeq = count
+	d.nodeSeq = budget.nodes
 	for _, r := range d.rules {
 		if len(r.media) > 0 {
 			d.hasMedia = true
@@ -660,14 +694,16 @@ func (d *Document) forInteraction(ctx context.Context, width int, scheme, hover 
 			return nil
 		}
 		c := &node{
-			mathNS:      n.mathNS,
-			parent:      parent,
-			id:          n.id,
-			tag:         n.tag,
-			text:        n.text,
-			svg:         n.svg,
-			attrs:       n.attrs,
-			popoverOpen: hasAttr(n, "popover") && openPopovers[n.attrs["id"]] && n.attrs["id"] != "",
+			mathNS:       n.mathNS,
+			parent:       parent,
+			id:           n.id,
+			tag:          n.tag,
+			text:         n.text,
+			svg:          n.svg,
+			attrs:        n.attrs,
+			popoverOpen:  hasAttr(n, "popover") && openPopovers[n.attrs["id"]] && n.attrs["id"] != "",
+			fragment:     n.fragment,
+			fragmentHost: n.fragmentHost,
 		}
 		for _, ch := range n.children {
 			if ch.pseudo != "" {

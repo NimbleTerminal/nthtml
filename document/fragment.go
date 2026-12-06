@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -242,4 +243,93 @@ func parseMathFragment(ctx context.Context, name string, f MathFragment, b *pars
 		root.attrs["display"] = f.Display
 	}
 	return root, nil
+}
+
+// fragmentTag is the placeholder element ParseWith replaces with a fragment.
+const fragmentTag = "nthtml-fragment"
+
+// fragmentPrefixes validates every IDPrefix up front, used or not, and returns
+// the prefix to fragment name table. Two prefixes where one starts the other,
+// equal ones included, are rejected, naming the later fragment in sorted name
+// order.
+func fragmentPrefixes(frags map[string]MathFragment) (map[string]string, error) {
+	names := make([]string, 0, len(frags))
+	for name := range frags {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	owner := make(map[string]string, len(frags))
+	covered := map[string]bool{} // every prefix of every earlier prefix
+	for _, name := range names {
+		p := frags[name].IDPrefix
+		if !validFragmentPrefix(p) {
+			return nil, &FragmentError{Name: name, Err: fmt.Errorf("invalid id prefix %q", p)}
+		}
+		conflict := covered[p]
+		for i := 1; i < len(p) && !conflict; i++ {
+			_, conflict = owner[p[:i]]
+		}
+		if conflict {
+			return nil, &FragmentError{Name: name, Err: fmt.Errorf("id prefix %q overlaps the id prefix of another fragment", p)}
+		}
+		owner[p] = name
+		for i := 1; i <= len(p); i++ {
+			covered[p[:i]] = true
+		}
+	}
+	return owner, nil
+}
+
+// checkHostIDs fails if any host element, placeholders included, has an id
+// starting with a fragment's prefix. Fragment content is not host content.
+func checkHostIDs(root *node, prefixes map[string]string) error {
+	if len(prefixes) == 0 {
+		return nil
+	}
+	var walk func(*node) error
+	walk = func(n *node) error {
+		if id := n.attrs["id"]; id != "" {
+			for i := 1; i <= len(id) && i <= fragmentMaxPrefix; i++ {
+				if name, ok := prefixes[id[:i]]; ok {
+					return &FragmentError{Name: name, Err: fmt.Errorf("host id %q starts with the id prefix %q", id, id[:i])}
+				}
+			}
+		}
+		if n.fragmentHost {
+			return nil
+		}
+		for _, c := range n.children {
+			if err := walk(c); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(root)
+}
+
+// spliceFragment parses the fragment named by the placeholder n and makes its
+// root the placeholder's only child. depth is the nesting depth of the first
+// fragment element, in the units parseMathFragment checks.
+func spliceFragment(ctx context.Context, n *node, frags map[string]MathFragment, used map[string]bool, b *parseBudget, depth int) error {
+	n.fragmentHost = true
+	name := n.attrs["name"]
+	if name == "" {
+		return &FragmentError{Err: errors.New("placeholder has no name")}
+	}
+	f, ok := frags[name]
+	if !ok {
+		return &FragmentError{Name: name, Err: errors.New("no fragment with this name was supplied")}
+	}
+	if used[name] {
+		return &FragmentError{Name: name, Err: errors.New("fragment is used by more than one placeholder")}
+	}
+	used[name] = true
+	root, err := parseMathFragment(ctx, name, f, b, depth)
+	if err != nil {
+		return err
+	}
+	root.parent = n
+	n.children = []*node{root}
+	return nil
 }

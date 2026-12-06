@@ -29,6 +29,9 @@ type SourceScope struct {
 	ID       string
 	ParentID string
 	Tag      string
+	// Fragment names the MathFragment the element came from, or "" for host
+	// elements.
+	Fragment string
 }
 
 // TextIndex is a layout-specific text snapshot. Typeset runs are words or
@@ -93,7 +96,7 @@ func (d *Document) Sources(ctx context.Context) ([]SourceScope, error) {
 		curParent := parentID
 		if id := anchorName(n); id != "" && !seen[id] {
 			seen[id] = true
-			out = append(out, SourceScope{ID: id, ParentID: parentID, Tag: n.tag})
+			out = append(out, SourceScope{ID: id, ParentID: parentID, Tag: n.tag, Fragment: n.fragment})
 			curParent = id
 		}
 		for _, c := range displayedChildren(n) {
