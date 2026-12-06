@@ -3387,6 +3387,11 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 		// MathML Core §2.2.2: float does not apply to children of math layout containers.
 		s.floatSide = "none"
 	}
+	if n.fragmentHost {
+		// After the author cascade: no host rule may make a placeholder
+		// boxless, as its box is what clips the fragment.
+		s.display = fragmentHostDisplay(s.display)
+	}
 	if s.position == "relative" && s.display == "inline" && n.tag != "img" {
 		s.position = "static"
 	}

@@ -64,13 +64,20 @@ func box(t *testing.T, r *Result, id string) image.Rectangle {
 // the tests that use it give placeholders no border.
 func placeholderBox(t *testing.T, r *Result, id string) image.Rectangle {
 	t.Helper()
+	b, ok := findPlaceholderBox(r, id)
+	if !ok {
+		t.Fatalf("no %s box with id %q", fragmentTag, id)
+	}
+	return b
+}
+
+func findPlaceholderBox(r *Result, id string) (image.Rectangle, bool) {
 	for _, b := range r.Boxes {
 		if b.Tag == fragmentTag && b.Anchor == id {
-			return b.Bounds
+			return b.Bounds, true
 		}
 	}
-	t.Fatalf("no %s box with id %q", fragmentTag, id)
-	return image.Rectangle{}
+	return image.Rectangle{}, false
 }
 
 func pixelAt(r *Result, p image.Point) color.RGBA {
@@ -121,6 +128,9 @@ func checkNoHitsOutside(t *testing.T, r *Result, ph image.Rectangle, sourceStep 
 	t.Helper()
 	const prefix = "g1-"
 	area := ph.Inset(-100)
+	if ph.Empty() {
+		area = r.Bounds().Inset(-100) // no placeholder box: nothing may hit
+	}
 	idx := r.TextIndex()
 	for y := area.Min.Y; y < area.Max.Y; y += 2 {
 		for x := area.Min.X; x < area.Max.X; x += 2 {
@@ -271,40 +281,46 @@ func TestFragmentDefaultPaddingKeepsOrdinaryInk(t *testing.T) {
 		}
 		return out
 	}
-	for _, tc := range []struct{ name, mathml, empty string }{
+	cases := []struct{ name, mathml, empty string }{
 		{"italic", `<math><mi>f</mi><mo>+</mo><mi>j</mi></math>`, `<math></math>`},
 		{"large operator", `<math display="block"><mo>∑</mo></math>`, `<math display="block"></math>`},
 		{"radical", `<math><msqrt><mi>x</mi></msqrt></math>`, `<math></math>`},
-		// Overhangs that 1px of padding would cut, measured for
-		// FragmentDefaultPadding at 16px: italic W and Y, script W.
-		{"widest overhang", `<math><mi>W</mi><mo>,</mo><mi>Y</mi></math>`, `<math></math>`},
-		{"widest overhang W", `<math><mi>W</mi></math>`, `<math></math>`},
-		{"widest overhang Y", `<math><mi>Y</mi></math>`, `<math></math>`},
-		{"widest overhang script W", `<math><mi mathvariant="script">W</mi></math>`, `<math></math>`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			// The room around the formula keeps the page edge from cutting ink.
-			const w, page = 200, `<div style="padding:16px">%s</div>`
-			frag := ink(t, renderFrag(t, fmt.Sprintf(page, `<nthtml-fragment name="goal">`), goalFragments(tc.mathml), w), renderFrag(t, fmt.Sprintf(page, `<nthtml-fragment name="goal">`), goalFragments(tc.empty), w))
-			direct := ink(t, renderFrag(t, fmt.Sprintf(page, tc.mathml), nil, w), renderFrag(t, fmt.Sprintf(page, tc.empty), nil, w))
-			if len(direct) == 0 {
-				t.Fatal("direct MathML painted nothing")
-			}
-			missing, extra := 0, 0
-			for p, c := range direct {
-				if frag[p] != c {
-					missing++
+	}
+	// The widest overhangs measured for FragmentDefaultPadding: these lose
+	// ink at some size under any smaller padding.
+	for _, v := range []string{"", ` mathvariant="bold-italic"`, ` mathvariant="script"`, ` mathvariant="bold-script"`, ` mathvariant="fraktur"`} {
+		for _, c := range "WY" {
+			cases = append(cases, struct{ name, mathml, empty string }{fmt.Sprintf("%c%s", c, v), fmt.Sprintf(`<math><mi%s>%c</mi></math>`, v, c), `<math></math>`})
+		}
+	}
+	for _, size := range []int{8, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 32, 48} {
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("%dpx/%s", size, tc.name), func(t *testing.T) {
+				// The room around the formula keeps the page edge from
+				// cutting ink.
+				page := fmt.Sprintf(`<div style="padding:24px;font-size:%dpx">%%s</div>`, size)
+				const w = 300
+				frag := ink(t, renderFrag(t, fmt.Sprintf(page, `<nthtml-fragment name="goal">`), goalFragments(tc.mathml), w), renderFrag(t, fmt.Sprintf(page, `<nthtml-fragment name="goal">`), goalFragments(tc.empty), w))
+				direct := ink(t, renderFrag(t, fmt.Sprintf(page, tc.mathml), nil, w), renderFrag(t, fmt.Sprintf(page, tc.empty), nil, w))
+				if len(direct) == 0 {
+					t.Fatal("direct MathML painted nothing")
 				}
-			}
-			for p := range frag {
-				if _, ok := direct[p]; !ok {
-					extra++
+				missing, extra := 0, 0
+				for p, c := range direct {
+					if frag[p] != c {
+						missing++
+					}
 				}
-			}
-			if missing > 0 || extra > 0 {
-				t.Errorf("fragment ink differs from direct MathML: %d of %d pixels missing or changed, %d extra", missing, len(direct), extra)
-			}
-		})
+				for p := range frag {
+					if _, ok := direct[p]; !ok {
+						extra++
+					}
+				}
+				if missing > 0 || extra > 0 {
+					t.Errorf("fragment ink differs from direct MathML: %d of %d pixels missing or changed, %d extra", missing, len(direct), extra)
+				}
+			})
+		}
 	}
 }
 
@@ -607,6 +623,74 @@ func TestFragmentClipUnderHostLayout(t *testing.T) {
 			}
 			checkNoHitsOutside(t, spoof, ph, 12, "g1-p", "g1-s")
 		})
+	}
+}
+
+// No host rule on the placeholder itself can turn the clip off: whatever its
+// display, position, float or visibility, either it makes a box that clips
+// the fragment, or nothing of the fragment shows or is hit.
+func TestFragmentClipUnderPlaceholderCSS(t *testing.T) {
+	const page = `<style>.badge{background:#0a0;color:#fff} %s</style>
+<p><span class="badge" id="b1">verified verified verified</span></p>
+<p style="padding-left:100px" id="mid">x %s y</p>
+<p><span class="badge" id="b2">verified verified verified</span></p>`
+	const plain = `<nthtml-fragment id="ph" name="goal">`
+	rules := []string{
+		// Every display value the engine parses, keywords included, and
+		// values it does not parse.
+		"display:inline", "display:contents", "display:inline math", "display:math", "display:block math",
+		"display:inline flow", "display:block flow", "display:flow-root", "display:ruby", "display:run-in",
+		"display:list-item", "display:block", "display:inline-block", "display:flex", "display:inline-flex",
+		"display:grid", "display:inline-grid", "display:table", "display:inline-table", "display:table-row",
+		"display:table-cell", "display:table-row-group", "display:table-header-group", "display:table-column",
+		"display:table-caption", "display:-webkit-box", "display:-webkit-inline-box", "display:block table",
+		"display:inline table", "display:inline flex", "display:inline grid", "display:initial", "display:unset",
+		"display:revert", "display:inherit", "display:bogus", "display:none",
+		// Positioning, floats and visibility, alone and with an inline display.
+		"position:static", "position:relative;top:9px;left:-30px", "position:absolute;top:0;left:0",
+		"position:fixed;top:0;left:0", "position:sticky;top:0", "position:absolute;display:inline",
+		"position:relative;display:inline;top:-40px", "float:left", "float:right", "float:left;display:contents",
+		"visibility:hidden", "visibility:collapse", "opacity:0", "z-index:-1;position:relative",
+		"transform:translateX(100%)", "position:absolute;transform:translateX(100%)", "content-visibility:hidden",
+		"overflow:visible", "overflow:scroll", "-webkit-line-clamp:1", "white-space:pre",
+	}
+	type variant struct{ name, css, markup string }
+	var variants []variant
+	for _, r := range rules {
+		css := "#ph{" + r + "}"
+		if strings.Contains(r, "flex") || strings.Contains(r, "grid") {
+			// The formula becomes a flex or grid item, blockified to a
+			// block rather than block math, so its phantom sizes the
+			// placeholder differently; a fixed size keeps the pages alike.
+			css = "#ph{" + r + ";width:120px;height:30px}"
+		}
+		variants = append(variants, variant{r, css, plain})
+	}
+	variants = append(variants,
+		// inherit from an inline parent.
+		variant{"display:inherit in span", "#ph{display:inherit}", `<span>a ` + plain + ` b</span>`},
+		variant{"hidden attribute", "", `<nthtml-fragment id="ph" name="goal" hidden>`},
+		// The placeholder as a pseudo-element host.
+		variant{"::before block", `#ph::before{content:"X";display:block}`, plain},
+		variant{"::after absolute", `#ph::after{content:"Y";position:absolute;top:0;left:0}`, plain},
+		variant{"::before inline display", `#ph{display:inline} #ph::before{content:"X"}`, plain},
+	)
+	for _, v := range variants {
+		for _, i := range []int{0, 2, 3, 4, 6} {
+			m := spoofFragments[i]
+			t.Run(fmt.Sprintf("%s/%d", v.name, i), func(t *testing.T) {
+				host := fmt.Sprintf(page, v.css, v.markup)
+				spoof, ghost := renderFrag(t, host, goalFragments(m), 400), renderFrag(t, host, goalFragments(phantom(m)), 400)
+				if _, ok := findPlaceholderBox(spoof, "ph"); ok {
+					checkSameHostLayout(t, spoof, ghost, "b1", "b2")
+					return
+				}
+				if n, p := changedOutside(spoof, ghost, image.Rectangle{}); n > 0 {
+					t.Errorf("no placeholder box, yet %d pixels changed, first %v", n, p)
+				}
+				checkNoHitsOutside(t, spoof, image.Rectangle{}, 12, "g1-p", "g1-s")
+			})
+		}
 	}
 }
 

@@ -8,12 +8,16 @@ import (
 // FragmentDefaultPadding is the padding nthtml's built-in stylesheet gives an
 // <nthtml-fragment> placeholder that holds a MathFragment. Everything the
 // fragment paints, and everything in it that can be hit, is clipped to the
-// placeholder's padding box; this padding covers the largest ink overhang of
-// the embedded math font (italic letters, large operators, radicals), so a
-// formula with no host CSS paints the same ink as when written directly.
-// Host CSS overrides it, to zero included; a host that draws decoration
-// inside a fragment adds padding to match.
-const FragmentDefaultPadding = "0.15em"
+// placeholder's padding box. This padding is the smallest multiple of 0.05em
+// that, after em lengths are truncated to whole pixels, covers the ink
+// overhang of the embedded math font at every font size measured, 6px to
+// 24px and 28, 32, 40, 48, 56, 64, 72 and 96px: there, a formula of italic,
+// bold-italic, script, bold-script or fraktur letters, Greek letters, large
+// operators (with limits and scripts) or radicals, with no host CSS on the
+// placeholder, paints in Render's image the same pixels as the same MathML
+// written directly. Host CSS overrides it, to zero included; a host that
+// draws decoration inside a fragment adds padding to match.
+const FragmentDefaultPadding = "0.2em"
 
 var fragmentPadding, _ = parseLength(FragmentDefaultPadding, false, false)
 
@@ -26,6 +30,24 @@ func fragmentHostDefaults(n *node, s *style) {
 		s.display = "block"
 	}
 	s.padding = [4]cssLength{fragmentPadding, fragmentPadding, fragmentPadding, fragmentPadding}
+}
+
+// fragmentHostDisplay is the display a placeholder takes whatever display the
+// host gives it. The fragment's clip is applied by blockStyled, so the
+// placeholder must be laid out as a box by blockStyled in every context:
+// block, table-row, table-cell, table, flex and grid are block-level boxes
+// (flex and grid items are blockified; table parents never lay out a
+// placeholder, as they pick rows and cells by tag), inline-block,
+// inline-flex, inline-grid and inline-table are atomic inline boxes. Every
+// other value, inline (which contents, inline math, inline flow, initial and
+// unset compute to) and any value added later, becomes inline-block; none
+// stays none.
+func fragmentHostDisplay(d string) string {
+	switch d {
+	case "none", "block", "table-row", "table-cell", "table", "flex", "grid", "inline-block", "inline-flex", "inline-grid", "inline-table":
+		return d
+	}
+	return "inline-block"
 }
 
 // fragmentRoot is the <math> root a placeholder holds.

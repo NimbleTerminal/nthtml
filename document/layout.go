@@ -1240,6 +1240,10 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 		}
 		if n.tag != "" {
 			st = computed
+			if n.fragmentHost && (st.display == "inline" || st.display == "inline math") {
+				// Never laid out without a box: the box clips the fragment.
+				st.display = "inline-block"
+			}
 			if st.position == "absolute" {
 				l.queueAbsolute(n, st, px, y)
 				return
