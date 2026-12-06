@@ -2,12 +2,14 @@ package document
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // spoofFragments try to paint, or be hit, outside their placeholder: negative
@@ -881,5 +883,124 @@ func TestFragmentMerrorIsUnstyled(t *testing.T) {
 	}
 	if text := tty(`<p>before</p>`+merrorBanner+`<p>after</p>`, `<math/>`); !strings.Contains(text, "┌") {
 		t.Errorf("host-written merror lost its terminal frame:\n%s", text)
+	}
+}
+
+// nestedMath wraps leaf in n copies of open and close inside <math>.
+func nestedMath(open, close, leaf string, n int) string {
+	return "<math>" + strings.Repeat(open, n) + leaf + strings.Repeat(close, n) + "</math>"
+}
+
+// A small fragment of deeply nested MathML, inside the default nesting limit,
+// lays out quickly, or fails with ErrLimit: each level lays out its children
+// once, not once per enclosing level. Where nesting changes nothing on the
+// page, the page equals the one with the unnested formula.
+func TestFragmentNestedMathCompletesQuickly(t *testing.T) {
+	const host = `<p>a <nthtml-fragment id="ph" name="goal"> b</p>`
+	const depth = 58 // the placeholder and <math> make 60 levels of the default 64
+	bound := 2 * time.Second * raceSlowdown
+	x := `<mi>x</mi>`
+	type tc struct {
+		name, mathml, same string
+	}
+	cases := []tc{
+		{"mrow", nestedMath("<mrow>", "</mrow>", x, depth), "<math>" + x + "</math>"},
+		{"mstyle", nestedMath("<mstyle>", "</mstyle>", x, depth), "<math>" + x + "</math>"},
+		{"mpadded", nestedMath("<mpadded>", "</mpadded>", x, depth), "<math>" + x + "</math>"},
+		{"merror", nestedMath("<merror>", "</merror>", x, depth), "<math>" + x + "</math>"},
+		{"mphantom", nestedMath("<mphantom>", "</mphantom>", x, depth), "<math><mphantom>" + x + "</mphantom></math>"},
+		{"mrow around mo", nestedMath("<mrow>", "</mrow>", `<mo stretchy="true">(</mo>`, depth), ""},
+		{"stretchy fences", nestedMath(`<mrow><mo>(</mo>`, `<mo>)</mo></mrow>`, `<mfrac><mi>a</mi><mi>b</mi></mfrac>`, depth-1), ""},
+		{"space-like siblings", nestedMath(`<mrow><mtext> </mtext>`, `</mrow>`, `<mo>+</mo>`, depth), ""},
+		{"accents", nestedMath(`<mover accent="true">`, `<mo>^</mo></mover>`, x, depth), ""},
+		{"scripted operators", nestedMath(`<mmultiscripts>`, `<mi>a</mi><mi>b</mi></mmultiscripts>`, `<mo>∑</mo>`, depth), ""},
+	}
+	// Long flat rows: each operator's form and embellishment look at its
+	// siblings, which must not restyle the whole row per operator.
+	cases = append(cases,
+		tc{"flat operators", "<math><mrow>" + strings.Repeat("<mo>+</mo>", 2000) + "</mrow></math>", ""},
+		tc{"flat sum", "<math><mrow>" + strings.Repeat("<mi>x</mi><mo>+</mo>", 1500) + "</mrow></math>", ""},
+		tc{"flat scripts", "<math><mmultiscripts>" + strings.Repeat("<mo>+</mo>", 2000) + "</mmultiscripts></math>", ""},
+	)
+	// Deep chains side by side up to the default node limit: what nesting
+	// still costs per level is bounded by the fragment math work budget.
+	wide := func(open, close, leaf string) string {
+		chain := strings.TrimSuffix(strings.TrimPrefix(nestedMath(open, close, leaf, depth-1), "<math>"), "</math>")
+		return "<math>" + strings.Repeat(chain, 160) + "</math>"
+	}
+	cases = append(cases,
+		tc{"wide deep chains", wide("<mrow>", "</mrow>", x), ""},
+		tc{"wide deep operator chains", wide("<mrow>", "</mrow>", `<mo stretchy="true">(</mo>`), ""},
+	)
+	// Several chains side by side in one fragment.
+	var several strings.Builder
+	several.WriteString("<math>")
+	for _, tag := range []string{"mrow", "mstyle", "mpadded", "merror", "mphantom"} {
+		several.WriteString(strings.TrimSuffix(strings.TrimPrefix(nestedMath("<"+tag+">", "</"+tag+">", x, depth), "<math>"), "</math>"))
+	}
+	several.WriteString("</math>")
+	cases = append(cases, tc{"several chains", several.String(), ""})
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			start := time.Now()
+			d, err := parseWith(host, goalFragments(c.mathml), Limits{})
+			if err != nil {
+				t.Fatalf("%d-byte fragment: %v", len(c.mathml), err)
+			}
+			r, err := d.Render(context.Background(), Options{Width: 400})
+			elapsed := time.Since(start)
+			if elapsed > bound {
+				t.Errorf("render took %v (bound %v)", elapsed, bound)
+			}
+			if err != nil {
+				if !errors.Is(err, ErrLimit) {
+					t.Fatalf("render error %v is not ErrLimit", err)
+				}
+				return
+			}
+			start = time.Now()
+			if _, err := d.TTYLayout(context.Background(), 80); err != nil && !errors.Is(err, ErrLimit) {
+				t.Fatalf("TTY error %v is not ErrLimit", err)
+			}
+			if elapsed := time.Since(start); elapsed > bound {
+				t.Errorf("TTY layout took %v (bound %v)", elapsed, bound)
+			}
+			if c.same != "" {
+				want := renderFrag(t, host, goalFragments(c.same), 400)
+				if r.Image.Bounds() != want.Image.Bounds() || string(r.Image.Pix) != string(want.Image.Pix) {
+					n, p := changedOutside(r, want, image.Rectangle{})
+					t.Errorf("nested page differs from the unnested formula's in %d pixels, first %v", n, p)
+				}
+			}
+		})
+	}
+}
+
+// Untrusted math is held to a work budget per render: a fragment whose
+// nesting still costs too much fails at render time with a FragmentError that
+// wraps ErrLimit. Host-written math is not counted.
+func TestFragmentMathWorkBudget(t *testing.T) {
+	chain := strings.TrimSuffix(strings.TrimPrefix(nestedMath("<mrow>", "</mrow>", `<mo stretchy="true">(</mo>`, 57), "<math>"), "</math>")
+	m := "<math>" + strings.Repeat(chain, 160) + "</math>"
+	d, err := parseWith(`<p>a <nthtml-fragment name="goal"> b</p>`, goalFragments(m), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.Render(context.Background(), Options{Width: 400})
+	wantFragmentError(t, err, "goal")
+	if !errors.Is(err, ErrLimit) || !strings.Contains(err.Error(), "fragment math") {
+		t.Fatalf("render error %v, want the fragment math ErrLimit", err)
+	}
+	if raceSlowdown > 1 {
+		return // the host-written page below takes seconds under the race detector
+	}
+	plain := strings.Repeat(strings.TrimSuffix(strings.TrimPrefix(nestedMath("<mrow>", "</mrow>", `<mi>x</mi>`, 57), "<math>"), "</math>"), 160)
+	d, err = Parse(context.Background(), strings.NewReader(`<p>a <math>`+plain+`</math> b</p>`), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Render(context.Background(), Options{Width: 400}); err != nil {
+		t.Fatalf("host-written math: %v", err)
 	}
 }

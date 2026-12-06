@@ -399,11 +399,30 @@ type mathStyledChild struct {
 }
 
 func (l *layout) mathInFlowChildren(n *node, s style) []mathStyledChild {
-	if n == nil {
-		return nil
-	}
 	var out []mathStyledChild
-	for _, c := range n.children {
+	l.eachMathInFlowChild(n, s, false, func(ch mathStyledChild) bool {
+		out = append(out, ch)
+		return true
+	})
+	return out
+}
+
+// eachMathInFlowChild calls fn with the in-flow children of n, styled, first
+// to last (last to first when reverse), until fn returns false. Each child is
+// styled only when reached, so a caller that stops early does not pay for a
+// long row.
+func (l *layout) eachMathInFlowChild(n *node, s style, reverse bool, fn func(mathStyledChild) bool) {
+	if n == nil {
+		return
+	}
+	for i := range n.children {
+		if l.err != nil {
+			return // a failed render needs no more math
+		}
+		c := n.children[i]
+		if reverse {
+			c = n.children[len(n.children)-1-i]
+		}
 		if c.tag == "" || c.pseudo != "" {
 			continue
 		}
@@ -411,9 +430,10 @@ func (l *layout) mathInFlowChildren(n *node, s style) []mathStyledChild {
 		if cs.display == "none" || cs.position == "absolute" || cs.fixed {
 			continue
 		}
-		out = append(out, mathStyledChild{node: c, style: cs})
+		if !fn(mathStyledChild{node: c, style: cs}) {
+			return
+		}
 	}
-	return out
 }
 
 // isMathSpaceLike implements MathML Core §3.2.5.1.
@@ -425,12 +445,12 @@ func (l *layout) isMathSpaceLike(n *node, s style) bool {
 		return true
 	}
 	if isMathGroupingNode(n) || n.tag == "mpadded" {
-		for _, ch := range l.mathInFlowChildren(n, s) {
-			if !l.isMathSpaceLike(ch.node, ch.style) {
-				return false
-			}
-		}
-		return true
+		spaceLike := true
+		l.eachMathInFlowChild(n, s, false, func(ch mathStyledChild) bool {
+			spaceLike = l.isMathSpaceLike(ch.node, ch.style)
+			return spaceLike
+		})
+		return spaceLike
 	}
 	return false
 }
@@ -438,40 +458,75 @@ func (l *layout) isMathSpaceLike(n *node, s style) bool {
 // coreEmbellishedOperator implements MathML Core §3.2.4.1, returning the core <mo>
 // node and its computed style if n is an embellished operator.
 func (l *layout) coreEmbellishedOperator(n *node, s style) (*node, style, bool) {
-	if n == nil || !n.mathNS {
+	e := l.mathEmbellishment(n, s)
+	if !e.embellished {
 		return nil, style{}, false
 	}
-	if n.tag == "mo" {
-		return n, s, true
+	return e.core, e.coreStyle, true
+}
+
+// mathEmbellishment is what coreEmbellishedOperator (§3.2.4.1) and
+// isMathSpaceLike (§3.2.5.1) report for one node.
+type mathEmbellishment struct {
+	core        *node
+	coreStyle   style
+	embellished bool
+	spaceLike   bool
+}
+
+// mathEmbellishment computes both properties of n in one walk of its subtree.
+// A grouping element needs both of each child, and asking for them separately
+// walked every descendant again at each level, so deep nesting cost the square
+// of its depth per element and its cube per formula.
+func (l *layout) mathEmbellishment(n *node, s style) mathEmbellishment {
+	if n == nil || !n.mathNS {
+		return mathEmbellishment{}
 	}
-	if isMathScriptedNode(n) || n.tag == "mfrac" {
-		children := l.mathInFlowChildren(n, s)
-		if len(children) == 0 {
-			return nil, style{}, false
+	switch {
+	case n.tag == "mo":
+		return mathEmbellishment{core: n, coreStyle: s, embellished: true}
+	case n.tag == "mtext" || n.tag == "mspace":
+		return mathEmbellishment{spaceLike: true}
+	case isMathScriptedNode(n) || n.tag == "mfrac":
+		var first mathEmbellishment
+		l.eachMathInFlowChild(n, s, false, func(ch mathStyledChild) bool {
+			first = l.mathEmbellishment(ch.node, ch.style)
+			return false
+		})
+		if !first.embellished {
+			return mathEmbellishment{}
 		}
-		return l.coreEmbellishedOperator(children[0].node, children[0].style)
-	}
-	if isMathGroupingNode(n) || n.tag == "mpadded" {
-		var core *node
-		var coreSt style
-		found := false
-		for _, ch := range l.mathInFlowChildren(n, s) {
-			if cMo, cSt, ok := l.coreEmbellishedOperator(ch.node, ch.style); ok {
-				if found {
-					return nil, style{}, false
-				}
+		return mathEmbellishment{core: first.core, coreStyle: first.coreStyle, embellished: true}
+	case isMathGroupingNode(n) || n.tag == "mpadded":
+		// Embellished: exactly one embellished child, every other space-like.
+		// Space-like: every child space-like.
+		var e mathEmbellishment
+		found, embellished, spaceLike := false, true, true
+		l.eachMathInFlowChild(n, s, false, func(ch mathStyledChild) bool {
+			c := l.mathEmbellishment(ch.node, ch.style)
+			spaceLike = spaceLike && c.spaceLike
+			switch {
+			case c.embellished && found:
+				embellished = false
+			case c.embellished:
 				found = true
-				core = cMo
-				coreSt = cSt
-			} else if !l.isMathSpaceLike(ch.node, ch.style) {
-				return nil, style{}, false
+				e.core, e.coreStyle = c.core, c.coreStyle
+			case !c.spaceLike:
+				embellished = false
 			}
+			return embellished || spaceLike
+		})
+		if !embellished && !spaceLike {
+			return mathEmbellishment{}
 		}
-		if found {
-			return core, coreSt, true
+		if !embellished || !found {
+			e = mathEmbellishment{}
 		}
+		e.embellished = embellished && found
+		e.spaceLike = spaceLike
+		return e
 	}
-	return nil, style{}, false
+	return mathEmbellishment{}
 }
 
 type mathOpProps struct {
@@ -596,27 +651,43 @@ func (l *layout) determineEmbellishedForm(core *node, embNode *node, parentNode 
 	}
 	// Note: <mtd> wraps its children in an anonymous <mrow> (§3.1.3 & §3.5.3), which is a grouping box!
 	if isMathGroupingNode(parentNode) || parentNode.tag == "mpadded" || parentNode.tag == "msqrt" || parentNode.tag == "mtd" {
-		inFlow := l.mathInFlowChildren(parentNode, parentStyle)
-		var nonSpace []*node
-		for _, ch := range inFlow {
-			if !l.isMathSpaceLike(ch.node, ch.style) {
-				nonSpace = append(nonSpace, ch.node)
-			}
+		// Prefix when embNode is the first of two or more in-flow children
+		// that are not space-like, postfix when the last. Only the ends are
+		// read: styling the whole row for each operator in it cost the square
+		// of the row's length.
+		nonSpaceEnd := func(reverse bool) *node {
+			var end *node
+			l.eachMathInFlowChild(parentNode, parentStyle, reverse, func(ch mathStyledChild) bool {
+				if !l.isMathSpaceLike(ch.node, ch.style) {
+					end = ch.node
+				}
+				return end == nil
+			})
+			return end
 		}
-		if len(nonSpace) > 1 {
-			if nonSpace[0] == embNode {
+		first := nonSpaceEnd(false)
+		if first == nil {
+			return "infix", false
+		}
+		if last := nonSpaceEnd(true); last != first {
+			if first == embNode {
 				return "prefix", false
 			}
-			if nonSpace[len(nonSpace)-1] == embNode {
+			if last == embNode {
 				return "postfix", false
 			}
 		}
 		return "infix", false
 	}
 	if isMathScriptedNode(parentNode) {
-		inFlow := l.mathInFlowChildren(parentNode, parentStyle)
-		for idx, ch := range inFlow {
-			if ch.node == embNode && idx > 0 {
+		// Postfix when embNode is an in-flow child other than the first.
+		var first *node
+		l.eachMathInFlowChild(parentNode, parentStyle, false, func(ch mathStyledChild) bool {
+			first = ch.node
+			return false
+		})
+		if first != nil && first != embNode && embNode.parent == parentNode && embNode.tag != "" && embNode.pseudo == "" {
+			if es := l.mathStyled(embNode, parentStyle); es.display != "none" && es.position != "absolute" && !es.fixed {
 				return "postfix", false
 			}
 		}

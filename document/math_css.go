@@ -182,6 +182,16 @@ func clampMathDepth(d int) int {
 	return max(-100, min(100, d))
 }
 
+// mathChildIndexMatters reports the parents whose Appendix A rules in
+// applyMathMLUARules depend on a child's position.
+func mathChildIndexMatters(parentTag string) bool {
+	switch parentTag {
+	case "semantics", "maction", "mfrac", "mroot", "msub", "msubsup", "msup", "munder", "mover", "munderover", "mmultiscripts":
+		return true
+	}
+	return false
+}
+
 func mathElementChildIndex1(n *node) (idx int, afterPrescripts bool) {
 	idx = 1
 	for p := n.prevSib; p != nil; p = p.prevSib {
@@ -272,7 +282,9 @@ func applyMathMLUARules(n *node, parent style, s *style, rawBW *[4]int, uaFontSi
 		s.mathShift = "compact"
 	}
 
-	if n.parent != nil && n.parent.mathNS {
+	if n.parent != nil && n.parent.mathNS && mathChildIndexMatters(n.parent.tag) {
+		// Counting earlier siblings costs their number, so only for the
+		// parents whose rules depend on the child's position.
 		childIdx, afterPrescripts := mathElementChildIndex1(n)
 		switch n.parent.tag {
 		case "semantics", "maction":
@@ -593,7 +605,6 @@ func applyRTLLogicalOverrides(values map[string]string, s *style, rawBW *[4]int,
 }
 
 func resolveMathFontSizeLength(l cssLength, parentFS float64, rootSize, rootLine, parentLine, vw, vh int, parentMF *mathFont) float64 {
-	var buf sfnt.Buffer
 	fs := parentFS
 	if fs <= 0 {
 		fs = 16
@@ -606,7 +617,7 @@ func resolveMathFontSizeLength(l cssLength, parentFS float64, rootSize, rootLine
 	if pl <= 0 {
 		pl = normalLine(int(math.Round(fs)))
 	}
-	cl := computeMathLengthWithMetrics(l, fs, float64(rootSize), float64(pl), float64(rl), vw, vh, parentMF, &buf)
+	cl := computeMathLengthWithMetrics(l, fs, float64(rootSize), float64(pl), float64(rl), vw, vh, parentMF)
 	var pxVal float64
 	if cl.expr != nil {
 		pxVal = cl.expr.eval(fs)
@@ -619,7 +630,6 @@ func resolveMathFontSizeLength(l cssLength, parentFS float64, rootSize, rootLine
 }
 
 func (s style) computeMathLen(l cssLength, mf *mathFont) cssLength {
-	var buf sfnt.Buffer
 	fs := s.mathFontSize
 	if fs <= 0 {
 		fs = float64(s.size)
@@ -632,17 +642,26 @@ func (s style) computeMathLen(l cssLength, mf *mathFont) cssLength {
 	if lh <= 0 {
 		lh = normalLine(s.size)
 	}
-	return computeMathLengthWithMetrics(l, fs, float64(s.rootSize), float64(lh), float64(rl), s.vw, s.vh, mf, &buf)
+	return computeMathLengthWithMetrics(l, fs, float64(s.rootSize), float64(lh), float64(rl), s.vw, s.vh, mf)
 }
 
-func computeMathLengthWithMetrics(l cssLength, fs, rootFS, lh, rlh float64, vw, vh int, mf *mathFont, buf *sfnt.Buffer) cssLength {
+func computeMathLengthWithMetrics(l cssLength, fs, rootFS, lh, rlh float64, vw, vh int, mf *mathFont) cssLength {
 	if vw <= 0 {
 		vw = 800
 	}
 	if vh <= 0 {
 		vh = 600
 	}
+	// Font-relative units read glyphs through a scratch buffer, a few KiB that
+	// only they need: every math element computes several lengths.
+	var buf *sfnt.Buffer
 	unitScale := func(u lengthUnit) (float64, bool) {
+		switch u {
+		case lengthEX, lengthCH, lengthCAP, lengthIC:
+			if buf == nil {
+				buf = new(sfnt.Buffer)
+			}
+		}
 		switch u {
 		case lengthEM:
 			return fs, true

@@ -93,6 +93,7 @@ type layout struct {
 	iconCount                   int
 	warnings                    []string
 	tableWork                   int
+	fragmentMathWork            int // MathFragment elements styled for math layout
 	intrinsic                   map[intrinsicKey][]intrinsicEntry
 	intrinsicCount              int
 	marginWork                  int

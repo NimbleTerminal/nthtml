@@ -162,7 +162,30 @@ func (l *layout) fallbackMathFontForRune(s style, r rune) *mathFont {
 	return nil
 }
 
+// Math layout styles an element once per pass and more where operator
+// embellishment and form look across it, which nesting multiplies by its
+// depth: 160 chains of 57 nested mrow, near the default node limit, cost
+// 1.6 million stylings. Untrusted MathFragment content is held to a budget
+// per render, sized well above realistic formulas (about 8 stylings per
+// element; the demo math page needs under 3,000 in all): past it the render
+// fails, as table and flex layout do, with a FragmentError naming the fragment
+// being laid out that wraps ErrLimit. Host-written math is not counted.
+const (
+	fragmentMathWorkFloor   = 500000
+	fragmentMathWorkPerNode = 50
+)
+
+func (l *layout) fragmentMathWorkLimit() int {
+	return max(fragmentMathWorkFloor, l.d.limits.Nodes*fragmentMathWorkPerNode)
+}
+
 func (l *layout) mathStyled(n *node, parent style) style {
+	if n.fragment != "" {
+		l.fragmentMathWork++
+		if l.fragmentMathWork > l.fragmentMathWorkLimit() && l.err == nil {
+			l.err = &FragmentError{Name: n.fragment, Err: limitError("fragment math layout")}
+		}
+	}
 	parentMF := l.firstMathFont(parent)
 	return l.d.styledWithMathFont(n, parent, parentMF, l.firstMathFont)
 }
