@@ -156,6 +156,19 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			}
 			return f.append(marker + styles.mark(ansi.Hardwrap(cleanText(source), f.width, true), s) + endMarker)
 		}
+		if n.fragmentHost {
+			// A placeholder is transparent in the terminal: no cells, lines or
+			// spacing of its own, whatever host CSS gives it. Its formula is laid
+			// out as if written at this position.
+			b.WriteString(marker)
+			for _, c := range displayedChildren(n) {
+				if err := walk(c, s, f, inCell); err != nil {
+					return err
+				}
+			}
+			b.WriteString(endMarker)
+			return nil
+		}
 		if (n.mathNS && n.tag == "math") || s.display == "block math" || s.display == "inline math" {
 			if s.display == "block math" && !inCell {
 				if err := f.flush(); err != nil {
