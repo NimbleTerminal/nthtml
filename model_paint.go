@@ -346,9 +346,8 @@ func (m *Model) paintedOverlay(includeFocus bool) image.Image {
 	}
 	shade(m.textIndex().Regions(m.selectStart, m.selectEnd), color.NRGBA{40, 120, 255, 110})
 	if includeFocus {
-		for _, r := range m.focusRegions() {
-			r = r.Inset(-1)
-			shade([]image.Rectangle{image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1), image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y)}, m.linkFeedbackColor())
+		for _, r := range m.focusRings(nil) {
+			shade(ringEdges(r), m.linkFeedbackColor())
 		}
 	}
 	return img

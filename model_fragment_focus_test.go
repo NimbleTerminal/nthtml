@@ -2,11 +2,14 @@ package nthtml
 
 import (
 	"context"
+	"fmt"
 	"image"
+	"image/color"
 	"strings"
 	"testing"
 
 	"nimbleterminal.dev/nthtml/document"
+	"nimbleterminal.dev/ntpicture"
 )
 
 // In the terminal, a fragment id is hit, and its focus drawn, only on the
@@ -141,4 +144,142 @@ func TestFocusSourceInsideFragmentStaysInPlaceholder(t *testing.T) {
 	if _, ok := m.ShowFocusSource("g1-d"); ok && !m.sourceFocusBounds.In(ph) {
 		t.Errorf("focus ring %v outside placeholder %v", m.sourceFocusBounds, ph)
 	}
+}
+
+// focusClipPage renders a narrow placeholder whose formula overflows it, so a
+// fragment element's focus bounds reach the clip on both sides. The page is
+// 300 pixels wide and a whole number of 20-pixel rows tall, so a 30-column
+// Kitty picture of 10x20 cells shows it at one pixel per terminal pixel.
+func focusClipPage(t *testing.T, noImage bool) (*document.Result, image.Rectangle) {
+	t.Helper()
+	ctx := context.Background()
+	render := func(spacer int) *document.Result {
+		d, err := document.ParseWith(ctx, strings.NewReader(fmt.Sprintf(`<style>nthtml-fragment{width:40px;padding:0}</style><p>verified <nthtml-fragment name="goal"> after</p><div style="height:%dpx"></div>`, spacer)), document.ParseOptions{
+			Fragments: map[string]document.MathFragment{"goal": {MathML: `<math><mi id="s">SPOOFSPOOFSPOOF</mi></math>`, IDPrefix: "g1-"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := d.Render(ctx, document.Options{Width: 300, NoImage: noImage})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := render(400)
+	if h := r.Bounds().Dy(); h%20 != 0 {
+		r = render(400 + 20 - h%20)
+	}
+	if r.Bounds().Dy()%20 != 0 || r.Bounds().Dx() != 300 {
+		t.Fatalf("precondition: page %v is not 300 pixels by whole 20-pixel rows", r.Bounds())
+	}
+	var clip image.Rectangle
+	for _, b := range r.Boxes {
+		if b.SourceID == "g1-s" && !b.Clip.Empty() {
+			clip = b.Clip
+		}
+	}
+	if clip.Empty() {
+		t.Fatal("no clipped fragment box for g1-s")
+	}
+	if b, ok := r.AnchorBounds("g1-s"); !ok || b.Min.X != clip.Min.X || b.Max.X != clip.Max.X {
+		t.Fatalf("precondition: focus bounds %v %v do not reach the clip %v on both sides", b, ok, clip)
+	}
+	return r, clip
+}
+
+// changedOutside counts pixels of focused that differ from plain outside
+// clip, both in the same coordinates.
+func focusChangedOutside(focused, plain image.Image, clip image.Rectangle, at func(image.Point) image.Point) (int, image.Point) {
+	n, first := 0, image.Point{-1, -1}
+	b := focused.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			p := image.Pt(x, y)
+			q := at(p)
+			if q.In(clip) {
+				continue
+			}
+			if color.RGBAModel.Convert(focused.At(x, y)) != color.RGBAModel.Convert(plain.At(q.X, q.Y)) {
+				if n == 0 {
+					first = q
+				}
+				n++
+			}
+		}
+	}
+	return n, first
+}
+
+// A focus ring on an element inside a MathFragment paints nothing outside the
+// fragment's clip: it is drawn inside the element's bounds, in the raster
+// picture, the Kitty focus patch and the host-painted overlay.
+func TestFocusRingInsideFragmentPaintsNothingOutsideClip(t *testing.T) {
+	same := func(p image.Point) image.Point { return p }
+	t.Run("raster", func(t *testing.T) {
+		r, clip := focusClipPage(t, false)
+		m := New(r)
+		defer m.Close()
+		m.SetSize(30, 10)
+		plain := m.focusOverlayImage()
+		if _, ok := m.ShowFocusSource("g1-s"); !ok {
+			t.Fatal("g1-s not focusable")
+		}
+		focused := m.focusOverlayImage()
+		if n, p := focusChangedOutside(focused, plain, clip, same); n > 0 {
+			t.Errorf("focus ring changed %d pixels outside the clip %v, first %v", n, clip, p)
+		}
+		if n, _ := focusChangedOutside(focused, plain, image.Rectangle{}, same); n == 0 {
+			t.Error("no focus ring painted at all")
+		}
+	})
+	t.Run("kitty", func(t *testing.T) {
+		r, clip := focusClipPage(t, false)
+		m := NewWithOptions(r, ModelOptions{Picture: ntpicture.Options{StableID: true, RetireDelay: -1, Render: ntpicture.Config{KittyFormat: ntpicture.KittyFormatPNG}}})
+		t.Cleanup(func() { driveRaw(t, m, m.Close()) })
+		driveRaw(t, m, m.initial, m.Picture().SetTerminal(true, 10, 20), m.SetSize(30, 10))
+		base := decodeFocusPNG(t, driveRaw(t, m, m.presentSource()))
+		if base.Bounds().Min != (image.Point{}) || base.Bounds().Dx() != 300 {
+			t.Fatalf("precondition: Kitty image %v is not the page at one pixel per terminal pixel", base.Bounds())
+		}
+		cmd, ok := m.ShowFocusSource("g1-s")
+		if !ok {
+			t.Fatal("g1-s not focusable")
+		}
+		patch := decodeFocusPNG(t, driveRaw(t, m, cmd))
+		origin := image.Pt(m.focusCellRect.Min.X*10, m.focusCellRect.Min.Y*20)
+		at := func(p image.Point) image.Point { return p.Sub(patch.Bounds().Min).Add(origin) }
+		if n, p := focusChangedOutside(patch, base, clip, at); n > 0 {
+			t.Errorf("Kitty focus patch changed %d pixels outside the clip %v, first %v", n, clip, p)
+		}
+		if n, _ := focusChangedOutside(patch, base, image.Rectangle{}, at); n == 0 {
+			t.Error("no focus ring painted at all")
+		}
+	})
+	t.Run("host-painted", func(t *testing.T) {
+		r, clip := focusClipPage(t, true)
+		m := NewWithOptions(nil, ModelOptions{HostPainted: true, Picture: ntpicture.Options{StableID: true}})
+		defer m.Close()
+		driveRaw(t, m, m.Picture().SetTerminal(true, 10, 20), m.SetSize(30, 10))
+		frame := paintInitial(t, r, m.PaintViewport(), 1)
+		if frame.Plan.Scale != 1 {
+			t.Fatalf("precondition: paint scale %v, want 1", frame.Plan.Scale)
+		}
+		cmd, err := m.SetPaintedResult(frame, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		driveRaw(t, m, cmd)
+		if _, ok := m.ShowFocusSource("g1-s"); !ok {
+			t.Fatal("g1-s not focusable")
+		}
+		painted := m.paintRect(clip)
+		plain, focused := m.paintedOverlay(false), m.paintedOverlay(true)
+		if n, p := focusChangedOutside(focused, plain, painted, same); n > 0 {
+			t.Errorf("host-painted focus ring changed %d pixels outside the clip %v (painted %v), first %v", n, clip, painted, p)
+		}
+		if n, _ := focusChangedOutside(focused, plain, image.Rectangle{}, same); n == 0 {
+			t.Error("no focus ring painted at all")
+		}
+	})
 }

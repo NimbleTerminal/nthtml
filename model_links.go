@@ -160,16 +160,22 @@ func (m *Model) showLinkFocus() tea.Cmd {
 		}
 		return m.viewport()
 	}
+	img := m.focusOverlayImage()
+	m.overlayPainted = true
+	return m.pic.SetImageImmutableCropped(img, m.cropRect())
+}
+
+// focusOverlayImage is the source with the search, selection and focus ring
+// overlays painted, as the raster (non-Kitty) picture shows it.
+func (m *Model) focusOverlayImage() *image.RGBA {
 	img := m.paintSearchAndSelectionOverlay()
 	ink := image.NewUniform(m.linkFeedbackColor())
-	for _, r := range regions {
-		r = r.Inset(-1)
-		for _, edge := range []image.Rectangle{image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1), image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y)} {
+	for _, r := range m.focusRings(nil) {
+		for _, edge := range ringEdges(r) {
 			draw.Draw(img, edge, ink, image.Point{}, draw.Over)
 		}
 	}
-	m.overlayPainted = true
-	return m.pic.SetImageImmutableCropped(img, m.cropRect())
+	return img
 }
 
 func (m *Model) updateKittyFocusOverlay() tea.Cmd {
@@ -178,8 +184,7 @@ func (m *Model) updateKittyFocusOverlay() tea.Cmd {
 		m.focusKey = focusOverlayKey{}
 		return nil
 	}
-	regions := m.focusRegions()
-	if len(regions) == 0 {
+	if len(m.focusRegions()) == 0 {
 		m.focusCellRect = image.Rectangle{}
 		m.focusKey = focusOverlayKey{}
 		return nil
@@ -187,20 +192,18 @@ func (m *Model) updateKittyFocusOverlay() tea.Cmd {
 	cells := image.Pt(m.bandCols, m.bandRows)
 	pixels := m.pic.RasterGeometry().Pixels
 	crop := m.bandCrop
+	var project func(image.Rectangle) image.Rectangle
 	if m.hostPaint != nil {
 		crop = m.source.Bounds()
-		projected := make([]image.Rectangle, len(regions))
-		for i, r := range regions {
-			projected[i] = m.paintRect(r)
-		}
-		regions = projected
+		project = m.paintRect
 	}
+	rings := m.focusRings(project)
 	if cells.X <= 0 || cells.Y <= 0 || pixels.X <= 0 || pixels.Y <= 0 || crop.Empty() {
 		m.focusCellRect = image.Rectangle{}
 		m.focusKey = focusOverlayKey{}
 		return nil
 	}
-	cellRect, pagePixels := focusBandCellsAndPage(regions, cells, pixels, crop, m.hostPaint != nil)
+	cellRect, pagePixels := focusRingCellsAndPage(rings, cells, pixels, crop, m.hostPaint != nil)
 	if cellRect.Empty() || pagePixels.Empty() {
 		m.focusCellRect = image.Rectangle{}
 		m.focusKey = focusOverlayKey{}
@@ -240,7 +243,7 @@ func (m *Model) updateKittyFocusOverlay() tea.Cmd {
 	if m.overlayImg != nil {
 		base = m.overlayImg
 	}
-	patch := paintFocusPatch(base, regions, crop, pagePixels, cellRect, cells, pixels, image.Pt(cellW, cellH), m.pic.Background(), m.linkFeedbackColor())
+	patch := paintFocusRingPatch(base, rings, crop, pagePixels, cellRect, cells, pixels, image.Pt(cellW, cellH), m.pic.Background(), m.linkFeedbackColor())
 	return m.focusPic.Submit(ntpicture.Frame{
 		Image:      patch,
 		Cols:       cellRect.Dx(),
@@ -252,7 +255,24 @@ func (m *Model) updateKittyFocusOverlay() tea.Cmd {
 	})
 }
 
+// outsetRings are the rings one pixel outside regions.
+func outsetRings(regions []image.Rectangle) []image.Rectangle {
+	rings := make([]image.Rectangle, len(regions))
+	for i, r := range regions {
+		rings[i] = r.Inset(-1)
+	}
+	return rings
+}
+
+// focusBandCellsAndPage is focusRingCellsAndPage for rings one pixel outside
+// regions.
 func focusBandCellsAndPage(regions []image.Rectangle, cells, pixels image.Point, crop image.Rectangle, fill bool) (image.Rectangle, image.Rectangle) {
+	return focusRingCellsAndPage(outsetRings(regions), cells, pixels, crop, fill)
+}
+
+// focusRingCellsAndPage returns the cells the focus rings (rectangles whose
+// edges are stroked) cover and the page's pixels in the picture.
+func focusRingCellsAndPage(rings []image.Rectangle, cells, pixels image.Point, crop image.Rectangle, fill bool) (image.Rectangle, image.Rectangle) {
 	if cells.X <= 0 || cells.Y <= 0 || pixels.X <= 0 || pixels.Y <= 0 || crop.Empty() {
 		return image.Rectangle{}, image.Rectangle{}
 	}
@@ -269,8 +289,8 @@ func focusBandCellsAndPage(regions []image.Rectangle, cells, pixels image.Point,
 	}
 	ox, oy := (tw-iw)/2, (th-ih)/2
 	var cellUnion image.Rectangle
-	for _, r := range regions {
-		ring := r.Inset(-1).Intersect(crop)
+	for _, r := range rings {
+		ring := r.Intersect(crop)
 		if ring.Empty() {
 			continue
 		}
@@ -316,7 +336,14 @@ func (im focusRingImage) At(x, y int) color.Color {
 	return im.Image.At(x, y)
 }
 
+// paintFocusPatch is paintFocusRingPatch for rings one pixel outside regions.
 func paintFocusPatch(base image.Image, regions []image.Rectangle, crop, pagePixels, cellRect image.Rectangle, cells, pixels, cellSize image.Point, bg color.Color, ink ...color.Color) *image.RGBA {
+	return paintFocusRingPatch(base, outsetRings(regions), crop, pagePixels, cellRect, cells, pixels, cellSize, bg, ink...)
+}
+
+// paintFocusRingPatch paints the Kitty focus patch over cellRect: base with
+// the edges of each ring stroked.
+func paintFocusRingPatch(base image.Image, rings []image.Rectangle, crop, pagePixels, cellRect image.Rectangle, cells, pixels, cellSize image.Point, bg color.Color, ink ...color.Color) *image.RGBA {
 	patchRect := image.Rect(cellRect.Min.X*cellSize.X, cellRect.Min.Y*cellSize.Y, cellRect.Max.X*cellSize.X, cellRect.Max.Y*cellSize.Y)
 	patch := image.NewRGBA(patchRect)
 	draw.Draw(patch, patchRect, image.NewUniform(bg), image.Point{}, draw.Src)
@@ -324,13 +351,8 @@ func paintFocusPatch(base image.Image, regions []image.Rectangle, crop, pagePixe
 	if len(ink) > 0 {
 		ring.ink = ink[0]
 	}
-	for _, r := range regions {
-		r = r.Inset(-1)
-		ring.edges = append(ring.edges,
-			image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1),
-			image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y),
-			image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y),
-			image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y))
+	for _, r := range rings {
+		ring.edges = append(ring.edges, ringEdges(r)...)
 	}
 	// Usually raster pixels equal terminal pixels. Use the base raster's actual
 	// letterbox proportions when its resolution has been reduced.

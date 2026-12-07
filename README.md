@@ -380,7 +380,11 @@ to the padding box of its placeholder. The clip is unconditional: a host
 testing through the document and viewer APIs (`SourceAt`, `AnchorBounds`,
 `Fragment`, text-index hits, search and selection regions, `Model.SourceAtCell`
 and focus), so `mpadded` or `mspace` with negative sizes cannot slide ink or hit
-regions over host chrome. Fragment text owns only its own offsets in a
+regions over host chrome. The viewer's focus ring on a fragment element
+(`Model.FocusSource`, `ShowFocusSource`) is drawn just inside the element's
+clipped bounds, not a pixel outside them as for host elements, so it paints
+nothing outside the placeholder either, in raster, Kitty and host-painted
+output. Fragment text owns only its own offsets in a
 `TextIndex`: `TextIndex.SourceAt`, and so `Model.SelectedSourceID` and
 `Model.ActiveSourceID`, never report a fragment ID for host text beside it,
 even host text with no ID of its own.

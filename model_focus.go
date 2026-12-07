@@ -1,6 +1,7 @@
 package nthtml
 
 import (
+	"context"
 	"image"
 	"strings"
 
@@ -66,6 +67,7 @@ func (m *Model) setSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
 	}
 	m.focusSourceID = id
 	m.sourceFocusBounds = bounds
+	m.sourceFocusInward = m.fragmentSource(id)
 	if !scroll {
 		return m.refreshHighlights(), true
 	}
@@ -85,25 +87,77 @@ func (m *Model) setSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
 func (m *Model) clearSourceFocus() {
 	m.focusSourceID = ""
 	m.sourceFocusBounds = image.Rectangle{}
+	m.sourceFocusInward = false
+}
+
+// fragmentSource reports whether id names an element inside a MathFragment.
+func (m *Model) fragmentSource(id string) bool {
+	d := m.result.Document()
+	if d == nil {
+		return false
+	}
+	scopes, err := d.Sources(context.Background())
+	if err != nil {
+		return false
+	}
+	id = strings.TrimPrefix(id, "#")
+	for _, s := range scopes {
+		if s.ID == id {
+			return s.Fragment != ""
+		}
+	}
+	return false
 }
 
 // Both focus owners feed the same raster overlay; link regions retain their
 // individual line rectangles, while source elements use their full bounds.
 func (m *Model) focusRegions() []image.Rectangle {
+	regions, _ := m.focusRegionsInward()
+	return regions
+}
+
+// focusRegionsInward is focusRegions and whether the ring around them is drawn
+// inside them rather than one pixel outside: for an element inside a
+// MathFragment, whose bounds reach its placeholder's clip, so that the ring
+// paints nothing outside the fragment's box.
+func (m *Model) focusRegionsInward() ([]image.Rectangle, bool) {
 	if m.hoverID != 0 {
 		for _, link := range m.links() {
 			if link.ID == m.hoverID {
-				return link.Regions
+				return link.Regions, false
 			}
 		}
 	}
 	if m.focusSourceID != "" {
-		return []image.Rectangle{m.sourceFocusBounds}
+		return []image.Rectangle{m.sourceFocusBounds}, m.sourceFocusInward
 	}
 	if link, ok := m.FocusedLink(); ok {
-		return link.Regions
+		return link.Regions, false
 	}
-	return nil
+	return nil, false
+}
+
+// focusRings are the rectangles whose one-pixel edges the focus ring strokes,
+// regions projected by project (when non-nil) and then, unless the ring is
+// drawn inward, grown by one pixel.
+func (m *Model) focusRings(project func(image.Rectangle) image.Rectangle) []image.Rectangle {
+	regions, inward := m.focusRegionsInward()
+	rings := make([]image.Rectangle, 0, len(regions))
+	for _, r := range regions {
+		if project != nil {
+			r = project(r)
+		}
+		if !inward {
+			r = r.Inset(-1)
+		}
+		rings = append(rings, r)
+	}
+	return rings
+}
+
+// ringEdges are the four one-pixel edges of r.
+func ringEdges(r image.Rectangle) []image.Rectangle {
+	return []image.Rectangle{image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1), image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y)}
 }
 
 func (m *Model) sourceFocusMatches() []document.Match {

@@ -126,6 +126,7 @@ type Model struct {
 	hoverID                       int
 	focusSourceID                 string
 	sourceFocusBounds             image.Rectangle
+	sourceFocusInward             bool // the focused source is inside a MathFragment
 	origin, pressCell             image.Point
 	pressedLink                   int
 	ttyTop                        int

@@ -120,6 +120,10 @@
   `mmultiscripts` with 9,900 children took about 0.4 s in `TTYLayout` and
   0.6-0.8 s in `Render` and now takes about 0.1 s for both. Output is
   unchanged.
+- The viewer's focus ring on an element inside a fragment no longer paints one
+  pixel outside the placeholder's clip: it is drawn just inside the element's
+  clipped bounds in the raster picture, the Kitty focus patch and the
+  host-painted overlay. Rings on host elements and links are unchanged.
 
 ## v0.8.0 (2026-12-01)
 
