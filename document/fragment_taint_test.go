@@ -161,9 +161,7 @@ func TestFragmentTextNeverTaintsHostText(t *testing.T) {
 				}
 			}
 			for _, link := range tty.Links {
-				// A host link around the placeholder is labelled by the
-				// fragment it holds.
-				if strings.Contains(link.Text, taintSentinel) && tag != "a" {
+				if strings.Contains(link.Text, taintSentinel) {
 					t.Errorf("TTY link %q text %q carries fragment text", link.Href, link.Text)
 				}
 			}

@@ -92,6 +92,12 @@ func (d *Document) Links(ctx context.Context) ([]Link, error) {
 			b.WriteString(cleanText(n.text))
 			return nil
 		}
+		if n.fragmentHost {
+			// A link's label is host text: a fragment's text never names a
+			// host link, and a link holding only a formula falls back to its
+			// destination.
+			return nil
+		}
 		s := d.styled(n, p)
 		if s.display == "none" {
 			return nil

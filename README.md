@@ -364,7 +364,10 @@ source (`pre.mermaid`, `div.mermaid`, or a `pre` holding
 `option` or `optgroup`, whose text becomes the control's label. That text would
 be drawn as host chrome, outside any placeholder box. nthtml's own text
 extraction also never reads into a placeholder, so no consumer can carry a
-fragment's text into host-drawn text.
+fragment's text into host-drawn text. That includes link labels: `Link.Text`
+in `Document.Links`, `Result.Links` and `TTYResult.Links` leaves placeholder
+content out, and a host link whose only content is a formula is labelled with
+its `Href`, as an empty link is.
 
 ### Clipping, padding and sizing
 

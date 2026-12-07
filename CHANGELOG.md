@@ -98,6 +98,10 @@
   by containing or omitting an ID: colour declarations that match only
   fragment elements (or their generated content) still paint there but no
   longer count as the page having author colours.
+- A host link's label (`Link.Text` in `Document.Links`, `Result.Links` and
+  `TTYResult.Links`) no longer includes fragment text: the label walk stops at
+  a placeholder, and a link holding only a formula is labelled with its
+  `Href`.
 
 ## v0.8.0 (2026-12-01)
 
