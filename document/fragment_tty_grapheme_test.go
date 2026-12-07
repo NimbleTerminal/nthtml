@@ -183,6 +183,20 @@ func ttyLineClusters(res *TTYResult, owner func(off int, r rune) string) [][]tty
 	return out
 }
 
+// ttyPadWithZeroWidth reports whether the cluster c is a space followed by
+// zero-width runes only, at least one.
+func ttyPadWithZeroWidth(c string) bool {
+	if len(c) < 2 || c[0] != ' ' {
+		return false
+	}
+	for _, r := range c[1:] {
+		if ansi.StringWidth(string(r)) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // isFragID reports whether id belongs to fragment name.
 func isFragID(id, name string) bool { return strings.HasPrefix(id, name+"-") }
 
@@ -245,8 +259,13 @@ func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, 
 				case c.owner != "" && c.owner != "host" && named[c.owner] && !isFragID(id, c.owner):
 					fail("line %d: cluster %+q of %s at col %d resolves to %q", y, c.text, c.owner, x, id)
 				case c.owner == "" && isFrag:
-					// An uncoloured space may be its fragment's only beside it.
-					ok := false
+					// An uncoloured space may be its fragment's only beside it,
+					// or when it is a pad carrying zero-width runes none of which
+					// is another owner's: TTY output does not colour zero-width
+					// text (ttyStyles.mark), so a fragment mark on its pad is
+					// uncoloured, and when the host's text holds the same mark
+					// the page source cannot tell whose it is.
+					ok := ttyPadWithZeroWidth(c.text)
 					for k := i - 1; k >= 0 && !ok; k-- {
 						if row[k].owner != "" {
 							ok = row[k].owner == frag
