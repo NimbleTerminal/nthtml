@@ -152,6 +152,15 @@
   broken between its clusters, and a fragment separator that a line break
   parts from its cluster is dropped together with the line it was alone on.
   Output that kept within the width and wrote no such empty line is unchanged.
+- TTY selection, search highlights and copy map text to cells by whole
+  grapheme cluster, as TTY layout does, for host and fragment text: they
+  counted runes, so in `A🇨🇦xB` a click on the cell of `x` selected the
+  flag's second regional indicator and a click on either flag cell selected
+  only its first. `TextIndex.Hit` in TTY layout now returns the whole cluster
+  on any of its cells, `Range` (and `Selected`) widens a range that ends
+  inside a cluster to the cluster, and `Regions` gives a range's clusters'
+  cells. A hit on a fragment's separator cell selects only that fragment's
+  text. Typeset selection is unchanged.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

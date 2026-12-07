@@ -2,15 +2,18 @@ package document
 
 import (
 	"context"
-	"github.com/charmbracelet/x/ansi"
-	"golang.org/x/image/font"
-	"golang.org/x/image/font/opentype"
 	"image"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/clipperhouse/uax29/v2/graphemes"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/opentype"
 )
 
 // TextRun maps UTF-8 byte offsets to a visible text rectangle.
@@ -43,11 +46,77 @@ type SourceScope struct {
 
 // TextIndex is a layout-specific text snapshot. Typeset runs are words or
 // styled fragments; TTY runs are lines. Offsets must not cross layout snapshots.
+// With Cells (TTY layout), text maps to cells by whole grapheme cluster, as
+// TTY layout measures it: a hit returns a whole cluster, Range widens a range
+// to whole clusters, and Regions covers whole clusters' cells.
 type TextIndex struct {
 	Text  string
 	Runs  []TextRun
 	Cells bool
+	// line caches the clusters of the line of Text last segmented.
+	line      []cellCluster
+	lineStart int
+	lineSet   bool
 }
+
+// cellCluster is a grapheme cluster of a line of a TTY TextIndex: its bytes
+// in Text and its cells on the line.
+type cellCluster struct{ start, end, col, width int }
+
+// lineClusters returns the grapheme clusters of the line of t.Text holding
+// byte off, with their columns, measured as TTY layout measures them.
+func (t *TextIndex) lineClusters(off int) []cellCluster {
+	off = max(0, min(len(t.Text), off))
+	start := strings.LastIndexByte(t.Text[:off], '\n') + 1
+	if t.lineSet && t.lineStart == start {
+		return t.line
+	}
+	end := strings.IndexByte(t.Text[start:], '\n')
+	if end < 0 {
+		end = len(t.Text)
+	} else {
+		end += start
+	}
+	out := t.line[:0]
+	col := 0
+	for g := graphemes.FromString(t.Text[start:end]); g.Next(); {
+		w := ttyClusterWidth(g.Value())
+		out = append(out, cellCluster{start + g.Start(), start + g.End(), col, w})
+		col += w
+	}
+	t.line, t.lineStart, t.lineSet = out, start, true
+	return out
+}
+
+// clusterAt returns the index in cs of the cluster holding byte off, or
+// len(cs) when off is at or past the line's end.
+func clusterAt(cs []cellCluster, off int) int {
+	return sort.Search(len(cs), func(i int) bool { return cs[i].end > off })
+}
+
+// lineCols returns the columns of the cells of Text[a:b], a range on one
+// line: from the first cell of the cluster holding a to the last cell of the
+// cluster holding b-1.
+func (t *TextIndex) lineCols(a, b int) (int, int) {
+	cs := t.lineClusters(a)
+	end := 0
+	if n := len(cs); n > 0 {
+		end = cs[n-1].col + cs[n-1].width
+	}
+	x0, x1 := end, end
+	if i := clusterAt(cs, a); i < len(cs) {
+		x0 = cs[i].col
+	}
+	if b > a {
+		if j := clusterAt(cs, b-1); j < len(cs) {
+			x1 = cs[j].col + cs[j].width
+		}
+	} else {
+		x1 = x0
+	}
+	return x0, x1
+}
+
 type Match struct{ Start, End int }
 
 func anchorName(n *node) string {
@@ -534,6 +603,21 @@ func (t *TextIndex) Range(start, end int) (int, int) {
 	for end < len(t.Text) && !utf8.RuneStart(t.Text[end]) {
 		end++
 	}
+	if t.Cells {
+		// Whole grapheme clusters, as TTY layout gives them cells.
+		if cs := t.lineClusters(start); len(cs) > 0 {
+			if i := clusterAt(cs, start); i < len(cs) {
+				start = cs[i].start
+			}
+		}
+		if end > start {
+			if cs := t.lineClusters(end - 1); len(cs) > 0 {
+				if j := clusterAt(cs, end-1); j < len(cs) {
+					end = max(end, cs[j].end)
+				}
+			}
+		}
+	}
 	return start, end
 }
 func (t *TextIndex) Selected(start, end int) string {
@@ -556,8 +640,7 @@ func (t *TextIndex) Regions(start, end int) []image.Rectangle {
 		rect := run.Bounds
 		a, b := max(start, run.Start), min(end, run.End)
 		if t.Cells {
-			rect.Min.X += ansi.StringWidth(t.Text[run.Start:a])
-			rect.Max.X = run.Bounds.Min.X + ansi.StringWidth(t.Text[run.Start:b])
+			rect.Min.X, rect.Max.X = t.lineCols(a, b)
 		} else if a > run.Start || b < run.End {
 			sub := t.Text[run.Start:run.End]
 			nRunes := max(1, utf8.RuneCountInString(sub))
@@ -618,15 +701,24 @@ func (t *TextIndex) Hit(area image.Rectangle) (Match, bool) {
 		return Match{}, false
 	}
 	run := t.Runs[best]
+	if t.Cells {
+		// The first cluster of the run with a cell at or after the area,
+		// whole.
+		cs := t.lineClusters(run.Start)
+		for i := clusterAt(cs, run.Start); i < len(cs) && cs[i].start < run.End; i++ {
+			if c := cs[i]; c.width > 0 && c.col+c.width > area.Min.X {
+				return Match{c.start, c.end}, true
+			}
+		}
+		return Match{run.End, run.End}, true
+	}
 	sub := t.Text[run.Start:run.End]
 	nRunes := max(1, utf8.RuneCountInString(sub))
 	x := run.Bounds.Min.X
 	i := 0
 	for offset, r := range sub {
 		var nextX int
-		if t.Cells {
-			nextX = x + ansi.StringWidth(string(r))
-		} else if i < len(run.CharX) {
+		if i < len(run.CharX) {
 			nextX = run.CharX[i]
 		} else {
 			nextX = run.Bounds.Min.X + (i+1)*run.Bounds.Dx()/nRunes

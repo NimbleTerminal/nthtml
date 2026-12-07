@@ -1177,9 +1177,16 @@ wins. Missing targets do not open a browser.
 | Clear search / selection | Esc | Esc outside inputs |
 | Follow local link | Click, or Tab then Enter | Click or keyboard activation |
 
-Both Typeset and TTY selection snap to individual UTF-8 runes (`TextRun.CharX`
-in Typeset mode, terminal cell widths in TTY mode). Selection is limited to the visible
-viewport while dragging; there is no drag autoscroll. Resizing or switching
+Typeset selection snaps to individual UTF-8 runes (`TextRun.CharX`). TTY
+selection snaps to whole grapheme clusters, mapped to cells as TTY layout
+measures them, for host and fragment text alike: `TextIndex.Hit` on any cell
+of a cluster (a flag, an emoji ZWJ sequence, a keycap, a letter with its
+combining marks, a wide character) returns the whole cluster, `Range` and so
+`Selected` widen a range that ends inside a cluster to the whole cluster, and
+`Regions` of a range (a selection or a search match) are its clusters' cells.
+A hit on a fragment's separator cell selects only that fragment's text.
+Selection is limited to the visible viewport while dragging; there is no drag
+autoscroll. Resizing or switching
 layouts clears stale selections and recomputes search positions. Search is
 literal, Unicode simple-case-insensitive, and treats repeated whitespace as a
 single space. It supports phrases across normal word wraps, but does not provide
