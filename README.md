@@ -281,7 +281,8 @@ result, err := doc.Render(ctx, document.Options{Width: 800})
   change the mathematics.
 - It cannot paint, or be hit, outside its placeholder (see Clipping below).
 - It cannot put terminal control sequences or text-reordering controls into
-  output, or join its text into one grapheme with host text beside it.
+  output. In TTY output its text is kept out of the grapheme clusters of host
+  text beside it (see Grapheme clusters in the terminal below).
 
 The rules, all enforced by `ParseWith`:
 
@@ -306,19 +307,9 @@ The rules, all enforced by `ParseWith`:
   U+202A-U+202E, the bidi isolates U+2066-U+2069, and invalid UTF-8 are errors.
   The invisible operators U+2061-U+2064 and the directional marks U+200E, U+200F
   and U+061C are ordinary content, and `dir` is allowed, so a fragment can order
-  its own text but not text outside itself.
-- **Grapheme edges.** A text node, less leading and trailing whitespace, may
-  not start with a character that joins the character before it: a combining
-  or spacing mark (Unicode Mn, Me, Mc, which include the variation selectors),
-  another grapheme-extending character such as U+200C or a tag character, an
-  emoji modifier U+1F3FB-U+1F3FF, U+200D, or a Hangul vowel or trailing
-  consonant jamo. It may not end with U+200D, a Prepend character (U+0600-U+0605
-  and a few others) or a Hangul leading consonant jamo, and no text may hold a
-  regional indicator U+1F1E6-U+1F1FF, which pairs into a flag with one beside
-  it. The `ms` attributes `lquote` and `rquote`, shown as text, follow the same
-  rule. Otherwise fragment text could form one grapheme with host text beside
-  it, which a terminal draws across the boundary. Within its own text a
-  fragment combines as usual: `a&#x338;` and `👩&#x200D;💻` are accepted.
+  its own text but not text outside itself. No text is refused for how it would
+  combine with text beside it: a combining mark first in a token, as in
+  `<mo>&#x302;</mo>` or LaTeX converters' accents, is valid.
 - **IDs.** A local `id` must match `[A-Za-z0-9_.:-]{1,128}` and becomes
   `IDPrefix + id`; any other value is an error, because dropping it would make
   the host's highlight and hover on that sub-expression fail with no signal.
@@ -448,6 +439,57 @@ of the same fragment, never a host cell.
 A table too narrow for its columns is shown as stacked records, each data cell
 labelled with its column's header. A fragment in a header is shown once, in
 the header, and the labels carry only the header's host text.
+
+#### Grapheme clusters in the terminal
+
+A terminal draws a grapheme cluster (a letter and its combining marks, an
+emoji sequence, a flag) in one cell or pair of cells. TTY output keeps every
+grapheme cluster of a fragment's text apart from text outside the fragment,
+host text or another fragment's, so the fragment cannot change how a host cell
+looks: `verified` followed by a fragment starting with U+0338 COMBINING LONG
+SOLIDUS OVERLAY does not strike through the host's `d`. Whether two pieces of
+text would join is decided with UAX #29 segmentation
+([`github.com/clipperhouse/uax29`](https://github.com/clipperhouse/uax29),
+Unicode 17) of the text as written, on each side of every place fragment text
+meets other text, the start and end of a line counting as a space (an indent,
+a list marker or cell padding can be put there):
+
+- Where the two would join, or where the fragment's first character occupies
+  no cell, the fragment gets a separator: a space cell of its own, before its
+  text (a combining mark there is drawn on it) or after it. It is an ordinary
+  space in `Text`, `TTY()` and `ANSI()`, it is counted when the line is
+  wrapped, so no line grows past its width, and it resolves like the fragment
+  text beside it (to that text's element when it has an `id`).
+- A fragment's last character that joins whatever follows it, a space
+  included (a prepended mark such as U+0D4E or U+113D1), is shown as U+FFFD.
+- In fragment text, zero-width characters a terminal does not draw that form a
+  cluster of their own (format characters such as U+2061-U+2064, U+200E,
+  U+200F, U+061C and U+00AD) are dropped, and zero-width characters that join
+  the character after them (prepended concatenation marks such as U+0600) are
+  shown as U+FFFD. Combining marks, joiners and variation selectors are kept.
+- Host text that would join a separator gets a space of its own instead,
+  outside the fragment: a combining mark right after the placeholder, or a
+  prepended mark right before it.
+- A display formula whose line starts with a combining character takes the
+  separator in that line's indent; with no indent the formula is indented one
+  column, or laid out linearly when it fills the line.
+
+A formula whose first and last characters join nothing beside them gets no
+separator. Wrapping never breaks a line inside a grapheme cluster, for host
+and fragment text alike, even where a style change sits between a character
+and the mark after it, and TTY layout measures each line, for wrapping, table
+cells and hit testing, by the width of whole clusters (`ansi.StringWidth` of
+one cluster). `SourceAt` and `AnchorBounds` give a fragment element the cells
+of the clusters that start in its text and of the separators beside it, and
+`AnchorRanges` the same text.
+
+This is the model of UAX #29 and of that width function. A terminal that
+measures characters one at a time (wcwidth) rather than by cluster can draw
+some clusters at another width than the model gives them, such as a letter
+with a spacing mark (U+0903), an emoji ZWJ sequence, a lone regional indicator
+or host text that starts with a prepended mark, and then shows the rest of the
+line shifted from the cells hit testing uses. A terminal whose Unicode tables
+are older than Unicode 17 can join or split characters differently.
 
 ### Viewer
 

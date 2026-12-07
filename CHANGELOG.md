@@ -83,13 +83,38 @@
   fragment in every record label: the labels carry the header's host text and
   the formula appears once, in the header. Host MathML headers keep their
   labels.
-- `ParseWith` refuses, as a `FragmentError`, fragment text that could form one
-  grapheme with host text beside it: a text node (or `ms` `lquote`/`rquote`)
-  that, less surrounding whitespace, starts with a combining or spacing mark,
-  variation selector, other grapheme-extending character, emoji modifier,
-  U+200D or Hangul vowel or trailing jamo, ends with U+200D, a Prepend
-  character or a Hangul leading jamo, or holds a regional indicator.
-  Combining marks after a base character inside a token stay allowed.
+- In TTY output, a fragment's text never shares a grapheme cluster with text
+  beside it, host text or another fragment's, so it cannot change how a host
+  cell looks (a fragment starting with U+0338 does not strike through the
+  host character before it). Joins are decided with UAX #29 segmentation
+  (`github.com/clipperhouse/uax29`, now a direct dependency) of the text as
+  written, the start and end of a line counting as a space. Where fragment
+  text would join its neighbour, or starts with a character that occupies no
+  cell, the fragment gets a separator, a space cell of its own that a mark
+  after it is drawn on; a last character that joins even a space (a
+  prepended mark such as U+0D4E) is shown as U+FFFD; host text that would join
+  any separator (a combining mark right after the placeholder) gets a space of
+  its own. Fragment text drops zero-width characters that form a cluster of
+  their own (U+2061-U+2064, U+200E, U+200F, U+061C, U+00AD) and shows
+  zero-width prepended marks (U+0600 and the like) as U+FFFD. A display
+  formula line that starts with a combining character takes its separator in
+  the line's indent. Separators are ordinary spaces in `Text`, `TTY()` and
+  `ANSI()`, are counted when lines are wrapped, and resolve like the fragment
+  text beside them; a fragment element's cells in `SourceAt`, `AnchorBounds`
+  and `AnchorRanges` are those of the clusters starting in its text, the
+  separators and spaces of its own text at the start or end of a line
+  included. A fragment is never refused for how its text would join a
+  neighbour. Formulas whose first and last characters join nothing get no
+  separator. The README section "Grapheme clusters in the terminal" states
+  what a terminal that measures characters one at a time can still show.
+- TTY wrapping (paragraphs, `pre`, table cells, captions, stacked records)
+  no longer breaks a line inside a grapheme cluster: an ASCII character and
+  the marks after it, and a cluster split by a style or anchor change, wrap as
+  one character. Host MathML such as `<mn>1111</mn><mi>&#x338;</mi>` in a list
+  or table cell no longer leaves the mark at the start of the next line. TTY
+  layout also measures table cells and hit-test columns by whole clusters, so
+  a spacing mark or the rest of an emoji ZWJ sequence written after a style
+  change no longer counts as extra cells and misaligns the row.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later
