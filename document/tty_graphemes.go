@@ -3,6 +3,7 @@ package document
 import (
 	"strings"
 	"sync/atomic"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -320,7 +321,8 @@ func ttyKind(r rune) ttyRuneKind {
 
 // ttyFragmentText returns fragment text as TTY output shows it. A control,
 // a character UAX #29 puts in a cluster of its own whatever follows, is
-// dropped, whatever its width: a terminal draws nothing for most, measures
+// dropped, whatever its width, or becomes a space when it is white space
+// (U+2028, U+2029): a terminal draws nothing for most, measures
 // unassigned ones differently, and a mark after one would start a cluster
 // with no character to draw it on. A zero-width character that joins the
 // character after it becomes U+FFFD, a cell of its own: its cluster would
@@ -354,6 +356,10 @@ func ttyFragmentText(s string) string {
 		default:
 			switch ttyKind(r) {
 			case ttyRuneAlone:
+				if unicode.IsSpace(r) {
+					// U+2028 and U+2029 separate words like a space.
+					b.WriteByte(' ')
+				}
 			case ttyRunePrefix:
 				b.WriteRune('\ufffd')
 			default:

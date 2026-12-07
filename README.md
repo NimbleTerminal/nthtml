@@ -448,14 +448,16 @@ cell on the cell before it. TTY output is built on a model of that: grapheme
 clusters are those of UAX #29 segmentation for Unicode 17
 ([`github.com/clipperhouse/uax29`](https://github.com/clipperhouse/uax29)),
 and a cluster's cells are its width by `ansi.StringWidth` (displaywidth,
-which takes a cluster's width from its first character). In that model, no
-grapheme cluster of a final TTY line holds both fragment text and text outside
-the fragment (host text or another fragment's), no fragment cluster begins
-with a character that joins the one before it, and the cells hit testing gives
-a fragment element are those of its own clusters and the separators beside
-them (below). So `verified` followed by a
-fragment starting with U+0338 COMBINING LONG SOLIDUS OVERLAY does not strike
-through the host's `d`.
+which takes a cluster's width from its first character). In that model, a
+fragment's text never forms one grapheme cluster with text outside the
+fragment (host text or another fragment's) on a final TTY line, whether the
+join would come from the fragment's characters or from where a line breaks;
+no fragment cluster begins with a character that joins the one before it; and
+the cells hit testing gives a fragment element are those of its own clusters
+and the separators beside them (below). So `verified` followed by a fragment
+starting with U+0338 COMBINING LONG SOLIDUS OVERLAY does not strike through
+the host's `d`. The one exception is host-made, described at the end of this
+section.
 
 Joins are decided with that segmentation on the text as written, at every
 place fragment text meets other text, the start and end of a line counting as
@@ -466,20 +468,22 @@ every cluster of fragment text:
   first character occupies no cell, and before any cluster of fragment text
   that begins with a character that joins the one before it, the fragment
   gets a separator: a space cell of its own, which a mark after it is drawn
-  on. It is an ordinary space in `Text`, `TTY()` and `ANSI()`, it is counted
-  when the line is wrapped, so no line grows past its width, and it resolves
+  on. It is an ordinary space in `Text`, `TTY()` and `ANSI()` and resolves
   like the fragment text beside it (to that text's element when it has an
-  `id`). A wrap never separates it from the cluster it guards when the two
-  fit on a line; when they do not (a separator beside a two-cell character in
-  a two-cell column) the line break itself separates the cluster from its
-  neighbour and the separator is dropped.
+  `id`). It is counted when the line is wrapped, and a wrap keeps it with the
+  cluster it guards only where the two fit on the line together: where they
+  do not (a separator beside a two-cell character in a two-cell column) the
+  line break itself separates the cluster from its neighbour and the
+  separator is dropped. So a separator never makes a line wider than its
+  width.
 - A fragment's last character that joins whatever follows it, a space
   included (a prepended mark such as U+0D4E or U+113D1), is shown as U+FFFD.
 - Fragment text drops every control, a character UAX #29 puts in a cluster of
   its own whatever follows it, whatever its width: format characters such as
-  U+2061-U+2064, U+200E, U+200F, U+061C and U+00AD, U+2028 and U+2029, and
-  unassigned default-ignorables such as U+2065, U+FFF0-U+FFF8 and
-  U+E0000-U+E0FFF. Zero-width characters that join the character after them
+  U+2061-U+2064, U+200E, U+200F, U+061C and U+00AD, and unassigned
+  default-ignorables such as U+2065, U+FFF0-U+FFF8 and U+E0000-U+E0FFF. The
+  line and paragraph separators U+2028 and U+2029 become a space, so the
+  words on either side stay apart. Zero-width characters that join the character after them
   (prepended concatenation marks such as U+0600) are shown as U+FFFD.
   Combining marks, joiners, variation selectors and tag characters are kept.
 - Host text that would join a separator gets a space of its own instead,
@@ -495,8 +499,12 @@ text has none of the characters above, gets no separator. Wrapping never
 breaks a line inside a grapheme cluster, for host and fragment text alike,
 even where a style change sits between a character and the mark after it, and
 TTY layout measures each line, for wrapping, table cells and hit testing, by
-whole clusters. Characters TTY layout uses internally to track fragment text
-do not count against the 4 MiB output limit.
+whole clusters. The markers TTY layout uses internally to track fragment text
+do not count against the 4 MiB output limit; output with them is bounded at
+8 MiB, which a very long fragment in a very narrow column can reach (it
+carries a pair of markers on each of its lines). Past that bound TTY layout
+fails with a limit error, a `FragmentError` naming the fragment when one is
+being laid out.
 
 Other terminals measure differently, and one accommodation is made for that:
 a cluster of fragment text that begins with a Hangul vowel or final jamo
@@ -510,6 +518,12 @@ emoji modifier on a separator, or host text that starts with a prepended
 mark (which the model measures as no cells), and then shows the rest of that
 line shifted from the cells hit testing uses. A terminal whose Unicode tables
 are older than Unicode 17 can join or split characters differently.
+
+The exception made by the host: a host block whose text has no cells at all
+(a paragraph holding only a combining mark, say) is put at the end of the
+line before it, as TTY layout always has done. When that line ends with
+fragment text, the host's mark joins the fragment's last character. Only the
+host page's own markup can do this.
 
 ### Viewer
 

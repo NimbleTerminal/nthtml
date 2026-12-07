@@ -982,3 +982,14 @@ func TestFragmentTTYRawOutputIsBounded(t *testing.T) {
 		t.Errorf("paragraph allocated %d MB", alloc)
 	}
 }
+
+// A line or paragraph separator in fragment text is shown as a space, so the
+// words on either side stay apart.
+func TestFragmentTTYLineSeparatorIsASpace(t *testing.T) {
+	for _, sep := range []string{"&#x2028;", "&#x2029;"} {
+		_, res := ttyGraphemeLayout(t, ttyGraphemePage{body: `<p>{f0}</p>`, frags: frag0(`<math id="m"><mtext>first` + sep + `second</mtext></math>`)}, 40)
+		if !strings.Contains(res.Text, "first second") {
+			t.Errorf("separator %s: Text %q", sep, res.Text)
+		}
+	}
+}

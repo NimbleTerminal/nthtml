@@ -87,9 +87,12 @@
   starting with U+0338 does not strike through the host character before it.
   In the model TTY output is built on, grapheme clusters of UAX #29 for Unicode
   17 (`github.com/clipperhouse/uax29`, now a direct dependency) measured by
-  `ansi.StringWidth`, no cluster of a final line holds both fragment text and
-  text beside it (host text or another fragment's), and no fragment cluster
-  begins with a character that joins the one before it. Joins are decided
+  `ansi.StringWidth`, a fragment's characters, or where a line breaks, never
+  put fragment text in one cluster of a final line with text beside it (host
+  text or another fragment's), and no fragment cluster begins with a
+  character that joins the one before it. (A host block with no cells of its
+  own, which TTY layout puts at the end of the line before it, can still join
+  a fragment's last character there.) Joins are decided
   with that segmentation on the text as written, the start and end of a line
   counting as a space. Where fragment text would join its neighbour, where it
   starts with a character that occupies no cell, and before any cluster of
@@ -101,25 +104,31 @@
   a space of its own. Fragment text drops every control, a character UAX #29
   puts in a cluster of its own whatever follows it, whatever its width
   (U+2061-U+2064, U+200E, U+200F, U+061C, U+00AD, unassigned
-  default-ignorables such as U+2065), and shows zero-width prepended marks
-  (U+0600 and the like) as U+FFFD. A cluster of fragment text that begins
+  default-ignorables such as U+2065), shows U+2028 and U+2029 as a space and
+  zero-width prepended marks (U+0600 and the like) as U+FFFD. A cluster of fragment text that begins
   with a Hangul vowel or final jamo also gets a separator, because terminals
   using the glibc, xterm or VTE wcwidth tables give those no cell. A display
   formula line that starts with a combining character takes its separator in
   the line's indent. Separators are ordinary spaces in `Text`, `TTY()` and
-  `ANSI()`, are counted when lines are wrapped, and resolve like the fragment
-  text beside them; a fragment element's cells in `SourceAt`, `AnchorBounds`
+  `ANSI()`, are counted when lines are wrapped, never make a line wider than
+  its width (one that cannot fit with its cluster is dropped where the line
+  breaks between them), and resolve like the fragment text beside them; a fragment element's cells in `SourceAt`, `AnchorBounds`
   and `AnchorRanges` are those of the clusters starting in its text, the
   separators and spaces of its own text at the start or end of a line
   included. A fragment is never refused for how its text would join a
   neighbour. Formulas whose first and last characters join nothing get no
-  separator. The README section "Grapheme clusters in the terminal" states
-  the model and what other terminals can still show.
+  separator. The markers TTY layout keeps around fragment text internally do
+  not count against the 4 MiB output limit, and output with them is bounded
+  at 8 MiB, past which TTY layout fails with `ErrLimit` (a `FragmentError`
+  naming the fragment being laid out). The README section "Grapheme clusters
+  in the terminal" states the model and what other terminals can still show.
 - TTY wrapping (paragraphs, `pre`, table cells, captions, stacked records)
   no longer breaks a line inside a grapheme cluster: an ASCII character and
   the marks after it, and a cluster split by a style or anchor change, wrap as
   one character. Host MathML such as `<mn>1111</mn><mi>&#x338;</mi>` in a list
-  or table cell no longer leaves the mark at the start of the next line. TTY
+  or table cell no longer leaves the mark at the start of the next line, and a
+  two-cell cluster that starts with an ASCII character (a keycap) is wrapped
+  as one character two cells wide. TTY
   layout also measures table cells and hit-test columns by whole clusters, so
   a spacing mark or the rest of an emoji ZWJ sequence written after a style
   change no longer counts as extra cells and misaligns the row.
