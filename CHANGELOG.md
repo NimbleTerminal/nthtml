@@ -108,6 +108,11 @@
   that block's `SourceID` or a section on it, and an empty formula's ID no
   longer attaches to the next host block. A display formula's own block keeps
   the fragment's IDs.
+- A kept-view `SetHTML`/`SetHTMLSource` replacement no longer moves link focus
+  to another host link when only a fragment changed (link IDs come from a
+  parse-wide counter that fragment nodes advance): focus stays on the link at
+  the same position if its `Href` is unchanged, whatever its new ID, and is
+  cleared otherwise. `SetResultKeepView` is unchanged.
 
 ## v0.8.0 (2026-12-01)
 

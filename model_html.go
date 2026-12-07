@@ -56,7 +56,10 @@ type HTMLSource struct {
 	// leaves placeholders inert, exactly as SetHTML does. A rejected fragment
 	// fails the render with a *document.FragmentError.
 	Fragments map[string]document.MathFragment
-	// KeepView preserves scroll and selection state as SetResultKeepView does.
+	// KeepView preserves scroll and selection state as SetResultKeepView does,
+	// except the focused link: link ids number a parse, so focus is kept only
+	// on the link at the same position with the same Href, and cleared
+	// otherwise.
 	KeepView bool
 }
 
@@ -160,8 +163,37 @@ func (m *Model) applyHTML(msg htmlRenderedMsg) tea.Cmd {
 	m.err = nil
 	h.doc = msg.doc
 	h.width, h.installed = msg.width, msg.width
+	if msg.source && msg.keepView {
+		m.focusID = m.carriedLinkFocus(msg.result, tty)
+	}
 	install := m.installResult(msg.result, msg.keepView, tty)
 	return tea.Batch(install, rendered, m.reflowHTML())
+}
+
+// carriedLinkFocus is the id of the link to focus in result (laid out as tty
+// in LayoutTTY) when it replaces the displayed page with its view kept, or 0.
+// Link ids number a parse, so the same id in a new parse can be another link:
+// focus stays only on the link at the same position with the same
+// destination, whatever its id.
+func (m *Model) carriedLinkFocus(result *document.Result, tty *document.TTYResult) int {
+	pos, href := -1, ""
+	for i, l := range m.links() {
+		if l.ID == m.focusID {
+			pos, href = i, l.Href
+			break
+		}
+	}
+	if pos < 0 {
+		return 0
+	}
+	next := result.Links
+	if m.mode == LayoutTTY && tty != nil {
+		next = tty.Links
+	}
+	if pos < len(next) && next[pos].Href == href {
+		return next[pos].ID
+	}
+	return 0
 }
 
 // cancelHTML stops in-flight work; drop also releases the HTML source.

@@ -186,7 +186,10 @@ one lands. A later `SetHTML`, `SetResult`, or `Close` cancels the render, and a
 superseded completion is dropped, so hosts need no context or sequence counter
 of their own. `SetHTMLKeepView` preserves the view as `SetResultKeepView` does.
 `SetHTMLSource` is the general form and also takes untrusted MathML fragments;
-see [Untrusted MathML fragments](#untrusted-mathml-fragments).
+see [Untrusted MathML fragments](#untrusted-mathml-fragments). Because link IDs
+number a parse, a kept-view replacement through `SetHTML*` keeps the focused
+link only if the link at the same position in the new page has the same
+`Href` (it is then focused, whatever its ID), and clears it otherwise.
 
 When a render is installed or fails, the model emits
 `nthtml.RenderedMsg{Owner, Err}`; on failure `Err()` is set and the previous
