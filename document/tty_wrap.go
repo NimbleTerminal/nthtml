@@ -26,7 +26,8 @@ package document
 // They differ from the originals only in what they take as one character: a
 // whole grapheme cluster read across the escape sequences inside it (see
 // ttySegments), an ASCII character together with the marks that follow it
-// included. The originals take an ASCII character alone and stop a cluster at
+// included, and a fragment's pad together with the cluster it guards (a pad
+// the line cannot hold with it is dropped, see ttyUnstrandPads). The originals take an ASCII character alone and stop a cluster at
 // an escape sequence, so they can break a line between a character and a mark
 // written after a style change, leaving the mark at the start of the next
 // line. A cluster that holds an escape sequence and starts with a space is a
@@ -53,7 +54,9 @@ type ttyUnits struct {
 	i    int
 }
 
-func newTTYUnits(s string) *ttyUnits { return &ttyUnits{s: s, segs: ttySegments(s)} }
+func newTTYUnits(s string, limit int) *ttyUnits {
+	return &ttyUnits{s: s, segs: ttySegments(s, limit)}
+}
 
 // at returns the cluster starting at byte pos and its width.
 func (u *ttyUnits) at(pos int) (string, int) {
@@ -74,7 +77,7 @@ func ttyHardwrap(s string, limit int, preserveSpace bool) string {
 	if limit < 1 {
 		return s
 	}
-	units := newTTYUnits(s)
+	units := newTTYUnits(s, limit)
 	var (
 		buf          strings.Builder
 		curWidth     int
@@ -152,7 +155,7 @@ func ttyHardwrap(s string, limit int, preserveSpace bool) string {
 		}
 		i++
 	}
-	return buf.String()
+	return ttyUnstrandPads(buf.String())
 }
 
 // ttyWordwrap is ansi.Wordwrap that never breaks inside a grapheme cluster.
@@ -160,7 +163,7 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 	if limit < 1 {
 		return s
 	}
-	units := newTTYUnits(s)
+	units := newTTYUnits(s, limit)
 	var (
 		buf      strings.Builder
 		word     strings.Builder
@@ -270,7 +273,7 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 		i++
 	}
 	addWord()
-	return buf.String()
+	return ttyUnstrandPads(buf.String())
 }
 
 // ttyWrap is ansi.Wrap that never breaks inside a grapheme cluster.
@@ -278,7 +281,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 	if limit < 1 {
 		return s
 	}
-	units := newTTYUnits(s)
+	units := newTTYUnits(s, limit)
 	var (
 		buf        strings.Builder
 		word       strings.Builder
@@ -446,7 +449,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 		spaceWidth = 0
 	}
 	addWord()
-	return buf.String()
+	return ttyUnstrandPads(buf.String())
 }
 
 func runeContainsAny(r rune, s string) bool {

@@ -107,7 +107,7 @@ func wrapTTYRuns(runs []ttyRun, width int, styles *ttyStyles) string {
 	for _, run := range runs {
 		all.WriteString(run.text)
 	}
-	clusters := newTTYClusterIndex(all.String())
+	clusters := newTTYClusterIndex(all.String(), width)
 	pos := 0
 	for _, run := range runs {
 		s := run.policy
@@ -174,5 +174,5 @@ func wrapTTYRuns(runs []ttyRun, width int, styles *ttyStyles) string {
 	if activeStyle != 0 {
 		out.WriteString(ttyStyleEnd)
 	}
-	return out.String()
+	return ttyUnstrandPads(out.String())
 }

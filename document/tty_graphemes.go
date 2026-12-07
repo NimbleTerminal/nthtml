@@ -60,19 +60,80 @@ func ttyVisible(s string) (string, []int) {
 type ttySegment struct{ start, end, width int }
 
 // ttySegments segments the text of s, read across the escape sequences in it:
-// a mark written after a style change belongs to the character before it.
-func ttySegments(s string) []ttySegment {
-	vis, pos := ttyVisible(s)
-	var out []ttySegment
+// a mark written after a style change belongs to the character before it. A
+// fragment's pad (ttyPad inside a fragment extent) is one unit with the
+// cluster it guards, the next one at the start of the fragment's text or
+// inside it, the one before at its end, so no line breaks between them; but
+// not when the two would not fit in limit cells together (limit > 0).
+func ttySegments(s string, limit int) []ttySegment {
+	vis, pos, ext := ttyVisibleExtents(s)
+	type seg struct {
+		ttySegment
+		ext int
+		pad bool
+	}
+	var segs []seg
 	g := graphemes.FromString(vis)
 	for g.Next() {
 		start, end := g.Start(), g.End()
-		if pos != nil {
-			start, end = pos[start], pos[end-1]+1
+		sg := seg{ttySegment: ttySegment{start: start, end: end, width: ttyClusterWidth(g.Value())}}
+		if ext != nil {
+			sg.ext = ext[start]
+			sg.pad = sg.ext != 0 && g.Value() == string(ttyPad)
 		}
-		out = append(out, ttySegment{start: start, end: end, width: ttyClusterWidth(g.Value())})
+		if pos != nil {
+			sg.start, sg.end = pos[start], pos[end-1]+1
+		}
+		segs = append(segs, sg)
+	}
+	fits := func(a, b seg) bool { return limit <= 0 || a.width+b.width <= limit }
+	out := make([]ttySegment, 0, len(segs))
+	for i := 0; i < len(segs); i++ {
+		sg := segs[i]
+		if sg.pad {
+			if i+1 < len(segs) && segs[i+1].ext == sg.ext && !segs[i+1].pad && fits(sg, segs[i+1]) {
+				next := segs[i+1]
+				out = append(out, ttySegment{start: sg.start, end: next.end, width: sg.width + next.width})
+				i++
+				continue
+			}
+			if i > 0 && segs[i-1].ext == sg.ext && len(out) > 0 && out[len(out)-1].end == segs[i-1].end && fits(sg, segs[i-1]) {
+				last := &out[len(out)-1]
+				last.end, last.width = sg.end, last.width+sg.width
+				continue
+			}
+		}
+		out = append(out, sg.ttySegment)
 	}
 	return out
+}
+
+// ttyVisibleExtents is ttyVisible that also gives, for each byte of the
+// result, the root id of the fragment extent it is in, 0 outside any; nil
+// when s has no extent.
+func ttyVisibleExtents(s string) (string, []int, []int) {
+	vis, pos := ttyVisible(s)
+	if !strings.Contains(s, fragOpenPrefix) {
+		return vis, pos, nil
+	}
+	ext := make([]int, len(vis))
+	cur, j := 0, 0
+	for i := 0; i < len(s); {
+		if n := ttyEscapeLen(s[i:]); n > 0 {
+			if id, open, ok := fragMarker(s[i : i+n]); ok {
+				cur = 0
+				if open {
+					cur = id
+				}
+			}
+			i += n
+			continue
+		}
+		ext[j] = cur
+		j++
+		i++
+	}
+	return vis, pos, ext
 }
 
 // ttyClusterIndex answers, for positions visited in increasing order, where
@@ -82,8 +143,8 @@ type ttyClusterIndex struct {
 	i    int
 }
 
-func newTTYClusterIndex(s string) *ttyClusterIndex {
-	return &ttyClusterIndex{segs: ttySegments(s)}
+func newTTYClusterIndex(s string, limit int) *ttyClusterIndex {
+	return &ttyClusterIndex{segs: ttySegments(s, limit)}
 }
 
 func (c *ttyClusterIndex) seek(pos int) {

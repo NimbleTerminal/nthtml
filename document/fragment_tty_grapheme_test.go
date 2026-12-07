@@ -307,6 +307,27 @@ func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, 
 				}
 			}
 		}
+		// A separator stays on the line of the text it guards: an element
+		// with visible text owns no line on which it has only spaces.
+		lineOf := func(off int) int { return strings.Count(res.Text[:off], "\n") }
+		visible, spaceOnly := false, map[int]bool{}
+		for _, m := range ranges {
+			for off, r := range res.Text[m.Start:m.End] {
+				y := lineOf(m.Start + off)
+				if r == ' ' {
+					if _, seen := spaceOnly[y]; !seen {
+						spaceOnly[y] = true
+					}
+				} else {
+					visible, spaceOnly[y] = true, false
+				}
+			}
+		}
+		for y, only := range spaceOnly {
+			if visible && only {
+				fail("%q owns only spaces on line %d", id, y)
+			}
+		}
 		// An element with no text is bounded by the cell at its anchor, a
 		// position rather than cells it claims.
 		if b, ok := res.AnchorBounds(id); ok && b.Dy() == 1 && len(ranges) > 0 {
@@ -379,6 +400,8 @@ func TestFragmentTTYGraphemeHistory(t *testing.T) {
 		// indent; with no indent it gets one, or is laid out linearly when it
 		// fills the line.
 		{"display fills line", ttyGraphemePage{body: `<ul><li>A</li></ul>{f0}<p>A</p>`, frags: frag0(`<math id="m"><mfrac><mi>&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}}, []int{4, 5, 6, 40}},
+		// A wrap does not separate a separator from the cluster it guards.
+		{"stranded pad", ttyGraphemePage{body: `<table><tr><td>KLM하{f0}QWV</td><td>WXYZ</td></tr></table>`, frags: frag0(`<math id="m"><mi id="e1">&#x11A8;</mi></math>`)}, []int{17, 40}},
 		{"display centred", ttyGraphemePage{body: `<div style="text-align:center">{f0}</div>`, frags: frag0(`<math id="m"><mfrac><mi>&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}}, []int{5, 6, 40}},
 	}
 	for _, c := range cases {

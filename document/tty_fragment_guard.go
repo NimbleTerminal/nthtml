@@ -222,6 +222,63 @@ func guardLine(items []guardItem) []ttyEdit {
 	return edits
 }
 
+// ttyUnstrandPads removes, from wrapped text, a pad that the wrap left at the
+// end of a line away from the cluster after it, or at the start of a line
+// away from the cluster before it. ttySegments keeps a pad with its cluster
+// whenever the two fit on a line together; when they do not (a pad beside a
+// two-cell character in a two-cell column), the line break already separates
+// the cluster from the text beside it, and a pad left alone would only be a
+// cell of the fragment on a line where it has no text.
+func ttyUnstrandPads(s string) string {
+	if !strings.Contains(s, fragOpenPrefix) || !strings.ContainsRune(s, ttyPad) {
+		return s
+	}
+	type vr struct {
+		pos, size, ext, line int
+		pad                  bool
+	}
+	var runes []vr
+	ext, line := 0, 0
+	for i := 0; i < len(s); {
+		if n := ttyEscapeLen(s[i:]); n > 0 {
+			if id, open, ok := fragMarker(s[i : i+n]); ok {
+				ext = 0
+				if open {
+					ext = id
+				}
+			}
+			i += n
+			continue
+		}
+		if s[i] == '\n' {
+			line++
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		runes = append(runes, vr{pos: i, size: size, ext: ext, line: line, pad: ext != 0 && r == ttyPad})
+		i += size
+	}
+	var drop []ttyEdit
+	for k, v := range runes {
+		if !v.pad {
+			continue
+		}
+		var stranded bool
+		if k+1 < len(runes) && runes[k+1].ext == v.ext {
+			// It guards the cluster after it.
+			stranded = runes[k+1].line != v.line
+		} else if k > 0 && runes[k-1].ext == v.ext {
+			// It guards the cluster before it.
+			stranded = runes[k-1].line != v.line
+		}
+		if stranded {
+			drop = append(drop, ttyEdit{pos: v.pos, del: v.size})
+		}
+	}
+	return applyTTYEdits(s, drop)
+}
+
 // insertsPad reports whether edits put a pad in.
 func insertsPad(edits []ttyEdit) bool {
 	for _, e := range edits {
