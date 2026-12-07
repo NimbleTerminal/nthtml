@@ -292,3 +292,64 @@ func TestTTYWrapPropertiesWithClusters(t *testing.T) {
 		}
 	}
 }
+
+// The same random text, checked directly: (1) no line is wider than the
+// limit unless it is a single cluster wider than the limit; (2) no line is
+// empty when the input has no line break. The only lines let through are
+// those ansi's own rules give the same width or emptiness on the same text
+// with each cluster replaced by one character as wide: a hyphen that ends a
+// full line followed by a word, a word Wordwrap does not break, a pending
+// space at the very start, a cluster wider than a limit of 1. Those come from
+// ansi's wrappers unchanged since 82ebd3e and are counted in the log.
+func TestTTYWrapLinesFitAndAreNotEmpty(t *testing.T) {
+	pieces := []string{"a", "b", "word", " ", "  ", "-", "1️", "1️⃣", "*️⃣", "中", "👩‍💻", "é", "x" + ttyTestOSC + "̂", "\x1b[1m", "\x1b[0m", linkStart(3), linkEnd, ttyStyleEnd}
+	wrappers := map[string][2]func(string, int) string{
+		"Wrap":     {func(s string, w int) string { return ttyWrap(s, w, "") }, func(s string, w int) string { return ansi.Wrap(s, w, "") }},
+		"Wordwrap": {func(s string, w int) string { return ttyWordwrap(s, w, "") }, func(s string, w int) string { return ansi.Wordwrap(s, w, "") }},
+		"Hardwrap": {func(s string, w int) string { return ttyHardwrap(s, w, true) }, func(s string, w int) string { return ansi.Hardwrap(s, w, true) }},
+	}
+	rng := rand.New(rand.NewSource(5))
+	lines, ansiRules := 0, 0
+	byLimit1, byWord, byOther := 0, 0, 0
+	for n := 0; n < 4000; n++ {
+		var b strings.Builder
+		for k := 1 + rng.Intn(24); k > 0; k-- {
+			b.WriteString(pieces[rng.Intn(len(pieces))])
+		}
+		in, limit := b.String(), 1+rng.Intn(20)
+		ref := ttyStandIn(in)
+		for name, wrap := range wrappers {
+			out := strings.Split(wrap[0](in, limit), "\n")
+			refOut := strings.Split(wrap[1](ref, limit), "\n")
+			for i, line := range out {
+				lines++
+				w, clusters := ttyLineWidth(line)
+				over := w > limit && clusters > 1
+				empty := clusters == 0 && strings.TrimSpace(ttyStripEscapes(in)) != ""
+				if !over && !empty {
+					continue
+				}
+				if i < len(refOut) {
+					rw, rc := ttyLineWidth(refOut[i])
+					if over && rw == w || empty && rc == 0 {
+						ansiRules++
+						switch {
+						case limit == 1:
+							byLimit1++
+						case name == "Wordwrap" && over:
+							byWord++
+						default:
+							byOther++
+							if byOther <= 3 {
+								t.Logf("ansi's own: %s(%q, %d) line %d %q", name, ref, limit, i, refOut[i])
+							}
+						}
+						continue
+					}
+				}
+				t.Fatalf("%s(%q, %d): line %d %q is %d cells, %d clusters", name, in, limit, i, line, w, clusters)
+			}
+		}
+	}
+	t.Logf("%d lines; %d over the limit or empty by ansi's own rules: %d at limit 1, %d unbroken Wordwrap words, %d other", lines, ansiRules, byLimit1, byWord, byOther)
+}
