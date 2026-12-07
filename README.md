@@ -386,8 +386,10 @@ even host text with no ID of its own.
 `Result.Boxes` still reports each box's raw `Bounds` together with the `Clip` it
 is confined to. A host that hit-tests `Result.Boxes` itself must intersect
 `Bounds` with `Clip`. `Box.Fragment` names the fragment whose content a box
-shows; it is empty for host boxes, the placeholder's own box and host
-`::before` and `::after` content on it included.
+shows, taken from the node the box comes from whatever host CSS makes of the
+formula's layout (math, or inline, block, flex, grid or table boxes); it is
+empty for host boxes, the placeholder's own box and host `::before` and
+`::after` content on it included.
 
 The clip box is the placeholder's, not the formula's, so its padding is the room
 for glyph overhang. `document.FragmentDefaultPadding` is `"0.2em"`, applied by

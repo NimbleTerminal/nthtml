@@ -158,10 +158,22 @@ func focusClipPage(t *testing.T, noImage bool) (*document.Result, image.Rectangl
 // focusClipPageCSS is focusClipPage with more host CSS.
 func focusClipPageCSS(t *testing.T, noImage bool, css string) (*document.Result, image.Rectangle) {
 	t.Helper()
+	r, clip := focusClipPageWith(t, noImage, css, `<math><mi id="s">SPOOFSPOOFSPOOF</mi></math>`, "g1-s")
+	if b, ok := r.AnchorBounds("g1-s"); !ok || b.Min.X != clip.Min.X || b.Max.X != clip.Max.X {
+		t.Fatalf("precondition: focus bounds %v %v do not reach the clip %v on both sides", b, ok, clip)
+	}
+	return r, clip
+}
+
+// focusClipPageWith is focusClipPage with more host CSS and another formula,
+// whose element id (namespaced) must reach the clip on some side, so that a
+// ring drawn outward would cross it.
+func focusClipPageWith(t *testing.T, noImage bool, css, mathml, id string) (*document.Result, image.Rectangle) {
+	t.Helper()
 	ctx := context.Background()
 	render := func(spacer int) *document.Result {
 		d, err := document.ParseWith(ctx, strings.NewReader(fmt.Sprintf(`<style>nthtml-fragment{width:40px;padding:0}%s</style><p>verified <nthtml-fragment name="goal"> after</p><div style="height:%dpx"></div>`, css, spacer)), document.ParseOptions{
-			Fragments: map[string]document.MathFragment{"goal": {MathML: `<math><mi id="s">SPOOFSPOOFSPOOF</mi></math>`, IDPrefix: "g1-"}},
+			Fragments: map[string]document.MathFragment{"goal": {MathML: mathml, IDPrefix: "g1-"}},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -181,15 +193,15 @@ func focusClipPageCSS(t *testing.T, noImage bool, css string) (*document.Result,
 	}
 	var clip image.Rectangle
 	for _, b := range r.Boxes {
-		if b.SourceID == "g1-s" && !b.Clip.Empty() {
+		if b.SourceID == id && !b.Clip.Empty() {
 			clip = b.Clip
 		}
 	}
 	if clip.Empty() {
-		t.Fatal("no clipped fragment box for g1-s")
+		t.Fatalf("no clipped fragment box for %s", id)
 	}
-	if b, ok := r.AnchorBounds("g1-s"); !ok || b.Min.X != clip.Min.X || b.Max.X != clip.Max.X {
-		t.Fatalf("precondition: focus bounds %v %v do not reach the clip %v on both sides", b, ok, clip)
+	if b, ok := r.AnchorBounds(id); !ok || b.Min.X != clip.Min.X && b.Max.X != clip.Max.X && b.Min.Y != clip.Min.Y && b.Max.Y != clip.Max.Y {
+		t.Fatalf("precondition: focus bounds %v %v of %s do not reach the clip %v", b, ok, id, clip)
 	}
 	return r, clip
 }
@@ -466,5 +478,68 @@ func TestFocusRingInsideFragmentAtAnotherWidthPaintsNothingOutsideClip(t *testin
 			t.Errorf("%s: no focus ring painted at all", css)
 		}
 		m.Close()
+	}
+}
+
+// A fragment element's ring is drawn inward, painting nothing outside the
+// clip, in raster, Kitty and host-painted output, when host CSS lays the
+// formula out as inline or block HTML rather than as math.
+func TestFocusRingInsideFragmentLaidOutAsHTMLPaintsNothingOutsideClip(t *testing.T) {
+	same := func(p image.Point) image.Point { return p }
+	for _, c := range []struct{ css, mathml, id string }{
+		{"math{display:inline} math *{display:inline}", `<math><mi id="s">SPOOFSPOOFSPOOF</mi></math>`, "g1-s"},
+		{"math *{display:block} math{display:inline}", `<math id="m"><mi id="s">SPOOFSPOOFSPOOF</mi></math>`, "g1-m"},
+	} {
+		t.Run("raster "+c.css, func(t *testing.T) {
+			r, clip := focusClipPageWith(t, false, c.css, c.mathml, c.id)
+			m := New(r)
+			defer m.Close()
+			m.SetSize(30, 10)
+			plain := m.focusOverlayImage()
+			if _, ok := m.ShowFocusSource(c.id); !ok {
+				t.Fatalf("%s not focusable", c.id)
+			}
+			focused := m.focusOverlayImage()
+			if n, p := focusChangedOutside(focused, plain, clip, same); n > 0 {
+				t.Errorf("focus ring changed %d pixels outside the clip %v, first %v", n, clip, p)
+			}
+		})
+		t.Run("kitty "+c.css, func(t *testing.T) {
+			r, clip := focusClipPageWith(t, false, c.css, c.mathml, c.id)
+			m := NewWithOptions(r, ModelOptions{Picture: ntpicture.Options{StableID: true, RetireDelay: -1, Render: ntpicture.Config{KittyFormat: ntpicture.KittyFormatPNG}}})
+			t.Cleanup(func() { driveRaw(t, m, m.Close()) })
+			driveRaw(t, m, m.initial, m.Picture().SetTerminal(true, 10, 20), m.SetSize(30, 10))
+			base := decodeFocusPNG(t, driveRaw(t, m, m.presentSource()))
+			cmd, ok := m.ShowFocusSource(c.id)
+			if !ok {
+				t.Fatalf("%s not focusable", c.id)
+			}
+			patch := decodeFocusPNG(t, driveRaw(t, m, cmd))
+			origin := image.Pt(m.focusCellRect.Min.X*10, m.focusCellRect.Min.Y*20)
+			at := func(p image.Point) image.Point { return p.Sub(patch.Bounds().Min).Add(origin) }
+			if n, p := focusChangedOutside(patch, base, clip, at); n > 0 {
+				t.Errorf("Kitty focus patch changed %d pixels outside the clip %v, first %v", n, clip, p)
+			}
+		})
+		t.Run("host-painted "+c.css, func(t *testing.T) {
+			r, clip := focusClipPageWith(t, true, c.css, c.mathml, c.id)
+			m := NewWithOptions(nil, ModelOptions{HostPainted: true, Picture: ntpicture.Options{StableID: true}})
+			defer m.Close()
+			driveRaw(t, m, m.Picture().SetTerminal(true, 10, 20), m.SetSize(30, 10))
+			frame := paintInitial(t, r, m.PaintViewport(), 1)
+			cmd, err := m.SetPaintedResult(frame, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			driveRaw(t, m, cmd)
+			if _, ok := m.ShowFocusSource(c.id); !ok {
+				t.Fatalf("%s not focusable", c.id)
+			}
+			painted := m.paintRect(clip)
+			plain, focused := m.paintedOverlay(false), m.paintedOverlay(true)
+			if n, p := focusChangedOutside(focused, plain, painted, same); n > 0 {
+				t.Errorf("host-painted focus ring changed %d pixels outside the clip %v, first %v", n, clip, p)
+			}
+		})
 	}
 }

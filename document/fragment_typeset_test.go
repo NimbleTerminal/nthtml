@@ -201,3 +201,73 @@ func TestTypesetSpansNameTheirFragment(t *testing.T) {
 		}
 	}
 }
+
+// fragmentBoxContexts are the host blocks of the typeset taint tests.
+var fragmentBoxContexts = []string{
+	`<h2>Equation {f}</h2>`,
+	`<h2 id="host">Equation {f}</h2>`,
+	`<p>Equation {f} holds</p>`,
+	`<p>{f}</p>`,
+	`<p>{f} is the term</p>`,
+	`<ul><li>item {f}</li></ul>`,
+	`<table><tr><td>cell {f}</td><td>other</td></tr></table>`,
+	`<p><a href="#x">see {f}</a></p>`,
+	`<div>{f}</div>`,
+}
+
+// Box.Fragment is set from the node a box comes from, whatever host CSS makes
+// of the formula's layout: under every display value on math and math *, in
+// every host context, a box of fragment content (its text, its glyphs, an
+// element's own box and its anchor) names the fragment, and a host box does
+// not.
+func TestBoxFragmentFollowsTheNodeUnderAnyDisplay(t *testing.T) {
+	displays := []string{"", "inline", "block", "inline-block", "flex", "grid", "contents", "table", "list-item"}
+	mathml := `<math id="m"><mrow id="r"><mtext id="t">字</mtext><mi id="i">文</mi></mrow><mfrac><mn id="n">1</mn><mn>2</mn></mfrac></math>`
+	for _, page := range fragmentBoxContexts {
+		for _, outer := range displays {
+			for _, inner := range displays {
+				css := ""
+				if outer != "" {
+					css += "math{display:" + outer + "}"
+				}
+				if inner != "" {
+					css += "math *{display:" + inner + "}"
+				}
+				src := `<style>` + css + `</style>` + strings.ReplaceAll(page, "{f}", `<nthtml-fragment name="goal"></nthtml-fragment>`)
+				d, err := ParseWith(context.Background(), strings.NewReader(src), ParseOptions{Fragments: map[string]MathFragment{"goal": {MathML: mathml, IDPrefix: "one-"}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r, err := d.Render(context.Background(), Options{Width: 600})
+				if err != nil {
+					t.Fatal(err)
+				}
+				byID := map[int]*node{}
+				walk(d.root, func(n *node) { byID[n.id] = n })
+				label := fmt.Sprintf("%s with %q", page, css)
+				for _, b := range r.Boxes {
+					want, known := "", true
+					switch {
+					case strings.ContainsAny(b.Text, "字文12"):
+						want = "goal"
+					case b.Text != "":
+						want = ""
+					case strings.HasPrefix(b.Anchor, "one-"):
+						want = "goal"
+					case b.Anchor != "":
+						want = ""
+					case b.Tag == "glyph":
+						want = "goal"
+					case b.MathNodeID != 0 && byID[b.MathNodeID] != nil:
+						want = byID[b.MathNodeID].fragment
+					default:
+						known = false
+					}
+					if known && b.Fragment != want {
+						t.Errorf("%s: box %s %q (anchor %q) has Fragment %q, want %q", label, b.Tag, b.Text, b.Anchor, b.Fragment, want)
+					}
+				}
+			}
+		}
+	}
+}

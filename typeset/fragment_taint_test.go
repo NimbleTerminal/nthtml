@@ -24,6 +24,22 @@ var fragmentHostContexts = []struct {
 	{"link", `<p><a href="#x">see {f}</a></p>`, "see {f}"},
 }
 
+// fragmentHostContextsWithCSS is fragmentHostContexts as written and under
+// host CSS that lays the formula out as inline or block HTML.
+func fragmentHostContextsWithCSS() []struct{ name, page, text string } {
+	var out []struct{ name, page, text string }
+	for _, css := range []string{"", "math{display:inline} math *{display:inline}", "math{display:inline} math *{display:block}", "math{display:block} math *{display:inline-block}"} {
+		for _, c := range fragmentHostContexts {
+			if css != "" {
+				c.name += " with " + css
+				c.page = "<style>" + css + "</style>" + c.page
+			}
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // Neither typeset export names a host block after a fragment element: in
 // Document.Blocks and in FromResult, the formula's text joins the host
 // block's text, but a fragment's id never becomes the SourceID of a block
@@ -36,7 +52,7 @@ func TestFragmentIDsNeverNameHostBlocksInEitherExport(t *testing.T) {
 		{`<math id="m"><mtext id="t">字</mtext></math>`, "字"},
 		{`<math id="m"><mi id="a">字</mi><mo>+</mo><mtext id="t">文字</mtext></math>`, "文字"},
 	} {
-		for _, c := range fragmentHostContexts {
+		for _, c := range fragmentHostContextsWithCSS() {
 			label := c.name + " " + f.mathml
 			d, err := document.ParseWith(ctx, strings.NewReader(strings.ReplaceAll(c.page, "{f}", ph)), document.ParseOptions{
 				Fragments: map[string]document.MathFragment{"goal": {MathML: f.mathml, IDPrefix: "one-"}},

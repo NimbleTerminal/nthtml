@@ -87,7 +87,7 @@ type layout struct {
 	canvasNode                  *node
 	canvasBg                    color.RGBA
 	activeSource                string
-	activeFragment              string // the MathFragment being laid out, "" in host content
+	activeFragment              string // the MathFragment of the node being laid out, "" for host nodes (enterNode)
 	activeHidden                bool
 	inMathEmit                  int
 	curFrag                     *fragmentClip // placeholder being laid out
@@ -131,6 +131,17 @@ func (l *layout) pageHeightLimit() int {
 		return l.maxHeight
 	}
 	return l.d.limits.Height
+}
+
+// enterNode makes n the node whose boxes are being added, for Box.Fragment,
+// and returns the function that restores the one before: every walk that
+// adds boxes for a node (block, inline and math layout) enters it, so a box
+// names the fragment of the node it comes from, and host nodes inside a
+// fragment (generated content) name none.
+func (l *layout) enterNode(n *node) func() {
+	prev := l.activeFragment
+	l.activeFragment = n.fragment
+	return func() { l.activeFragment = prev }
 }
 
 func (l *layout) add(b Box, src image.Image) {
@@ -480,11 +491,7 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 	}
 	start := y
 	opStart := len(l.ops)
-	if n.fragment != "" && l.activeFragment != n.fragment {
-		prevFragment := l.activeFragment
-		l.activeFragment = n.fragment
-		defer func() { l.activeFragment = prevFragment }()
-	}
+	defer l.enterNode(n)()
 	l.add(Box{Tag: n.tag}, nil)
 	var frag *fragmentClip
 	if n.fragmentHost {
@@ -1202,6 +1209,7 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 		previousHidden := l.activeHidden
 		l.activeHidden = st.visibilityHidden
 		defer func() { l.activeHidden = previousHidden }()
+		defer l.enterNode(n)()
 		var computed style
 		if n.tag != "" {
 			computed = l.d.styled(n, st)

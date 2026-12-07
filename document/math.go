@@ -1488,11 +1488,7 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, c
 			l.activeSource = name
 			defer func() { l.activeSource = prevSrc }()
 		}
-		if f := it.node.fragment; f != "" && l.activeFragment != f {
-			prevFragment := l.activeFragment
-			l.activeFragment = f
-			defer func() { l.activeFragment = prevFragment }()
-		}
+		defer l.enterNode(it.node)()
 	}
 
 	m, b, p := it.margin, it.border, it.padding
