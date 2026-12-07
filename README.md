@@ -389,10 +389,11 @@ is confined to. A host that hit-tests `Result.Boxes` itself must intersect
 shows, taken from the node the box comes from whatever host CSS makes of the
 formula's layout (math, or inline, block, flex, grid or table boxes); it is
 empty for host boxes, the placeholder's own box and host `::before` and
-`::after` content on it included. Host `::before` and `::after` content on an
-element inside a fragment is a host box of its own where the formula is laid
-out as HTML, but in math layout it is part of that element's text box, which
-names the fragment: the mark errs toward the fragment, never the reverse.
+`::after` content on it included. What host CSS generates for an element
+inside a fragment (`::before` and `::after` content, list markers, anonymous
+flex and grid boxes) counts as the fragment's, and so does any box whose
+`SourceID` is a fragment element's id: the mark errs toward the fragment,
+never the reverse.
 
 The clip box is the placeholder's, not the formula's, so its padding is the room
 for glyph overhang. `document.FragmentDefaultPadding` is `"0.2em"`, applied by

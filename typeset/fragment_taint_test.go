@@ -126,3 +126,66 @@ func TestHostIDNamesItsFormulaOnlyBlockInEitherExport(t *testing.T) {
 		}
 	}
 }
+
+// matrixCSS is the display matrix of the document tests: every display value
+// on math and math *, with and without generated content on fragment
+// elements and on the placeholder.
+func matrixCSS() []string {
+	displays := []string{"", "inline", "block", "inline-block", "flex", "inline-flex", "grid", "contents", "table", "list-item"}
+	pseudos := []string{
+		"",
+		`math::before{content:"bef"} math *::before{content:"bef"} math *::after{content:"aft"}`,
+		`mi::before{content:"bef"} mtext::after{content:"aft"} mi::marker{content:"m"} nthtml-fragment::before{content:"ph"}`,
+	}
+	var out []string
+	for _, outer := range displays {
+		for _, inner := range displays {
+			for _, pseudo := range pseudos {
+				css := pseudo
+				if outer != "" {
+					css += "math{display:" + outer + "}"
+				}
+				if inner != "" {
+					css += "math *{display:" + inner + "}"
+				}
+				out = append(out, css)
+			}
+		}
+	}
+	return out
+}
+
+// FromResult never puts a fragment element's id on a block, for any cell of
+// the display matrix, generated content on fragment elements included, and a
+// formula-only block whose element is a host element with an id keeps it.
+func TestFromResultNeverNamesABlockAfterAFragmentUnderAnyDisplay(t *testing.T) {
+	ctx := context.Background()
+	ph := `<nthtml-fragment name="goal"></nthtml-fragment>`
+	pages := []string{`<h2>{f} tail</h2>`, `<h2>Equation {f}</h2>`, `<p id="pp">{f}</p>`, `<ul><li>item {f}</li></ul>`, `<table><tr><td>{f}</td><td>x</td></tr></table>`}
+	mathml := `<math id="m"><mi id="t">Q</mi><mtext id="u">字</mtext></math>`
+	for _, page := range pages {
+		for _, css := range matrixCSS() {
+			d, err := document.ParseWith(ctx, strings.NewReader("<style>"+css+"</style>"+strings.ReplaceAll(page, "{f}", ph)), document.ParseOptions{
+				Fragments: map[string]document.MathFragment{"goal": {MathML: mathml, IDPrefix: "goal-"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := d.Render(ctx, document.Options{Width: 600})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range FromResult(r).Blocks {
+				if strings.HasPrefix(b.SourceID, "goal-") {
+					var text strings.Builder
+					for _, sp := range b.Spans {
+						text.WriteString(sp.Text)
+					}
+					t.Errorf("%s with %q: FromResult block %q has SourceID %q", page, css, text.String(), b.SourceID)
+				} else if page == `<p id="pp">{f}</p>` && b.SourceID != "pp" {
+					t.Errorf("%s with %q: FromResult block has SourceID %q, want pp", page, css, b.SourceID)
+				}
+			}
+		}
+	}
+}

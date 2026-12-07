@@ -1574,16 +1574,17 @@ func (l *layout) emitMathItem(it *mathItem, mx, my float64, depth, rootID int, c
 		gp.relY += cy - float64(borderRect.Min.Y)
 		inkPadX := int(math.Ceil(gp.ppemPx*0.5)) + 2
 		inkRect := image.Rect(borderRect.Min.X-inkPadX, borderRect.Min.Y-1, borderRect.Max.X+inkPadX, borderRect.Max.Y+1)
+		glyph := Box{
+			Bounds:    borderRect,
+			InkBounds: inkRect,
+			Tag:       "glyph",
+			Color:     s.fg,
+			LinkID:    s.linkID,
+			SourceID:  l.activeSource,
+		}
+		l.stampFragment(&glyph)
 		l.ops = append(l.ops, operation{
-			box: Box{
-				Bounds:    borderRect,
-				InkBounds: inkRect,
-				Tag:       "glyph",
-				Color:     s.fg,
-				LinkID:    s.linkID,
-				SourceID:  l.activeSource,
-				Fragment:  l.activeFragment,
-			},
+			box:        glyph,
 			mathGlyphs: &gp,
 			owner:      l.frame,
 		})

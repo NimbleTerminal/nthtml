@@ -215,57 +215,86 @@ var fragmentBoxContexts = []string{
 	`<div>{f}</div>`,
 }
 
-// Box.Fragment is set from the node a box comes from, whatever host CSS makes
-// of the formula's layout: under every display value on math and math *, in
-// every host context, a box of fragment content (its text, its glyphs, an
-// element's own box and its anchor) names the fragment, and a host box does
-// not.
-func TestBoxFragmentFollowsTheNodeUnderAnyDisplay(t *testing.T) {
-	displays := []string{"", "inline", "block", "inline-block", "flex", "grid", "contents", "table", "list-item"}
-	mathml := `<math id="m"><mrow id="r"><mtext id="t">字</mtext><mi id="i">文</mi></mrow><mfrac><mn id="n">1</mn><mn>2</mn></mfrac></math>`
-	for _, page := range fragmentBoxContexts {
-		for _, outer := range displays {
-			for _, inner := range displays {
-				css := ""
+// fragmentMatrixCSS is the host CSS of the display matrix: every display
+// value on math and on math *, each with no generated content, with
+// ::before, ::after and ::marker content on math, math * and specific
+// fragment tags (text "PSF"), and with ::before content on the placeholder
+// (text "PHB", the host's).
+func fragmentMatrixCSS() []string {
+	displays := []string{"", "inline", "block", "inline-block", "flex", "inline-flex", "grid", "contents", "table", "list-item"}
+	pseudos := []string{
+		"",
+		`math::before{content:"PSF"} math *::before{content:"PSF"} math *::after{content:"PSF"}`,
+		`mi::before{content:"PSF"} mtext::after{content:"PSF"} mfrac::before{content:"PSF"} mi::marker{content:"PSF"} nthtml-fragment::before{content:"PHB"}`,
+	}
+	var out []string
+	for _, outer := range displays {
+		for _, inner := range displays {
+			for _, pseudo := range pseudos {
+				css := pseudo
 				if outer != "" {
 					css += "math{display:" + outer + "}"
 				}
 				if inner != "" {
 					css += "math *{display:" + inner + "}"
 				}
-				src := `<style>` + css + `</style>` + strings.ReplaceAll(page, "{f}", `<nthtml-fragment name="goal"></nthtml-fragment>`)
-				d, err := ParseWith(context.Background(), strings.NewReader(src), ParseOptions{Fragments: map[string]MathFragment{"goal": {MathML: mathml, IDPrefix: "one-"}}})
-				if err != nil {
-					t.Fatal(err)
+				out = append(out, css)
+			}
+		}
+	}
+	return out
+}
+
+// Box.Fragment is set from the node a box comes from, whatever host CSS makes
+// of the formula's layout: under every display value on math and math *, in
+// every host context, a box of fragment content (its text, its glyphs, an
+// element's own box and its anchor, generated content on a fragment element,
+// anonymous boxes) names the fragment, and a host box does not. No box
+// carries a fragment element's id as its SourceID without naming the
+// fragment.
+func TestBoxFragmentFollowsTheNodeUnderAnyDisplay(t *testing.T) {
+	mathml := `<math id="m"><mrow id="r"><mtext id="t">字</mtext><mi id="i">文</mi></mrow><mfrac><mn id="n">1</mn><mn>2</mn></mfrac></math>`
+	for _, page := range fragmentBoxContexts {
+		for _, css := range fragmentMatrixCSS() {
+			src := `<style>` + css + `</style>` + strings.ReplaceAll(page, "{f}", `<nthtml-fragment name="goal"></nthtml-fragment>`)
+			d, err := ParseWith(context.Background(), strings.NewReader(src), ParseOptions{Fragments: map[string]MathFragment{"goal": {MathML: mathml, IDPrefix: "one-"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := d.Render(context.Background(), Options{Width: 600})
+			if err != nil {
+				t.Fatal(err)
+			}
+			byID := map[int]*node{}
+			walk(d.root, func(n *node) { byID[n.id] = n })
+			label := fmt.Sprintf("%s with %q", page, css)
+			for _, b := range r.Boxes {
+				if strings.HasPrefix(b.SourceID, "one-") && b.Fragment != "goal" {
+					t.Errorf("%s: box %s %q has the fragment's SourceID %q but Fragment %q", label, b.Tag, b.Text, b.SourceID, b.Fragment)
 				}
-				r, err := d.Render(context.Background(), Options{Width: 600})
-				if err != nil {
-					t.Fatal(err)
+				want, known := "", true
+				switch {
+				case strings.Contains(b.Text, "PHB"):
+					want = ""
+				case strings.ContainsAny(b.Text, "字文12") || strings.Contains(b.Text, "PSF"):
+					want = "goal"
+				case b.Tag == "marker":
+					known = false // a host list's, or a fragment element's under list-item
+				case b.Text != "":
+					want = ""
+				case strings.HasPrefix(b.Anchor, "one-"):
+					want = "goal"
+				case b.Anchor != "":
+					want = ""
+				case b.Tag == "glyph":
+					want = "goal"
+				case b.MathNodeID != 0 && byID[b.MathNodeID] != nil:
+					want = byID[b.MathNodeID].fragment
+				default:
+					known = false
 				}
-				byID := map[int]*node{}
-				walk(d.root, func(n *node) { byID[n.id] = n })
-				label := fmt.Sprintf("%s with %q", page, css)
-				for _, b := range r.Boxes {
-					want, known := "", true
-					switch {
-					case strings.ContainsAny(b.Text, "字文12"):
-						want = "goal"
-					case b.Text != "":
-						want = ""
-					case strings.HasPrefix(b.Anchor, "one-"):
-						want = "goal"
-					case b.Anchor != "":
-						want = ""
-					case b.Tag == "glyph":
-						want = "goal"
-					case b.MathNodeID != 0 && byID[b.MathNodeID] != nil:
-						want = byID[b.MathNodeID].fragment
-					default:
-						known = false
-					}
-					if known && b.Fragment != want {
-						t.Errorf("%s: box %s %q (anchor %q) has Fragment %q, want %q", label, b.Tag, b.Text, b.Anchor, b.Fragment, want)
-					}
+				if known && b.Fragment != want {
+					t.Errorf("%s: box %s %q (anchor %q) has Fragment %q, want %q", label, b.Tag, b.Text, b.Anchor, b.Fragment, want)
 				}
 			}
 		}

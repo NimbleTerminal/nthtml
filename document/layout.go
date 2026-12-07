@@ -87,7 +87,8 @@ type layout struct {
 	canvasNode                  *node
 	canvasBg                    color.RGBA
 	activeSource                string
-	activeFragment              string // the MathFragment of the node being laid out, "" for host nodes (enterNode)
+	activeFragment              string            // the MathFragment owning the node being laid out, "" for host nodes (enterNode)
+	fragmentIDs                 map[string]string // fragment element id to fragment, built on first use (stampFragment)
 	activeHidden                bool
 	inMathEmit                  int
 	curFrag                     *fragmentClip // placeholder being laid out
@@ -136,12 +137,54 @@ func (l *layout) pageHeightLimit() int {
 // enterNode makes n the node whose boxes are being added, for Box.Fragment,
 // and returns the function that restores the one before: every walk that
 // adds boxes for a node (block, inline and math layout) enters it, so a box
-// names the fragment of the node it comes from, and host nodes inside a
-// fragment (generated content) name none.
+// names the fragment that owns the node it comes from (fragmentOf).
 func (l *layout) enterNode(n *node) func() {
 	prev := l.activeFragment
-	l.activeFragment = n.fragment
+	l.activeFragment = fragmentOf(n)
 	return func() { l.activeFragment = prev }
+}
+
+// fragmentOf returns the fragment that owns n: its own, or, for a node the
+// cascade or layout generates (::before and ::after content, an anonymous
+// flex or grid item, generated text, all with no source id of their own), the
+// fragment that owns the element it was generated for. Generated content on
+// a fragment element is the fragment's.
+func fragmentOf(n *node) string {
+	for m := n; m != nil; m = m.parent {
+		if m.fragment != "" {
+			return m.fragment
+		}
+		if m.pseudo == "" && m.id != 0 {
+			return ""
+		}
+	}
+	return ""
+}
+
+// stampFragment sets b.Fragment: the fragment owning the node being laid out,
+// or, when b's SourceID is a fragment element's id, that fragment.
+func (l *layout) stampFragment(b *Box) {
+	if b.Fragment == "" {
+		b.Fragment = l.activeFragment
+	}
+	if b.Fragment == "" && b.SourceID != "" && l.hasFragments {
+		if l.fragmentIDs == nil {
+			l.fragmentIDs = map[string]string{}
+			var visit func(*node)
+			visit = func(n *node) {
+				if n.fragment != "" {
+					if id := anchorName(n); id != "" {
+						l.fragmentIDs[id] = n.fragment
+					}
+				}
+				for _, c := range n.children {
+					visit(c)
+				}
+			}
+			visit(l.d.root)
+		}
+		b.Fragment = l.fragmentIDs[b.SourceID]
+	}
 }
 
 func (l *layout) add(b Box, src image.Image) {
@@ -163,9 +206,7 @@ func (l *layout) add(b Box, src image.Image) {
 			b.SourceID = l.activeSource
 		}
 	}
-	if b.Fragment == "" {
-		b.Fragment = l.activeFragment
-	}
+	l.stampFragment(&b)
 	var runs []glyphRun
 	if b.Text != "" && b.FontSize > 0 {
 		bs := boxStyle(b)
@@ -765,7 +806,8 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 		mDepth := l.ops[opStart].box.MathDepth
 		mNodeID := l.ops[opStart].box.MathNodeID
 		mRootID := l.ops[opStart].box.MathRootID
-		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Fragment: n.fragment, Color: bg, LinkID: s.linkID, MathDepth: mDepth, MathNodeID: mNodeID, MathRootID: mRootID, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
+		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Color: bg, LinkID: s.linkID, MathDepth: mDepth, MathNodeID: mNodeID, MathRootID: mRootID, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
+		l.stampFragment(&l.ops[opStart].box)
 		if !s.hidden && s.bgImage != "" && s.bgImage != "none" {
 			l.ops[opStart].source = l.renderBackgroundImage(w, cy-start, s)
 		}

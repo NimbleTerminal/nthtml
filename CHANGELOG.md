@@ -185,8 +185,10 @@
   id as a block's `SourceID`; it offers the host id in scope at its
   placeholder, so `<p id="pp">PH</p>` stays a block named `pp`. The new
   `Box.Fragment` field names the fragment a box's content comes from, set
-  from the node the box comes from under any host `display` (empty for host
-  boxes, the placeholder's and its `::before`/`::after` content included).
+  from the node the box comes from under any host `display`, generated
+  content and anonymous boxes on fragment elements and any box whose
+  `SourceID` is a fragment element's id included (empty for host boxes, the
+  placeholder's and its `::before`/`::after` content included).
   `Document.Blocks` already followed this rule; tests now hold both exports
   to it across the same host contexts.
 - Typeset extraction (`ExtractTypeset`, `Blocks`) marks a fragment's text
