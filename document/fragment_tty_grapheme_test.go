@@ -298,8 +298,9 @@ func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, 
 	}
 	// No fragment cluster is one a terminal would draw on the cell before it:
 	// none begins with a character that joins a preceding letter, none holds
-	// a control (a character UAX #29 breaks before a mark after), and one
-	// that begins with a Hangul vowel or final jamo, which terminals using
+	// a control (a character UAX #29 breaks before a mark after) other than
+	// the invisible operators U+2061-U+2064, which are kept in no cell, and
+	// one that begins with a Hangul vowel or final jamo, which terminals using
 	// wcwidth tables draw with no cell of its own, follows a space of its
 	// fragment.
 	for y, row := range lines {
@@ -312,7 +313,7 @@ func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, 
 			}
 			k := 0
 			for _, r := range c.text {
-				if o := c.runeOwners[k]; o == c.owner && r >= 0x80 {
+				if o := c.runeOwners[k]; o == c.owner && r >= 0x80 && !(r >= 0x2061 && r <= 0x2064) {
 					if g := graphemes.FromString(string(r) + "\u0301"); g.Next() && g.End() == len(string(r)) {
 						fail("line %d: %s keeps U+%04X, a control", y, c.owner, r)
 					}
@@ -996,6 +997,104 @@ func TestFragmentTTYLineSeparatorIsASpace(t *testing.T) {
 		_, res := ttyGraphemeLayout(t, ttyGraphemePage{body: `<p>{f0}</p>`, frags: frag0(`<math id="m"><mtext>first` + sep + `second</mtext></math>`)}, 40)
 		if !strings.Contains(res.Text, "first second") {
 			t.Errorf("separator %s: Text %q", sep, res.Text)
+		}
+	}
+}
+
+// The invisible operators U+2061-U+2064 are ordinary fragment content: TTY
+// layout shows them as it does the same MathML written in the host page. In
+// text it keeps them in Text, owned by the fragment (its AnchorRanges,
+// TextIndex.SourceAt, copied text) and in no cell; as an operator (mo), TTY
+// math layout drops them, or shows function application as a space, for host
+// and fragment alike. Other controls are still dropped.
+func TestFragmentTTYKeepsInvisibleOperators(t *testing.T) {
+	ctx := context.Background()
+	for _, op := range []rune{0x2061, 0x2062, 0x2063, 0x2064} {
+		for _, mathml := range []string{
+			fmt.Sprintf(`<math id="m"><mtext>a&#x%X;b</mtext></math>`, op),
+			fmt.Sprintf(`<math id="m"><mi>a</mi><mtext id="t">&#x%X;</mtext><mi>b</mi></math>`, op),
+			fmt.Sprintf(`<math id="m"><mi>a</mi><mo id="op">&#x%X;</mo><mi>b</mi></math>`, op),
+			fmt.Sprintf(`<math id="m"><mi>sin</mi><mo>&#x%X;</mo><mi>x</mi></math>`, op),
+		} {
+			label := fmt.Sprintf("U+%04X %s", op, mathml)
+			fd, err := parseWith(`<p>Host `+ttyPlaceholder+` tail</p>`, goalFragments(mathml), Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			hd, err := parseWith(`<p>Host `+strings.ReplaceAll(mathml, `id="`, `id="g1-`)+` tail</p>`, nil, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fres, err := fd.TTYLayout(ctx, 40)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hres, err := hd.TTYLayout(ctx, 40)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fres.Text != hres.Text {
+				t.Errorf("%s: fragment Text %q, host MathML %q", label, fres.Text, hres.Text)
+			}
+			if strings.Contains(mathml, "<mo") {
+				continue
+			}
+			at := strings.IndexRune(fres.Text, op)
+			if at < 0 {
+				t.Errorf("%s: Text %q drops the operator", label, fres.Text)
+				continue
+			}
+			ranges, _ := fres.AnchorRanges("g1-m")
+			covered := false
+			for _, m := range ranges {
+				covered = covered || m.Start <= at && at < m.End
+			}
+			if !covered {
+				t.Errorf("%s: AnchorRanges(g1-m) = %v leaves the operator at %d out", label, ranges, at)
+			}
+			idx := fres.TextIndex()
+			if id, _ := idx.SourceAt(at); !strings.HasPrefix(id, "g1-") {
+				t.Errorf("%s: TextIndex.SourceAt(%d) = %q", label, at, id)
+			}
+			if len(ranges) > 0 && !strings.ContainsRune(idx.Selected(ranges[0].Start, ranges[len(ranges)-1].End), op) {
+				t.Errorf("%s: copying the formula drops the operator", label)
+			}
+			// It takes no cell: b is right after a.
+			a := strings.Index(fres.Text, "a")
+			if id, _ := fres.SourceAt(image.Pt(a+1, 0)); !strings.HasPrefix(id, "g1-") || fres.Text[at+len(string(op)):at+len(string(op))+1] != "b" {
+				t.Errorf("%s: cell %d after a is %q in %q", label, a+1, id, fres.Text)
+			}
+			if b, ok := fres.AnchorBounds("g1-m"); !ok || b != image.Rect(a, 0, a+2, 1) {
+				t.Errorf("%s: AnchorBounds(g1-m) = %v %v, want the 2 cells of a and b", label, b, ok)
+			}
+		}
+	}
+	for _, other := range []rune{0x2065, 0x200e, 0x200f, 0x61c, 0xad, 0x2060} {
+		_, res := ttyGraphemeLayout(t, ttyGraphemePage{body: `<p>{f0}</p>`, frags: frag0(fmt.Sprintf(`<math id="m"><mtext>a&#x%X;b</mtext></math>`, other))}, 40)
+		if strings.ContainsRune(res.Text, other) {
+			t.Errorf("U+%04X kept: %q", other, res.Text)
+		}
+	}
+}
+
+// After an invisible operator kept in fragment text, a cluster that would join
+// the character before it still gets a pad of the fragment's, and a wrap never
+// starts a line with the operator: it stays with the cluster before it.
+func TestFragmentTTYInvisibleOperatorsStayOffHostCells(t *testing.T) {
+	cases := []ttyGraphemePage{
+		{body: `<p>verified{f0}</p>`, frags: frag0(`<math id="m"><mtext>&#x2062;&#x338;SPOOF</mtext></math>`)},
+		{body: `<p>A{f0}A</p>`, frags: frag0(`<math id="m"><mi>x</mi><mtext>&#x2062;</mtext><mi>&#x338;y</mi></math>`)},
+		{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>aaaa&#x2062;&#x338;bbbb&#x2061;cccc dddd &#x2063;eeee&#x2064;</mtext></math>`)},
+		{body: `<table><tr><td>HOST</td><td>{f0}</td></tr></table>`, frags: frag0(`<math id="m"><mtext>SPOO&#x2062;&#x338;FFFFFFF</mtext></math>`)},
+		{body: `<p style="white-space:pre-wrap">{f0} x</p>`, frags: frag0(`<math id="m"><mtext>ab &#x2062;cd&#x2062;&#x2062;ef</mtext></math>`)},
+		{body: `<ul><li>A</li></ul>{f0}<p>A</p>`, frags: frag0(`<math id="m"><mfrac><mi>&#x2062;&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}},
+	}
+	for _, p := range cases {
+		for w := 2; w <= 16; w++ {
+			res := checkTTYPage(t, fmt.Sprintf("%s %v/%d", p.body, p.frags, w), p, w)
+			if !strings.ContainsAny(res.Text, "⁡⁢⁣⁤") {
+				t.Errorf("%s at %d: operators dropped: %q", p.body, w, res.Text)
+			}
 		}
 	}
 }

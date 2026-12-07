@@ -103,8 +103,10 @@
   would join any separator (a combining mark right after the placeholder) gets
   a space of its own. Fragment text drops every control, a character UAX #29
   puts in a cluster of its own whatever follows it, whatever its width
-  (U+2061-U+2064, U+200E, U+200F, U+061C, U+00AD, unassigned
-  default-ignorables such as U+2065), shows U+2028 and U+2029 as a space and
+  (U+200E, U+200F, U+061C, U+00AD, unassigned default-ignorables such as
+  U+2065), except the invisible operators U+2061-U+2064, which it keeps in
+  `Text` and copied text, as the fragment's, in no cell and never first on a
+  line, as host MathML keeps them; it shows U+2028 and U+2029 as a space and
   zero-width prepended marks (U+0600 and the like) as U+FFFD. A cluster of fragment text that begins
   with a Hangul vowel or final jamo also gets a separator, because terminals
   using the glibc, xterm or VTE wcwidth tables give those no cell. A display

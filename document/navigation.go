@@ -24,6 +24,10 @@ type TextRun struct {
 	// clip, when set, is the placeholder box a fragment run is confined to:
 	// the run is hit only by an area that touches it.
 	clip image.Rectangle
+	// cellLess marks fragment text that occupies no cell (an invisible
+	// operator in TTY layout): its offsets are its fragment's, but no area
+	// hits it and it is never the run nearest an offset outside it.
+	cellLess bool
 }
 
 // SourceScope describes a visible identified HTML element in document order,
@@ -454,7 +458,7 @@ func (r *TTYResult) TextIndex() *TextIndex {
 			for ; span < len(r.fragSpans) && r.fragSpans[span].end <= offset+len(line); span++ {
 				s := r.fragSpans[span]
 				host(s.start)
-				out.Runs = append(out.Runs, TextRun{Start: s.start, End: s.end, Bounds: s.cells, SourceID: s.ids[len(s.ids)-1], clip: s.cells})
+				out.Runs = append(out.Runs, TextRun{Start: s.start, End: s.end, Bounds: s.cells, SourceID: s.ids[len(s.ids)-1], clip: s.cells, cellLess: s.cells.Empty()})
 				at = s.end
 			}
 			host(offset + len(line))
@@ -599,7 +603,7 @@ func (t *TextIndex) Hit(area image.Rectangle) (Match, bool) {
 	best := -1
 	distance := int(^uint(0) >> 1)
 	for i, run := range t.Runs {
-		if !run.clip.Empty() && !area.Overlaps(run.clip) {
+		if run.cellLess || !run.clip.Empty() && !area.Overlaps(run.clip) {
 			continue // fragment text is hit only inside its placeholder
 		}
 		dx := max(0, run.Bounds.Min.X-area.Max.X+1, area.Min.X-run.Bounds.Max.X+1)
@@ -662,7 +666,7 @@ func (t *TextIndex) sourceAt(offset int, area image.Rectangle) (string, bool) {
 	best := ""
 	bestDist := int(^uint(0) >> 1)
 	for _, run := range t.Runs {
-		if !eligible(run) || !run.clip.Empty() {
+		if !eligible(run) || !run.clip.Empty() || run.cellLess {
 			continue
 		}
 		d := 0

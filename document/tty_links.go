@@ -342,7 +342,9 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		x = colAt(vo)
 		vo += len(chunk)
 		w := colAt(vo) - x
-		if inner := innermostFragmentAnchor(active, fragIDs); inner >= 0 && w > 0 && extent != 0 {
+		// Fragment text that occupies no cell (an invisible operator) is the
+		// fragment's too, in a span with no cells.
+		if inner := innermostFragmentAnchor(active, fragIDs); inner >= 0 && extent != 0 {
 			cells := image.Rect(x, y, x+w, y+1)
 			var prev *ttyFragmentSpan
 			if n := len(result.fragSpans); n > 0 {

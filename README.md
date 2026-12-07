@@ -480,12 +480,18 @@ every cluster of fragment text:
   included (a prepended mark such as U+0D4E or U+113D1), is shown as U+FFFD.
 - Fragment text drops every control, a character UAX #29 puts in a cluster of
   its own whatever follows it, whatever its width: format characters such as
-  U+2061-U+2064, U+200E, U+200F, U+061C and U+00AD, and unassigned
-  default-ignorables such as U+2065, U+FFF0-U+FFF8 and U+E0000-U+E0FFF. The
-  line and paragraph separators U+2028 and U+2029 become a space, so the
-  words on either side stay apart. Zero-width characters that join the character after them
-  (prepended concatenation marks such as U+0600) are shown as U+FFFD.
-  Combining marks, joiners, variation selectors and tag characters are kept.
+  U+200E, U+200F, U+061C and U+00AD, and unassigned default-ignorables such as
+  U+2065, U+FFF0-U+FFF8 and U+E0000-U+E0FFF. The exception is the invisible
+  operators U+2061-U+2064, ordinary content as in host MathML: fragment text
+  keeps them in `Text` and in copied and searched text, as the fragment's (in
+  its `AnchorRanges` and for `TextIndex.SourceAt`), in no cell. A line never
+  starts with one, and a cluster after one that would join the character
+  before it gets a separator, as above, so `&#x2062;&#x338;` cannot put its
+  mark on a host cell. The line and paragraph separators U+2028 and U+2029
+  become a space, so the words on either side stay apart. Zero-width
+  characters that join the character after them (prepended concatenation marks
+  such as U+0600) are shown as U+FFFD. Combining marks, joiners, variation
+  selectors and tag characters are kept.
 - Host text that would join a separator gets a space of its own instead,
   outside the fragment: a combining mark right after the placeholder, or a
   prepended mark right before it.

@@ -65,7 +65,10 @@ type ttySegment struct{ start, end, width int }
 // fragment's pad (ttyPad inside a fragment extent) is one unit with the
 // cluster it guards, the next one at the start of the fragment's text or
 // inside it, the one before at its end, so no line breaks between them; but
-// not when the two would not fit in limit cells together (limit > 0).
+// not when the two would not fit in limit cells together (limit > 0). A
+// cluster of fragment text that occupies no cell (an invisible operator) is
+// one unit with the cluster of its fragment before it, so no line starts with
+// it.
 func ttySegments(s string, limit int) []ttySegment {
 	// The text of s and, sparsely, where escape sequences and extent markers
 	// were: a cluster's offsets in the text map back to s past the escape
@@ -135,7 +138,7 @@ func ttySegments(s string, limit int) []ttySegment {
 		sg.end = g.End() + curSkip
 		pad := sg.ext != 0 && g.Value() == string(ttyPad)
 		if holding {
-			if sg.ext == held.ext && !pad && fits(held.width, sg.width) {
+			if sg.ext == held.ext && !pad && fits(held.width, sg.width) && !ttyLineBreakCluster(g.Value()) {
 				out = append(out, ttySegment{start: held.start, end: sg.end, width: held.width + sg.width})
 				holding = false
 				prevExt, prevEnd = sg.ext, sg.end
@@ -145,6 +148,11 @@ func ttySegments(s string, limit int) []ttySegment {
 		}
 		if pad {
 			held, holding = sg, true
+			continue
+		}
+		if n := len(out); n > 0 && sg.width == 0 && sg.ext != 0 && prevExt == sg.ext && out[n-1].end == prevEnd && ttyInvisibleOperatorCluster(g.Value()) {
+			out[n-1].end = sg.end
+			prevEnd = sg.end
 			continue
 		}
 		out = append(out, sg.ttySegment)
@@ -324,10 +332,14 @@ func ttyKind(r rune) ttyRuneKind {
 // dropped, whatever its width, or becomes a space when it is white space
 // (U+2028, U+2029): a terminal draws nothing for most, measures
 // unassigned ones differently, and a mark after one would start a cluster
-// with no character to draw it on. A zero-width character that joins the
-// character after it becomes U+FFFD, a cell of its own: its cluster would
-// otherwise begin with no cell, and a terminal that measures characters one
-// by one would draw it on the cell before. Escape sequences in s are kept.
+// with no character to draw it on. The invisible operators U+2061-U+2064 are
+// kept (ttyInvisibleOperator): they are ordinary content, as in host MathML,
+// in Text and copied text, and occupy no cell; a mark after one gets a pad
+// (guardFragmentEdges) and a line break never comes before one (ttySegments).
+// A zero-width character that joins the character after it becomes U+FFFD, a
+// cell of its own: its cluster would otherwise begin with no cell, and a
+// terminal that measures characters one by one would draw it on the cell
+// before. Escape sequences in s are kept.
 func ttyFragmentText(s string) string {
 	ascii := true
 	for i := 0; i < len(s); i++ {
@@ -359,6 +371,8 @@ func ttyFragmentText(s string) string {
 				if unicode.IsSpace(r) {
 					// U+2028 and U+2029 separate words like a space.
 					b.WriteByte(' ')
+				} else if ttyInvisibleOperator(r) {
+					b.WriteRune(r)
 				}
 			case ttyRunePrefix:
 				b.WriteRune('\ufffd')
@@ -369,6 +383,21 @@ func ttyFragmentText(s string) string {
 	}
 	return b.String()
 }
+
+// ttyInvisibleOperatorCluster reports whether the grapheme cluster c is an
+// invisible operator (ttyInvisibleOperator), which forms a cluster alone.
+func ttyInvisibleOperatorCluster(c string) bool {
+	r, size := utf8.DecodeRuneInString(c)
+	return size == len(c) && ttyInvisibleOperator(r)
+}
+
+// ttyLineBreakCluster reports whether the grapheme cluster c is a line break.
+func ttyLineBreakCluster(c string) bool { return c == "\n" || c == "\r\n" || c == "\r" }
+
+// ttyInvisibleOperator reports whether r is one of the invisible operators
+// U+2061 FUNCTION APPLICATION, U+2062 INVISIBLE TIMES, U+2063 INVISIBLE
+// SEPARATOR and U+2064 INVISIBLE PLUS.
+func ttyInvisibleOperator(r rune) bool { return r >= 0x2061 && r <= 0x2064 }
 
 // ttyJamoWithoutCell reports whether r is a Hangul vowel or final consonant
 // jamo (U+1160-U+11FF, U+D7B0-U+D7FF). This is not a join decision: UAX #29
