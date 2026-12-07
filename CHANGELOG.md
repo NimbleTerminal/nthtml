@@ -83,13 +83,19 @@
   fragment in every record label: the labels carry the header's host text and
   the formula appears once, in the header. Host MathML headers keep their
   labels.
-- `ParseWith` refuses, as a `FragmentError`, fragment text that could form one
-  grapheme with host text beside it: a text node (or `ms` `lquote`/`rquote`)
-  that, less surrounding whitespace, starts with a combining or spacing mark,
-  variation selector, other grapheme-extending character, emoji modifier,
-  U+200D or Hangul vowel or trailing jamo, ends with U+200D, a Prepend
-  character or a Hangul leading jamo, or holds a regional indicator.
-  Combining marks after a base character inside a token stay allowed.
+- In TTY output a fragment's text no longer forms one grapheme cluster with
+  text outside it (a leading combining mark drawn on the host character
+  before it, a trailing joiner merging the host emoji after it, a flag or
+  Hangul syllable spanning the boundary). Where the text the fragment writes,
+  after zero-width characters are dropped and token text is trimmed, could
+  attach across its edge to host text, a table cell's padding or rule, an
+  indent, another fragment or the line before a display formula, TTY layout
+  puts one space cell the fragment owns between them. A formula of only
+  zero-width text still takes a cell, so a display formula is no longer glued
+  onto the host line before it. A mark after one of the formula's own spaces
+  makes that space a no-break space, so a wrapped line cannot start with it.
+  Nothing is refused for this; formulas that start and end with ordinary
+  characters are unchanged.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

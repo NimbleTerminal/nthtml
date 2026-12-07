@@ -476,7 +476,16 @@ type ttyInlineMathWriter struct {
 
 func (d *Document) writeInlineMathTTY(ctx context.Context, n *node, s style, wrapWS string, b *ttyBuilder) error {
 	w := &ttyInlineMathWriter{ctx: ctx, d: d, root: n, b: b, wrapWS: wrapWS}
-	return w.walk(n, s, s, 0, "")
+	start := len(b.runs)
+	if err := w.walk(n, s, s, 0, ""); err != nil {
+		return err
+	}
+	if n.fragment != "" {
+		// A fragment's text never forms a grapheme with text outside it.
+		runs := fragmentRuns(b.runs[start:])
+		b.runs = append(b.runs[:start], runs...)
+	}
+	return nil
 }
 
 func (w *ttyInlineMathWriter) capture(fn func() error) ([]ttyRun, string, bool, error) {
@@ -1310,6 +1319,9 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 	if m.err != nil {
 		return "", m.err
 	}
+	if n.fragment != "" && !m.overflow {
+		box = padFragmentBox(box)
+	}
 	if !m.overflow && box.width > 0 && box.width <= width && len(box.lines) > 0 {
 		padLeft := 0
 		switch s.align {
@@ -1321,9 +1333,13 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 			padLeft = min(2, width-box.width)
 		}
 		prefix := strings.Repeat(" ", padLeft)
+		fragOpen, fragClose := "", ""
+		if n.fragment != "" {
+			fragOpen, fragClose = fragmentOpenMarker, fragmentCloseMarker
+		}
 		out := make([]string, len(box.lines))
 		for i, line := range box.lines {
-			out[i] = trimTrailingTTYSpaces(prefix + line)
+			out[i] = trimTrailingTTYSpaces(prefix + fragOpen + line + fragClose)
 		}
 		joined := strings.Join(out, "\n")
 		if len(joined) > maxTTYBytes {

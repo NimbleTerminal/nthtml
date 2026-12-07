@@ -33,6 +33,26 @@ const (
 	anchorResumePrefix = "\x1b]1337;nthtml-anchor-resume="
 )
 
+// fragmentOpenMarker and fragmentCloseMarker bracket the text a MathFragment
+// writes, so TTY layout knows which bytes of Text are a fragment's whether or
+// not its elements have ids. Composed lines close and reopen them at each line
+// break.
+const (
+	fragmentOpenMarker  = "\x1b]1337;nthtml-frag\x07"
+	fragmentCloseMarker = "\x1b]1337;nthtml-frag-end\x07"
+)
+
+// ttyPad is a space cell a fragment owns, put between its text and text
+// outside it where they would otherwise form one grapheme cluster. Until TTY
+// layout writes it as an ordinary space it is a no-break space, which
+// whitespace collapsing and wrapping neither drop nor break beside and which
+// forms one cluster with a mark after it; the marker before it tells it from a
+// no-break space in content.
+const (
+	ttyPadMarker = "\x1b]1337;nthtml-pad\x07"
+	ttyPad       = ttyPadMarker + "\u00a0"
+)
+
 const linkEnd = "\x1b]8;;\x07"
 
 func linkStart(id int) string { return "\x1b]8;;nthtml:" + strconv.Itoa(id) + "\x07" }
@@ -61,6 +81,10 @@ type TTYResult struct {
 	fragIDs    map[string]bool
 	fragRanges map[string][]Match
 	fragBounds map[string]image.Rectangle
+	// fragText holds the Text ranges written inside a MathFragment, pads
+	// included, and pads the ranges of the pad spaces.
+	fragText []Match
+	pads     []Match
 }
 
 // ttyFragmentSpan is text of Text[start:end], on the one row of cells,
@@ -185,6 +209,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 	pendingStart := map[string]bool{}
 	curLineSource := ""
 	x, y, current := 0, 0, 0
+	fragDepth, padNext := 0, false
 	currentStyle := TTYStyle{}
 	for len(raw) > 0 {
 		if e := ctx.Err(); e != nil {
@@ -201,6 +226,19 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 				currentStyle = styles.values[id]
 			}
 			raw = raw[end+1:]
+			continue
+		}
+		if seq, ok := ttyStateMarker(raw); ok {
+			switch seq {
+			case fragmentOpenMarker:
+				fragDepth++
+			case fragmentCloseMarker:
+				fragDepth = max(0, fragDepth-1)
+				padNext = false // a pad trimmed from the end of a flow
+			case ttyPadMarker:
+				padNext = true
+			}
+			raw = raw[len(seq):]
 			continue
 		}
 		if pause, resume := strings.HasPrefix(raw, anchorPausePrefix), strings.HasPrefix(raw, anchorResumePrefix); pause || resume {
@@ -281,6 +319,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 			continue
 		}
 		if raw[0] == '\n' {
+			padNext = false
 			result.lineSources = append(result.lineSources, curLineSource)
 			curLineSource = ""
 			result.trimTrailingSpaces(text.String(), text.Len())
@@ -299,6 +338,13 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 			continue
 		}
 		chunk := raw[:end]
+		// A pad is written as an ordinary space; whitespace handling may
+		// already have made it one.
+		pad := padNext && fragDepth > 0 && (strings.HasPrefix(chunk, "\u00a0") || strings.HasPrefix(chunk, " "))
+		if pad && chunk[0] != ' ' {
+			chunk = " " + chunk[len("\u00a0"):]
+		}
+		padNext = false
 		// A line's source is a host element: fragment elements own only the
 		// cells of their own text, recorded below.
 		if curLineSource == "" {
@@ -322,11 +368,18 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		}
 		start := text.Len()
 		text.WriteString(chunk)
+		if fragDepth > 0 {
+			result.fragText = appendRange(result.fragText, Match{start, text.Len()})
+			if pad {
+				result.pads = appendRange(result.pads, Match{start, start + 1})
+			}
+		}
 		w := ansi.StringWidth(chunk)
 		if inner := innermostFragmentAnchor(active, fragIDs); inner >= 0 && w > 0 {
-			// Spaces that start a line indent it; they are not the fragment's.
+			// Spaces that start a line indent it; they are not the fragment's,
+			// unless they are its pad.
 			lead := 0
-			if x == 0 {
+			if x == 0 && !pad {
 				for lead < len(chunk) && chunk[lead] == ' ' {
 					lead++
 				}
@@ -417,6 +470,25 @@ func (r *TTYResult) ANSI() string {
 	return r.ansiStyled(nil, colorprofile.TrueColor)
 }
 
+// ttyStateMarker returns the fragment extent or pad marker raw starts with.
+func ttyStateMarker(raw string) (string, bool) {
+	for _, m := range [...]string{fragmentOpenMarker, fragmentCloseMarker, ttyPadMarker} {
+		if strings.HasPrefix(raw, m) {
+			return m, true
+		}
+	}
+	return "", false
+}
+
+// appendRange appends m to ranges, merging it into the last range it adjoins.
+func appendRange(ranges []Match, m Match) []Match {
+	if n := len(ranges); n > 0 && ranges[n-1].End == m.Start {
+		ranges[n-1].End = m.End
+		return ranges
+	}
+	return append(ranges, m)
+}
+
 // Close/reopen internal markers at every physical line boundary, before table
 // cells are interleaved. Otherwise a wrapped link could leak into another cell.
 func linkedLines(text string) []string { return boxLines(text, nil) }
@@ -430,7 +502,19 @@ func boxLines(text string, paused map[int]bool) []string {
 	active := ""
 	activeStyle := ""
 	var open []int // open anchors of paused, outermost first
+	frags := 0     // open fragment extents
 	for len(text) > 0 {
+		if seq, ok := ttyStateMarker(text); ok {
+			switch seq {
+			case fragmentOpenMarker:
+				frags++
+			case fragmentCloseMarker:
+				frags = max(0, frags-1)
+			}
+			line.WriteString(seq)
+			text = text[len(seq):]
+			continue
+		}
 		if strings.HasPrefix(text, ttyStylePrefix) {
 			end := strings.IndexByte(text, '\x07')
 			if end < 0 {
@@ -483,6 +567,7 @@ func boxLines(text string, paused map[int]bool) []string {
 			for i := len(open) - 1; i >= 0; i-- {
 				line.WriteString(anchorPauseMarker(open[i]))
 			}
+			line.WriteString(strings.Repeat(fragmentCloseMarker, frags))
 			if active != "" {
 				line.WriteString(linkEnd)
 			}
@@ -496,6 +581,7 @@ func boxLines(text string, paused map[int]bool) []string {
 			for _, id := range open {
 				line.WriteString(anchorResumeMarker(id))
 			}
+			line.WriteString(strings.Repeat(fragmentOpenMarker, frags))
 			text = text[1:]
 			continue
 		}
