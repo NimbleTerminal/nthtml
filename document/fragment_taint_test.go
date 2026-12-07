@@ -135,7 +135,7 @@ func TestFragmentTextNeverTaintsHostText(t *testing.T) {
 				}
 			}
 			for _, link := range r.Links {
-				if strings.Contains(link.Text, taintSentinel) && tag != "a" {
+				if strings.Contains(link.Text, taintSentinel) {
 					t.Errorf("link %q text %q carries fragment text", link.Href, link.Text)
 				}
 			}
