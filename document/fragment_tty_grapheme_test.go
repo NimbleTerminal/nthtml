@@ -76,7 +76,9 @@ func (p ttyGraphemePage) parseLimited(l Limits) (*Document, error) {
 func ttyOwnerFunc(d *Document, res *TTYResult, extraHost string) func(off int, r rune) string {
 	exclusive := map[rune]string{}
 	host := map[rune]bool{}
-	for _, r := range extraHost {
+	// List markers and stacked record labels are host text TTY layout
+	// draws; which side a fragment's own digits are on is left to colour.
+	for _, r := range "0123456789.:•◦▪" + extraHost {
 		host[r] = true
 	}
 	frag := map[rune]map[string]bool{}
@@ -436,6 +438,13 @@ var ttyGraphemeContexts = []struct {
 	{"pre-wrap", `<p style="white-space:pre-wrap">{L}{f}{R} tail</p>`, false},
 	{"pseudo", `<p>{f}</p>`, false},
 	{"adjacent", `<p>{L}{f}{g}{R}</p>`, false},
+	{"nested table", `<table><tr><td><table><tr><td>{L}{f}{R}</td><td>hb</td></tr></table></td><td>hc</td></tr></table>`, false},
+	{"br", `<p>{L}<br>{f}<br>{R}</p>`, false},
+	{"caption", `<table><caption>{L}{f}{R}</caption><tr><td>ha</td></tr></table>`, false},
+	{"pre spaced", `<pre>  {L}  {f}  {R}  </pre>`, false},
+	{"nowrap", `<p style="white-space:nowrap">{L}{f}{R} tail</p>`, false},
+	{"anywhere", `<p style="overflow-wrap:anywhere">{L}{f}{R}{L}{L}{L}{L}{L}{L}</p>`, false},
+	{"nested list", `<ol><li><ul><li>{L}{f}{R}</li></ul></li></ol>`, false},
 	{"display after paragraph", `<p>{L}</p>{f}<p>{R}</p>`, true},
 	{"display in list", `<ul><li>{L}{f}{R}</li></ul>`, true},
 }
