@@ -48,7 +48,7 @@ func fragMarker(s string) (id int, open, ok bool) {
 // measure as one cell, and which a mark after it combines with, as with a
 // space. Fragment text has no no-break space of its own (ttyFragmentText makes
 // it a space), so inside an extent one is always a pad.
-const ttyPad = ' '
+const ttyPad = '\u00a0'
 
 // ttyEdit changes the text a guard ran on: at byte pos, del bytes are
 // replaced with ins. after says an insertion belongs with the byte before
@@ -144,13 +144,17 @@ func guardLine(items []guardItem) []ttyEdit {
 		return b.String()
 	}
 	// left is the line up to b, from a position where UAX #29 is known to
-	// break; the start of a line counts as a space.
+	// break: the boundary handled before b, or one between two ASCII
+	// characters after it. Segmenting from a boundary agrees with segmenting
+	// the whole line, so each stretch of the line is read once. The start of
+	// a line counts as a space.
+	prev := 0
 	left := func(b int) string {
 		if b == 0 {
 			return " "
 		}
-		from := 0
-		for i := b - 1; i > 0; i-- {
+		from := prev
+		for i := b - 1; i > prev; i-- {
 			if items[i].r < utf8.RuneSelf && items[i-1].r < utf8.RuneSelf && items[i-1].r != '\r' {
 				from = i
 				break
@@ -178,7 +182,7 @@ func guardLine(items []guardItem) []ttyEdit {
 		}
 		if ox > 0 && ttyJoins(left(b), " ") {
 			// Nothing written after it can separate it.
-			items[b-1].r = '�'
+			items[b-1].r = '\ufffd'
 		}
 		if ox == 0 && oy > 0 && ttyJoins(left(b), " ") {
 			insert(b, guardItem{r: ' ', orig: -1, pos: endOf(b - 1), after: true})
@@ -199,11 +203,12 @@ func guardLine(items []guardItem) []ttyEdit {
 		if ttyJoins(left(b), right(b)) {
 			// Unreachable by the rules above; never leave a join.
 			if oy > 0 {
-				items[b].r = '�'
+				items[b].r = '\ufffd'
 			} else if ox > 0 {
-				items[b-1].r = '�'
+				items[b-1].r = '\ufffd'
 			}
 		}
+		prev = b
 	}
 	var edits []ttyEdit
 	for _, it := range items {

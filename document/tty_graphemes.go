@@ -259,7 +259,7 @@ func ttyFragmentText(s string) string {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		i += size
 		switch {
-		case r == ' ':
+		case r == '\u00a0':
 			b.WriteByte(' ')
 		case r < utf8.RuneSelf:
 			b.WriteRune(r)
@@ -267,7 +267,7 @@ func ttyFragmentText(s string) string {
 			switch ttyKind(r) {
 			case ttyRuneAlone:
 			case ttyRunePrefix:
-				b.WriteRune('�')
+				b.WriteRune('\ufffd')
 			default:
 				b.WriteRune(r)
 			}

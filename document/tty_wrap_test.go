@@ -46,16 +46,16 @@ func checkNoBreakInCluster(t *testing.T, label, in, wrapped string) {
 // change or anchor sits between a character and the mark that follows it.
 func TestTTYWrapKeepsGraphemeClusters(t *testing.T) {
 	inputs := []string{
-		"1111" + ttyTestOSC + "̸" + "2222",
-		"1111̸" + "2222",
-		"abcx" + ttyTestOSC + "̂" + ttyStyleEnd + "y",
-		"word " + ttyTestOSC + "̸next word",
-		"aaaa ̸bbbb",
-		"👩" + ttyTestOSC + "‍💻" + "zz",
+		"1111" + ttyTestOSC + "\u0338" + "2222",
+		"1111\u0338" + "2222",
+		"abcx" + ttyTestOSC + "\u0302" + ttyStyleEnd + "y",
+		"word " + ttyTestOSC + "\u0338next word",
+		"aaaa \u0338bbbb",
+		"👩" + ttyTestOSC + "\u200d💻" + "zz",
 		"zz🇺" + ttyTestOSC + "🇸" + "x",
-		"zz가" + ttyTestOSC + "ᆨ" + "x",
-		"x-" + ttyTestOSC + "́" + "y",
-		"क" + ttyTestOSC + "्" + ttyStyleEnd + "क" + "क",
+		"zz가" + ttyTestOSC + "\u11a8" + "x",
+		"x-" + ttyTestOSC + "\u0301" + "y",
+		"क" + ttyTestOSC + "\u094d" + ttyStyleEnd + "क" + "क",
 	}
 	wrappers := map[string]func(string, int) string{
 		"Wrap":     func(s string, w int) string { return ttyWrap(s, w, "") },
@@ -80,7 +80,7 @@ func TestTTYWrapKeepsGraphemeClusters(t *testing.T) {
 // On text in which no escape sequence splits a grapheme cluster and no mark
 // follows an ASCII character, the wrappers are ansi's, byte for byte.
 func TestTTYWrapMatchesAnsiOtherwise(t *testing.T) {
-	pieces := []string{"a", "b", "word", " ", "  ", "-", "\n", "中", "👍", " ", "　", "x", "é", ttyTestOSC, ttyStyleEnd, linkStart(2), linkEnd, anchorMarker(7), "\x1b[1m"}
+	pieces := []string{"a", "b", "word", " ", "  ", "-", "\n", "中", "👍", "\u00a0", "\u3000", "x", "é", ttyTestOSC, ttyStyleEnd, linkStart(2), linkEnd, anchorMarker(7), "\x1b[1m"}
 	rng := rand.New(rand.NewSource(1))
 	for n := 0; n < 3000; n++ {
 		var b strings.Builder
