@@ -237,3 +237,38 @@ func TestTTYMathPhantomsAlignmentAndBounds(t *testing.T) {
 		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 }
+
+// A later row's cell that would overlap a cell carried down by rowspan must be
+// placed past it, as the pixel table placer does, not written over it: the
+// overlap left a cell whose columnspan ran past the last column at render.
+func TestTTYMathTableOverlappingSpans(t *testing.T) {
+	table := `<math display="block"><mtable><mtr><mtd><mi>a</mi></mtd><mtd rowspan="2" columnspan="2"><mi>b</mi></mtd></mtr><mtr><mtd columnspan="2"><mi>c</mi></mtd></mtr></mtable></math>`
+	check := func(t *testing.T, d *Document) {
+		t.Helper()
+		for _, w := range []int{80, 20} {
+			plain, err := d.TTY(context.Background(), w)
+			if err != nil {
+				t.Fatalf("width %d: %v", w, err)
+			}
+			for _, s := range []string{"a", "b", "c"} {
+				if !strings.Contains(plain, s) {
+					t.Errorf("width %d: %q missing from %q", w, s, plain)
+				}
+			}
+		}
+	}
+	t.Run("host", func(t *testing.T) {
+		d, err := Parse(context.Background(), strings.NewReader(table), Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, d)
+	})
+	t.Run("fragment", func(t *testing.T) {
+		d, err := parseWith(`<p>`+ttyPlaceholder+`</p>`, map[string]MathFragment{"goal": {MathML: table, IDPrefix: "g1-"}}, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, d)
+	})
+}

@@ -2572,6 +2572,31 @@ func (m *ttyMathCanvas) layoutMultiscripts2D(n *node, s style, depth int, forced
 	return cur
 }
 
+// ttyMathTablePlace returns the first column at or after col where span cells
+// of row are free, and the span to use there. Past the last column that can
+// hold the whole span, the span shrinks to the free run at the first free
+// column; a returned column of len(row) means the row is full.
+func ttyMathTablePlace[T any](row []*T, col, span int) (int, int) {
+	free := func(c, n int) int {
+		k := 0
+		for k < n && c+k < len(row) && row[c+k] == nil {
+			k++
+		}
+		return k
+	}
+	for c := col; c+span <= len(row); c++ {
+		if free(c, span) == span {
+			return c, span
+		}
+	}
+	for c := col; c < len(row); c++ {
+		if k := free(c, span); k > 0 {
+			return c, k
+		}
+	}
+	return len(row), 1
+}
+
 func (m *ttyMathCanvas) layoutTable2D(n *node, s style, depth int, oddBraceHint bool) mathCellBox {
 	type mtdCell struct {
 		box        mathCellBox
@@ -2618,17 +2643,19 @@ func (m *ttyMathCanvas) layoutTable2D(n *node, s style, depth int, oddBraceHint 
 			if cn.tag != "mtd" {
 				continue
 			}
-			for col < maxTTYMathTableCols && grid[r][col] != nil {
-				col++
+			cSpan := 1
+			if v, err := strconv.Atoi(strings.TrimSpace(cn.attrs["columnspan"])); err == nil && v > 1 {
+				cSpan = min(v, maxTTYMathTableCols)
 			}
+			// Place the cell where its whole span is free in this row, as the
+			// pixel placer does: a cell carried down by rowspan must never be
+			// partly overwritten. Columns are filled in rows from each cell's
+			// origin, so a free row r means a free rectangle below it too.
+			col, cSpan = ttyMathTablePlace(grid[r], col, cSpan)
 			if col >= maxTTYMathTableCols {
 				break
 			}
 			cs := m.d.ttyStyled(cn, rs)
-			cSpan := 1
-			if v, err := strconv.Atoi(strings.TrimSpace(cn.attrs["columnspan"])); err == nil && v > 1 {
-				cSpan = min(v, maxTTYMathTableCols-col)
-			}
 			rSpan := 1
 			if v, err := strconv.Atoi(strings.TrimSpace(cn.attrs["rowspan"])); err == nil && v > 1 {
 				rSpan = min(v, len(rowNodes)-r)

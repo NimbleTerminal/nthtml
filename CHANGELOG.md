@@ -61,6 +61,10 @@
   or `merror` (1 KB) took up to 18 s and 5 GB of allocation and now take
   about 20 ms and 40 MB; 2,000 operators in one row took minutes and now take
   about 0.1 s. Output is unchanged.
+- Fix a panic in TTY layout of a MathML table whose later row has a
+  `columnspan` cell overlapping a cell carried down by `rowspan`. The TTY
+  placer now checks the whole span before placing a cell, as pixel layout
+  does, and the table renders.
 
 ## v0.8.0 (2026-12-01)
 
