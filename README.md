@@ -443,51 +443,71 @@ the header, and the labels carry only the header's host text.
 #### Grapheme clusters in the terminal
 
 A terminal draws a grapheme cluster (a letter and its combining marks, an
-emoji sequence, a flag) in one cell or pair of cells. TTY output keeps every
-grapheme cluster of a fragment's text apart from text outside the fragment,
-host text or another fragment's, so the fragment cannot change how a host cell
-looks: `verified` followed by a fragment starting with U+0338 COMBINING LONG
-SOLIDUS OVERLAY does not strike through the host's `d`. Whether two pieces of
-text would join is decided with UAX #29 segmentation
-([`github.com/clipperhouse/uax29`](https://github.com/clipperhouse/uax29),
-Unicode 17) of the text as written, on each side of every place fragment text
-meets other text, the start and end of a line counting as a space (an indent,
-a list marker or cell padding can be put there):
+emoji sequence, a flag) in one cell or pair of cells, and a character with no
+cell on the cell before it. TTY output is built on a model of that: grapheme
+clusters are those of UAX #29 segmentation for Unicode 17
+([`github.com/clipperhouse/uax29`](https://github.com/clipperhouse/uax29)),
+and a cluster's cells are its width by `ansi.StringWidth` (displaywidth,
+which takes a cluster's width from its first character). In that model, no
+grapheme cluster of a final TTY line holds both fragment text and text outside
+the fragment (host text or another fragment's), no fragment cluster begins
+with a character that joins the one before it, and the cells hit testing gives
+a fragment element are those of its own clusters and the separators beside
+them (below). So `verified` followed by a
+fragment starting with U+0338 COMBINING LONG SOLIDUS OVERLAY does not strike
+through the host's `d`.
 
-- Where the two would join, or where the fragment's first character occupies
-  no cell, the fragment gets a separator: a space cell of its own, before its
-  text (a combining mark there is drawn on it) or after it. It is an ordinary
-  space in `Text`, `TTY()` and `ANSI()`, it is counted when the line is
-  wrapped, so no line grows past its width, and it resolves like the fragment
-  text beside it (to that text's element when it has an `id`).
+Joins are decided with that segmentation on the text as written, at every
+place fragment text meets other text, the start and end of a line counting as
+a space (an indent, a list marker or cell padding can be put there), and on
+every cluster of fragment text:
+
+- Where fragment text and its neighbour would join, where the fragment's
+  first character occupies no cell, and before any cluster of fragment text
+  that begins with a character that joins the one before it, the fragment
+  gets a separator: a space cell of its own, which a mark after it is drawn
+  on. It is an ordinary space in `Text`, `TTY()` and `ANSI()`, it is counted
+  when the line is wrapped, so no line grows past its width, and it resolves
+  like the fragment text beside it (to that text's element when it has an
+  `id`). A wrap never separates it from the cluster it guards when the two
+  fit on a line; when they do not (a separator beside a two-cell character in
+  a two-cell column) the line break itself separates the cluster from its
+  neighbour and the separator is dropped.
 - A fragment's last character that joins whatever follows it, a space
   included (a prepended mark such as U+0D4E or U+113D1), is shown as U+FFFD.
-- In fragment text, zero-width characters a terminal does not draw that form a
-  cluster of their own (format characters such as U+2061-U+2064, U+200E,
-  U+200F, U+061C and U+00AD) are dropped, and zero-width characters that join
-  the character after them (prepended concatenation marks such as U+0600) are
-  shown as U+FFFD. Combining marks, joiners and variation selectors are kept.
+- Fragment text drops every control, a character UAX #29 puts in a cluster of
+  its own whatever follows it, whatever its width: format characters such as
+  U+2061-U+2064, U+200E, U+200F, U+061C and U+00AD, U+2028 and U+2029, and
+  unassigned default-ignorables such as U+2065, U+FFF0-U+FFF8 and
+  U+E0000-U+E0FFF. Zero-width characters that join the character after them
+  (prepended concatenation marks such as U+0600) are shown as U+FFFD.
+  Combining marks, joiners, variation selectors and tag characters are kept.
 - Host text that would join a separator gets a space of its own instead,
   outside the fragment: a combining mark right after the placeholder, or a
   prepended mark right before it.
 - A display formula whose line starts with a combining character takes the
   separator in that line's indent; with no indent the formula is indented one
-  column, or laid out linearly when it fills the line.
+  column, and it is laid out linearly when it fills the line or a line would
+  need a separator inside it.
 
-A formula whose first and last characters join nothing beside them gets no
-separator. Wrapping never breaks a line inside a grapheme cluster, for host
-and fragment text alike, even where a style change sits between a character
-and the mark after it, and TTY layout measures each line, for wrapping, table
-cells and hit testing, by the width of whole clusters (`ansi.StringWidth` of
-one cluster). `SourceAt` and `AnchorBounds` give a fragment element the cells
-of the clusters that start in its text and of the separators beside it, and
-`AnchorRanges` the same text.
+A formula whose first and last characters join nothing beside them, and whose
+text has none of the characters above, gets no separator. Wrapping never
+breaks a line inside a grapheme cluster, for host and fragment text alike,
+even where a style change sits between a character and the mark after it, and
+TTY layout measures each line, for wrapping, table cells and hit testing, by
+whole clusters. Characters TTY layout uses internally to track fragment text
+do not count against the 4 MiB output limit.
 
-This is the model of UAX #29 and of that width function. A terminal that
+Other terminals measure differently, and one accommodation is made for that:
+a cluster of fragment text that begins with a Hangul vowel or final jamo
+(U+1160-U+11FF, U+D7B0-U+D7FF), which the model gives a cell but the wcwidth
+tables of glibc, xterm and VTE give none, also gets a separator, so such
+terminals draw it on a cell of the fragment. Beyond that, a terminal that
 measures characters one at a time (wcwidth) rather than by cluster can draw
-some clusters at another width than the model gives them, such as a letter
-with a spacing mark (U+0903), an emoji ZWJ sequence, a lone regional indicator
-or host text that starts with a prepended mark, and then shows the rest of the
+some clusters at another width than the model, such as a letter with a
+spacing mark (U+0903), an emoji ZWJ sequence, a lone regional indicator, an
+emoji modifier on a separator, or host text that starts with a prepended
+mark (which the model measures as no cells), and then shows the rest of that
 line shifted from the cells hit testing uses. A terminal whose Unicode tables
 are older than Unicode 17 can join or split characters differently.
 

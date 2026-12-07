@@ -83,20 +83,28 @@
   fragment in every record label: the labels carry the header's host text and
   the formula appears once, in the header. Host MathML headers keep their
   labels.
-- In TTY output, a fragment's text never shares a grapheme cluster with text
-  beside it, host text or another fragment's, so it cannot change how a host
-  cell looks (a fragment starting with U+0338 does not strike through the
-  host character before it). Joins are decided with UAX #29 segmentation
-  (`github.com/clipperhouse/uax29`, now a direct dependency) of the text as
-  written, the start and end of a line counting as a space. Where fragment
-  text would join its neighbour, or starts with a character that occupies no
-  cell, the fragment gets a separator, a space cell of its own that a mark
-  after it is drawn on; a last character that joins even a space (a
-  prepended mark such as U+0D4E) is shown as U+FFFD; host text that would join
-  any separator (a combining mark right after the placeholder) gets a space of
-  its own. Fragment text drops zero-width characters that form a cluster of
-  their own (U+2061-U+2064, U+200E, U+200F, U+061C, U+00AD) and shows
-  zero-width prepended marks (U+0600 and the like) as U+FFFD. A display
+- In TTY output, a fragment cannot change how a host cell looks: a fragment
+  starting with U+0338 does not strike through the host character before it.
+  In the model TTY output is built on, grapheme clusters of UAX #29 for Unicode
+  17 (`github.com/clipperhouse/uax29`, now a direct dependency) measured by
+  `ansi.StringWidth`, no cluster of a final line holds both fragment text and
+  text beside it (host text or another fragment's), and no fragment cluster
+  begins with a character that joins the one before it. Joins are decided
+  with that segmentation on the text as written, the start and end of a line
+  counting as a space. Where fragment text would join its neighbour, where it
+  starts with a character that occupies no cell, and before any cluster of
+  fragment text that begins with a joining character, the fragment gets a
+  separator, a space cell of its own that a mark after it is drawn on and that
+  a wrap keeps with the cluster it guards; a last character that joins even a
+  space (a prepended mark such as U+0D4E) is shown as U+FFFD; host text that
+  would join any separator (a combining mark right after the placeholder) gets
+  a space of its own. Fragment text drops every control, a character UAX #29
+  puts in a cluster of its own whatever follows it, whatever its width
+  (U+2061-U+2064, U+200E, U+200F, U+061C, U+00AD, unassigned
+  default-ignorables such as U+2065), and shows zero-width prepended marks
+  (U+0600 and the like) as U+FFFD. A cluster of fragment text that begins
+  with a Hangul vowel or final jamo also gets a separator, because terminals
+  using the glibc, xterm or VTE wcwidth tables give those no cell. A display
   formula line that starts with a combining character takes its separator in
   the line's indent. Separators are ordinary spaces in `Text`, `TTY()` and
   `ANSI()`, are counted when lines are wrapped, and resolve like the fragment
@@ -106,7 +114,7 @@
   included. A fragment is never refused for how its text would join a
   neighbour. Formulas whose first and last characters join nothing get no
   separator. The README section "Grapheme clusters in the terminal" states
-  what a terminal that measures characters one at a time can still show.
+  the model and what other terminals can still show.
 - TTY wrapping (paragraphs, `pre`, table cells, captions, stacked records)
   no longer breaks a line inside a grapheme cluster: an ASCII character and
   the marks after it, and a cluster split by a style or anchor change, wrap as
