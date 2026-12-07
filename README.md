@@ -565,11 +565,14 @@ mark (which the model measures as no cells), and then shows the rest of that
 line shifted from the cells hit testing uses. A terminal whose Unicode tables
 are older than Unicode 17 can join or split characters differently.
 
-A block, or a line of one, whose text has no cells at all (a paragraph
-holding only a combining or prepended mark, say) is dropped from TTY output,
-as an empty block is; its anchors keep their place. (TTY layout used to put
-it at the end of the line before it, or the start of the line after it,
-where a host mark could join a fragment's last or first character.)
+Host text in a block, or a line of one, that has no cells at all (a
+paragraph holding only a combining or prepended mark, say) is dropped from
+TTY output, as an empty block is; its anchors keep their place. (TTY layout
+used to put it at the end of the line before it, or the start of the line
+after it, where a host mark could join a fragment's last or first
+character.) A fragment's text there is kept on a line of its own: a mark
+gets its separator, and invisible operators stay in `Text`, owned by the
+fragment, with no cell, never on a neighbouring block's line.
 
 ### Viewer
 

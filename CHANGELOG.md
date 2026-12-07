@@ -221,9 +221,11 @@
   fragment moved (painting over host content), a TTY resize kept focus on an
   element that was no longer laid out, and a background reflow of
   `SetHTMLSource` content cleared source focus.
-- A block, or a line of one, whose text has no cells at all (a paragraph
-  holding only `&#x301;` or ` &#x600;`) is dropped from TTY output, as an
-  empty block is, keeping its anchors. It was put at the end of the line
+- Host text in a block, or a line of one, that has no cells at all (a
+  paragraph holding only `&#x301;` or ` &#x600;`) is dropped from TTY output,
+  as an empty block is, keeping its anchors; a fragment's cell-less text
+  there keeps a line of its own (a mark with its separator, invisible
+  operators with no cell). It was put at the end of the line
   before it or the start of the line after, so a host mark after a list item
   or display formula ending in fragment text joined the fragment's character
   (`• X́`). Pages without such blocks are unchanged.

@@ -1269,3 +1269,52 @@ func TestTTYCellLessHostBlockJoinsNothing(t *testing.T) {
 		}
 	}
 }
+
+// A fragment whose text occupies no cell of its own is not dropped with the
+// cell-less host blocks: alone in a paragraph, list item, table cell or as a
+// display formula, a fragment starting with a mark keeps its pad cell, its
+// mark and its bounds, and one of invisible operators keeps them in Text as
+// the fragment's, on a line of its own if need be, never on a neighbour's.
+func TestFragmentCellLessTextAloneInItsBlockIsKept(t *testing.T) {
+	for _, c := range []struct {
+		page  ttyGraphemePage
+		keep  string
+		bound bool // the element has cells (its pad)
+	}{
+		{ttyGraphemePage{body: `<p>x</p><p>{f0}</p><p>y</p>`, frags: frag0(`<math id="m"><mtext id="t">&#x301;</mtext></math>`)}, " ́", true},
+		{ttyGraphemePage{body: `<ul><li>x</li><li>{f0}</li><li>y</li></ul>`, frags: frag0(`<math id="m"><mtext id="t">&#x301;</mtext></math>`)}, " ́", true},
+		{ttyGraphemePage{body: `<table><tr><td>{f0}</td><td>z</td></tr></table>`, frags: frag0(`<math id="m"><mtext id="t">&#x301;</mtext></math>`)}, " ́", true},
+		{ttyGraphemePage{body: `<p>x</p>{f0}<p>y</p>`, frags: frag0(`<math id="m"><mtext id="t">&#x301;</mtext></math>`), block: []bool{true}}, "́", true},
+		{ttyGraphemePage{body: `<p>x</p><p>{f0}</p><p>y</p>`, frags: frag0(`<math id="m"><mtext id="t">&#x2062;</mtext></math>`)}, "⁢", false},
+		{ttyGraphemePage{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext id="t">&#x2062;</mtext></math>`)}, "⁢", false},
+		{ttyGraphemePage{body: `<p>x</p>{f0}<p>y</p>`, frags: frag0(`<math id="m"><mtext id="t">&#x2062;&#x2063;</mtext></math>`), block: []bool{true}}, "⁢⁣", false},
+	} {
+		for _, w := range []int{6, 40} {
+			label := fmt.Sprintf("%s %v/%d", c.page.body, c.page.frags, w)
+			res := checkTTYPage(t, label, c.page, w)
+			if !strings.Contains(res.Text, c.keep) {
+				t.Errorf("%s: Text %q drops the fragment's %+q", label, res.Text, c.keep)
+			}
+			if _, ok := res.AnchorBounds("f0-t"); ok != c.bound {
+				t.Errorf("%s: AnchorBounds(f0-t) found = %v, want %v, in %q", label, ok, c.bound, res.Text)
+			}
+			if at := strings.Index(res.Text, c.keep); at >= 0 {
+				covered := false
+				ranges, _ := res.AnchorRanges("f0-t")
+				for _, m := range ranges {
+					covered = covered || m.Start <= at+len(c.keep)-1 && at+len(c.keep)-1 < m.End
+				}
+				if !covered {
+					t.Errorf("%s: the fragment's %+q at %d is not in AnchorRanges(f0-t) %v", label, c.keep, at, ranges)
+				}
+			}
+			for _, line := range strings.Split(res.Text, "\n") {
+				// A table row puts cells side by side; other lines are a
+				// block's own.
+				if strings.Contains(line, c.keep) && strings.ContainsAny(line, "xyz") && !strings.HasPrefix(line, "│") {
+					t.Errorf("%s: the fragment's text is on a host line %q", label, line)
+				}
+			}
+		}
+	}
+}

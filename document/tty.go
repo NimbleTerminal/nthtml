@@ -35,15 +35,20 @@ func (f *ttyFlow) append(s string) error {
 		return markerLimit(s)
 	}
 	f.markers += m
+	frag := false
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") {
-		// A block whose text occupies no cell (only marks) is dropped, as an
-		// empty block is: put on the line before or after it, its marks would
-		// join that line's text, a fragment's included. Its escape sequences
-		// (anchors, styles) are kept, on that line as before.
-		if s = ttyEscapesOnly(s); s == "" {
+		// A host block whose text occupies no cell (only marks) is dropped,
+		// as an empty block is: put on the line before or after it, its marks
+		// would join that line's text, a fragment's included. Its escape
+		// sequences (anchors, styles) are kept, on that line as before. A
+		// fragment's text with no cell (invisible operators) is kept, as a
+		// part of its own.
+		if s, frag, _ = ttyDropHostText(s, 0); s == "" {
 			return nil
 		}
 		n = len(s) - m
+	}
+	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") && !frag {
 		if f.bytes+n > maxTTYBytes {
 			return ttyLimitAt("TTY output", s, maxTTYBytes-f.bytes)
 		}
@@ -71,21 +76,54 @@ func (f *ttyFlow) append(s string) error {
 	return nil
 }
 
-// ttyEscapesOnly returns the escape sequences of s, without its text.
-func ttyEscapesOnly(s string) string {
-	if !strings.Contains(s, "\x1b") {
-		return ""
+// ttyDropHostText returns s, a line of TTY text whose extent state at its
+// start is ext (the root id of the fragment extent open, 0 for none), with
+// the text outside fragment extents removed: its escape sequences and the
+// text of fragments stay. frag reports whether any fragment text stayed, and
+// end is the extent state after s.
+func ttyDropHostText(s string, ext int) (out string, frag bool, end int) {
+	if !strings.Contains(s, "\x1b") && ext == 0 {
+		return "", false, 0
 	}
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		if k := ttyEscapeLen(s[i:]); k > 0 {
+			if id, open, ok := fragMarker(s[i : i+k]); ok {
+				ext = 0
+				if open {
+					ext = id
+				}
+			}
 			b.WriteString(s[i : i+k])
 			i += k
 			continue
 		}
+		if ext != 0 {
+			b.WriteByte(s[i])
+			frag = true
+		}
 		i++
 	}
-	return b.String()
+	return b.String(), frag, ext
+}
+
+// ttyExtentAfter returns the extent state after s, a line of TTY text whose
+// extent state at its start is ext.
+func ttyExtentAfter(s string, ext int) int {
+	for i := strings.Index(s, fragMarkerPrefix); i >= 0; {
+		if id, open, ok := fragMarker(s[i:]); ok {
+			ext = 0
+			if open {
+				ext = id
+			}
+		}
+		next := strings.Index(s[i+1:], fragMarkerPrefix)
+		if next < 0 {
+			break
+		}
+		i += 1 + next
+	}
+	return ext
 }
 
 func (f *ttyFlow) joined() string {
@@ -480,8 +518,11 @@ func normalizeTTY(text string) string {
 	var lines []string
 	var prefix string
 	lastVisible := -1
+	ext := 0 // the fragment extent open at the start of the line
 	for _, line := range strings.Split(text, "\n") {
 		line = collapseTTYSpaces(line)
+		start := ext
+		ext = ttyExtentAfter(line, ext)
 		if line == "" {
 			if len(lines) > 0 && lines[len(lines)-1] != "" {
 				lines = append(lines, "")
@@ -489,10 +530,19 @@ func normalizeTTY(text string) string {
 			continue
 		}
 		if ansi.StringWidth(line) == 0 {
-			// A line whose text occupies no cell (a block of marks) is
+			// A host line whose text occupies no cell (a block of marks) is
 			// dropped, as an empty block is; its escape sequences (anchors,
-			// styles) go on the line beside it, as before.
-			line = ttyEscapesOnly(line)
+			// styles) go on the line beside it, as before. Fragment text with
+			// no cell keeps a line of its own: the guard then gives a mark
+			// its pad, and invisible operators may stay cell-less there.
+			kept, frag, _ := ttyDropHostText(line, start)
+			if frag {
+				lastVisible = len(lines)
+				lines = append(lines, prefix+kept)
+				prefix = ""
+				continue
+			}
+			line = kept
 			if lastVisible >= 0 {
 				lines[lastVisible] += line
 			} else {
