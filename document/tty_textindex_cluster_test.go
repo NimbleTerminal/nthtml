@@ -1,9 +1,11 @@
 package document
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -89,4 +91,57 @@ func TestTTYSearchRegionsCoverWholeClusters(t *testing.T) {
 			t.Errorf("Regions of %q = %v, want %v", c.query, got, c.cells)
 		}
 	}
+}
+
+// A TTY TextIndex is not changed by reading it: a copy can be used beside the
+// original, and readers can share one index.
+func TestTTYTextIndexIsSafeToCopyAndShare(t *testing.T) {
+	d, err := parseWith(`<p>🇨🇦🇨🇦🇨🇦 abc</p><p>xyz 中中中 word</p>`, nil, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.TTYLayout(context.Background(), 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := res.TextIndex()
+	first, _ := idx.Hit(image.Rect(2, 0, 3, 1))
+	rs, re := idx.Range(9, 10)
+	c := *idx
+	c.Hit(image.Rect(2, 2, 3, 3))
+	if got, _ := idx.Hit(image.Rect(2, 0, 3, 1)); got != first {
+		t.Errorf("after using a copy, Hit(2,0) = %v %q, was %v", got, idx.Text[got.Start:got.End], first)
+	}
+	if s, e := idx.Range(9, 10); s != rs || e != re || s > e {
+		t.Errorf("after using a copy, Range(9,10) = %d, %d, was %d, %d", s, e, rs, re)
+	}
+	_ = idx.Selected(9, 10)
+
+	want := map[image.Point]Match{}
+	for y := 0; y < 3; y++ {
+		for x := 0; x < 20; x++ {
+			want[image.Pt(x, y)], _ = idx.Hit(image.Rect(x, y, x+1, y+1))
+		}
+	}
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for n := 0; n < 200; n++ {
+				p := image.Pt((g+n)%20, (g*7+n)%3)
+				if got, _ := idx.Hit(image.Rect(p.X, p.Y, p.X+1, p.Y+1)); got != want[p] {
+					t.Errorf("concurrent Hit(%v) = %v, want %v", p, got, want[p])
+					return
+				}
+				s, e := idx.Range(n%len(idx.Text), (n*3)%len(idx.Text))
+				if s > e {
+					t.Errorf("concurrent Range = %d, %d", s, e)
+					return
+				}
+				idx.Regions(s, e)
+			}
+		}(g)
+	}
+	wg.Wait()
 }
