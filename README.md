@@ -382,7 +382,9 @@ even host text with no ID of its own.
 
 `Result.Boxes` still reports each box's raw `Bounds` together with the `Clip` it
 is confined to. A host that hit-tests `Result.Boxes` itself must intersect
-`Bounds` with `Clip`.
+`Bounds` with `Clip`. `Box.Fragment` names the fragment whose content a box
+shows; it is empty for host boxes, the placeholder's own box and host
+`::before` and `::after` content on it included.
 
 The clip box is the placeholder's, not the formula's, so its padding is the room
 for glyph overhang. `document.FragmentDefaultPadding` is `"0.2em"`, applied by
@@ -616,7 +618,10 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   the fragment's IDs, and inline fragment text joins the text of the
   surrounding host block. A fragment ID never becomes the `SourceID` of a host
   block (a heading, paragraph, list item or table cell) or of a section on one,
-  nor attaches to the next host block when a formula is empty. `<pre>` code
+  nor attaches to the next host block when a formula is empty.
+  `typeset.FromResult` and `typeset.FromBoxes`, which group painted text boxes
+  into blocks, never take a block's `SourceID` from a box of fragment content
+  (`Box.Fragment`): a block holding only fragment text gets none. `<pre>` code
   blocks leave fragment text and IDs out.
 - The result does not report that a host `max-width` or `max-height` cut a
   formula.

@@ -356,7 +356,8 @@ func FromResult(r *document.Result) *nttypeset.Document {
 }
 
 // FromBoxes groups painted text boxes into reading-order paragraphs and spans
-// for consumption by an nttypeset.Engine.
+// for consumption by an nttypeset.Engine. A block's SourceID is the first host
+// box's: a box of MathFragment content (Box.Fragment) never names a block.
 func FromBoxes(boxes []document.Box, links []document.Link) *nttypeset.Document {
 	hrefs := make(map[int]string, len(links))
 	for _, l := range links {
@@ -456,7 +457,9 @@ func FromBoxes(boxes []document.Box, links []document.Link) *nttypeset.Document 
 		if curSize == 0 && b.FontSize > 0 {
 			curSize = b.FontSize
 		}
-		if curSourceID == "" && b.SourceID != "" {
+		// A fragment's box never names a block: the block may hold host
+		// text or be a host element's, which boxes do not tell apart.
+		if curSourceID == "" && b.SourceID != "" && b.Fragment == "" {
 			curSourceID = b.SourceID
 		}
 		var st nttypeset.Style

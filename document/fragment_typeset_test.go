@@ -95,3 +95,38 @@ func TestTypesetFragmentDisplayFormulaKeepsItsIDs(t *testing.T) {
 		t.Fatalf("blocks = %+v, want the formula's image block with SourceID one-m", blocks)
 	}
 }
+
+// Box.Fragment names the fragment on every box of its content, inline and
+// display, text and glyphs alike, and on no host box: not the placeholder's
+// own, not host ::before and ::after content on it, not text beside it.
+func TestBoxFragmentNamesFragmentContentOnly(t *testing.T) {
+	for _, display := range []string{"", "block"} {
+		page := `<style>nthtml-fragment::before{content:"BEFORE"}nthtml-fragment::after{content:"AFTER"}</style><p id="p">host <nthtml-fragment name="goal"></nthtml-fragment> tail</p>`
+		d, err := ParseWith(context.Background(), strings.NewReader(page), ParseOptions{Fragments: map[string]MathFragment{"goal": {MathML: `<math><mtext id="t">字</mtext><mi>x</mi><mfrac><mn>1</mn><mn>2</mn></mfrac></math>`, IDPrefix: "one-", Display: display}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := d.Render(context.Background(), Options{Width: 600})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inside := map[string]bool{}
+		for _, b := range r.Boxes {
+			host := b.Tag == "nthtml-fragment" || strings.Contains(b.Text, "BEFORE") || strings.Contains(b.Text, "AFTER") || strings.Contains(b.Text, "host") || strings.Contains(b.Text, "tail") || b.Tag == "p"
+			switch {
+			case host && b.Fragment != "":
+				t.Errorf("display %q: host box %s %q has Fragment %q", display, b.Tag, b.Text, b.Fragment)
+			case b.strictClip && !host && b.Fragment != "goal":
+				t.Errorf("display %q: fragment box %s %q has Fragment %q", display, b.Tag, b.Text, b.Fragment)
+			}
+			if b.Fragment == "goal" {
+				inside[b.Tag] = true
+			}
+		}
+		for _, tag := range []string{"math", "text", "glyph", "mfrac"} {
+			if !inside[tag] {
+				t.Errorf("display %q: no %s box named goal: %v", display, tag, inside)
+			}
+		}
+	}
+}

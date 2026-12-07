@@ -24,16 +24,20 @@ type Box struct {
 	InkBounds                            image.Rectangle
 	Tag, Text                            string
 	Anchor, SourceID, TextPrefix         string
-	FontSize                             int
-	Bold, SmallCaps                      bool
-	FontFamily                           string
-	Italic, Underline, Strike            bool
-	Monospace                            bool
-	LinkID                               int
-	MathDepth                            int
-	MathNodeID                           int
-	MathRootID                           int
-	hidden                               bool
+	// Fragment names the MathFragment (its placeholder's name) whose content
+	// this box shows, or is "" for host content: the placeholder's own box
+	// and host ::before and ::after content on it included.
+	Fragment                  string
+	FontSize                  int
+	Bold, SmallCaps           bool
+	FontFamily                string
+	Italic, Underline, Strike bool
+	Monospace                 bool
+	LinkID                    int
+	MathDepth                 int
+	MathNodeID                int
+	MathRootID                int
+	hidden                    bool
 	// strictClip makes Clip bound hit testing as well as paint: the box is
 	// inside a MathFragment placeholder.
 	strictClip bool
@@ -83,6 +87,7 @@ type layout struct {
 	canvasNode                  *node
 	canvasBg                    color.RGBA
 	activeSource                string
+	activeFragment              string // the MathFragment being laid out, "" in host content
 	activeHidden                bool
 	inMathEmit                  int
 	curFrag                     *fragmentClip // placeholder being laid out
@@ -146,6 +151,9 @@ func (l *layout) add(b Box, src image.Image) {
 		} else {
 			b.SourceID = l.activeSource
 		}
+	}
+	if b.Fragment == "" {
+		b.Fragment = l.activeFragment
 	}
 	var runs []glyphRun
 	if b.Text != "" && b.FontSize > 0 {
@@ -472,6 +480,11 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 	}
 	start := y
 	opStart := len(l.ops)
+	if n.fragment != "" && l.activeFragment != n.fragment {
+		prevFragment := l.activeFragment
+		l.activeFragment = n.fragment
+		defer func() { l.activeFragment = prevFragment }()
+	}
 	l.add(Box{Tag: n.tag}, nil)
 	var frag *fragmentClip
 	if n.fragmentHost {
@@ -745,7 +758,7 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 		mDepth := l.ops[opStart].box.MathDepth
 		mNodeID := l.ops[opStart].box.MathNodeID
 		mRootID := l.ops[opStart].box.MathRootID
-		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Color: bg, LinkID: s.linkID, MathDepth: mDepth, MathNodeID: mNodeID, MathRootID: mRootID, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
+		l.ops[opStart].box = Box{Bounds: image.Rect(x, start, x+w, cy), Tag: n.tag, Anchor: anchor, SourceID: srcID, Fragment: n.fragment, Color: bg, LinkID: s.linkID, MathDepth: mDepth, MathNodeID: mNodeID, MathRootID: mRootID, hidden: s.visibilityHidden, radii: s.rounded(image.Rect(x, start, x+w, cy))}
 		if !s.hidden && s.bgImage != "" && s.bgImage != "none" {
 			l.ops[opStart].source = l.renderBackgroundImage(w, cy-start, s)
 		}

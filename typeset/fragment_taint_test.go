@@ -1,0 +1,76 @@
+package typeset
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"nimbleterminal.dev/nthtml/document"
+)
+
+// fragmentHostContexts are host blocks a placeholder sits in, with the text
+// the block shows around formula text f.
+var fragmentHostContexts = []struct {
+	name, page, text string
+}{
+	{"heading", `<h2>Equation {f}</h2>`, "Equation {f}"},
+	{"heading with id", `<h2 id="host">Equation {f}</h2>`, "Equation {f}"},
+	{"paragraph", `<p>Equation {f} holds</p>`, "Equation {f} holds"},
+	{"paragraph with id", `<p id="host">Equation {f}</p>`, "Equation {f}"},
+	{"formula only paragraph", `<p>{f}</p>`, "{f}"},
+	{"formula first", `<p>{f} is the term</p>`, "{f} is the term"},
+	{"list item", `<ul><li>item {f}</li></ul>`, "item {f}"},
+	{"table cell", `<table><tr><td>cell {f}</td><td>other</td></tr></table>`, "cell {f}"},
+	{"link", `<p><a href="#x">see {f}</a></p>`, "see {f}"},
+}
+
+// Neither typeset export names a host block after a fragment element: in
+// Document.Blocks and in FromResult, the formula's text joins the host
+// block's text, but a fragment's id never becomes the SourceID of a block
+// holding host text or of a host element's block, whichever host block holds
+// it and whichever comes first.
+func TestFragmentIDsNeverNameHostBlocksInEitherExport(t *testing.T) {
+	ctx := context.Background()
+	ph := `<nthtml-fragment name="goal"></nthtml-fragment>`
+	for _, f := range []struct{ mathml, text string }{
+		{`<math id="m"><mtext id="t">字</mtext></math>`, "字"},
+		{`<math id="m"><mi id="a">字</mi><mo>+</mo><mtext id="t">文字</mtext></math>`, "文字"},
+	} {
+		for _, c := range fragmentHostContexts {
+			label := c.name + " " + f.mathml
+			d, err := document.ParseWith(ctx, strings.NewReader(strings.ReplaceAll(c.page, "{f}", ph)), document.ParseOptions{
+				Fragments: map[string]document.MathFragment{"goal": {MathML: f.mathml, IDPrefix: "one-"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			blocks, err := d.Blocks(ctx, document.Options{Width: 600})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range blocks {
+				if b.Kind != document.BlockImage && strings.HasPrefix(b.SourceID, "one-") {
+					t.Errorf("%s: Document.Blocks block %+v has SourceID %q", label, b.Spans, b.SourceID)
+				}
+			}
+			r, err := d.Render(ctx, document.Options{Width: 600})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var all strings.Builder
+			for _, b := range FromResult(r).Blocks {
+				var text strings.Builder
+				for _, sp := range b.Spans {
+					text.WriteString(sp.Text)
+				}
+				all.WriteString(text.String())
+				if strings.HasPrefix(b.SourceID, "one-") {
+					t.Errorf("%s: FromResult block %q has SourceID %q", label, text.String(), b.SourceID)
+				}
+			}
+			if !strings.Contains(all.String(), f.text) {
+				t.Errorf("%s: FromResult text %q lacks the formula's %q", label, all.String(), f.text)
+			}
+		}
+	}
+}

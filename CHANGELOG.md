@@ -177,6 +177,15 @@
   cells TTY layout showed and attributed to it, and a host element hidden
   only in pixels was refused in the terminal. Switching layout mode now keeps
   source focus only on an element the new mode can focus.
+- `typeset.FromResult` and `typeset.FromBoxes` no longer name a host block
+  after a fragment element: they took a block's `SourceID` from its first
+  identified text box, so `<h2>Equation PH</h2>` with a fragment
+  `<mtext id="t">字</mtext>` became a heading "Equation 字" with SourceID
+  `f-t`. A box of fragment content now never supplies a block's `SourceID`;
+  the new `Box.Fragment` field names the fragment a box's content comes from
+  (empty for host boxes, the placeholder's and its `::before`/`::after`
+  content included). `Document.Blocks` already followed this rule; a test now
+  holds both exports to it across the same host contexts.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later
