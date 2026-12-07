@@ -37,7 +37,7 @@ func (f *ttyFlow) append(s string) error {
 	f.markers += m
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") {
 		if f.bytes+n > maxTTYBytes {
-			return limitError("TTY output")
+			return ttyLimitAt("TTY output", s, maxTTYBytes-f.bytes)
 		}
 		if len(f.parts) > 0 && !strings.Contains(s, "nthtml-anchor=") {
 			f.parts[len(f.parts)-1] += s
@@ -56,7 +56,7 @@ func (f *ttyFlow) append(s string) error {
 		overhead = 2
 	}
 	if f.bytes+n+overhead > maxTTYBytes {
-		return limitError("TTY output")
+		return ttyLimitAt("TTY output", s, maxTTYBytes-f.bytes-overhead)
 	}
 	f.parts = append(f.parts, s)
 	f.bytes += n + overhead
@@ -323,10 +323,10 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 				}
 				itemText := strings.Join(formatted, "\n")
 				m := ttyMarkerBytes(itemText)
-				listBytes += len(itemText) - m + 1
-				if listBytes > maxTTYBytes {
-					return limitError("TTY list output")
+				if listBytes+len(itemText)-m+1 > maxTTYBytes {
+					return ttyLimitAt("TTY list output", itemText, maxTTYBytes-listBytes)
 				}
+				listBytes += len(itemText) - m + 1
 				if listMarkers += m; listMarkers > maxTTYMarkerBytes {
 					return markerLimit(itemText)
 				}
@@ -423,33 +423,33 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 		return nil
 	}
 	if err := walk(d.root, style{size: 16, line: 22}, f, false); err != nil {
-		return "", fragMarkerLimit(err, fragNames)
+		return "", fragLimit(err, fragNames)
 	}
 	if err := f.flush(); err != nil {
-		return "", fragMarkerLimit(err, fragNames)
+		return "", fragLimit(err, fragNames)
 	}
 	if styles.err != nil {
 		return "", styles.err
 	}
 	lines, err := linkedLines(f.joined())
 	if err != nil {
-		return "", fragMarkerLimit(err, fragNames)
+		return "", fragLimit(err, fragNames)
 	}
 	return strings.Join(lines, "\n"), ctx.Err()
 }
 
-// fragMarkerLimit turns a ttyMarkerLimitError into the limit error TTY
-// layout returns: a FragmentError naming the fragment whose extent was open,
-// from names (root node id to fragment name), or a plain limit error.
-func fragMarkerLimit(err error, names map[int]string) error {
-	var ml *ttyMarkerLimitError
-	if !errors.As(err, &ml) {
+// fragLimit turns a ttyLimitError into the limit error TTY layout returns: a
+// FragmentError naming the fragment whose text tripped it, from names (root
+// node id to fragment name), or a plain limit error.
+func fragLimit(err error, names map[int]string) error {
+	var le *ttyLimitError
+	if !errors.As(err, &le) {
 		return err
 	}
-	if name := names[ml.root]; name != "" {
-		return &FragmentError{Name: name, Err: limitError("TTY output")}
+	if name := names[le.root]; name != "" {
+		return &FragmentError{Name: name, Err: limitError(le.what)}
 	}
-	return limitError("TTY output")
+	return limitError(le.what)
 }
 func normalizeTTY(text string) string {
 	var lines []string

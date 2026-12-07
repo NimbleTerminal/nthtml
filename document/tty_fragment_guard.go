@@ -50,24 +50,82 @@ func fragOpenMarker(id int) string { return fragOpenPrefix + strconv.Itoa(id) + 
 // without fragments is bounded by maxTTYBytes alone.
 const maxTTYMarkerBytes = maxTTYBytes
 
-// ttyMarkerLimitError reports fragment extent markers over
-// maxTTYMarkerBytes; root is the node id of the fragment whose extent was
-// open then, 0 for none. tty turns it into a limit error, a FragmentError
-// naming that fragment when there is one.
-type ttyMarkerLimitError struct{ root int }
+// ttyLimitError is a TTY limit, what, that tripped on the text of the
+// fragment whose root has node id root (0 for host text). TTY layout turns it
+// into a limit error, a FragmentError naming that fragment when there is one
+// (fragLimit).
+type ttyLimitError struct {
+	root int
+	what string
+}
 
-func (e *ttyMarkerLimitError) Error() string { return limitError("TTY output").Error() }
-func (e *ttyMarkerLimitError) Unwrap() error { return ErrLimit }
+func (e *ttyLimitError) Error() string { return limitError(e.what).Error() }
+func (e *ttyLimitError) Unwrap() error { return ErrLimit }
 
-// markerLimit is the ttyMarkerLimitError for text s whose markers took the
-// output over maxTTYMarkerBytes, naming the fragment whose extents it holds
-// if it holds one fragment's only.
+// ttyLimitAt is the error for limit what tripping in s once n of its counted
+// bytes (all but extent markers) were taken: a ttyLimitError naming the
+// fragment whose text s holds there (ttyExtentAt), or a plain limit error.
+func ttyLimitAt(what, s string, n int) error {
+	if root := ttyExtentAt(s, n); root != 0 {
+		return &ttyLimitError{root: root, what: what}
+	}
+	return limitError(what)
+}
+
+// ttyExtentAt returns the root id of the fragment whose text s holds at the
+// point where n of its counted bytes (all but extent markers) have been read:
+// the one whose extent is open there, or the one whose extent was closed
+// before that point and is reopened, by the next extent marker, after it. A
+// box closes an extent at each line break and reopens it on its next line
+// (boxLines), so the bytes composition puts between (the next line's
+// indentation, cell padding and rules, style and link markers, and the other
+// cells of a table row) lie within the lines the fragment's text spans. It
+// returns 0 for host text.
+func ttyExtentAt(s string, n int) int {
+	ext, closed, counted, i := 0, 0, 0, 0
+	for i < len(s) {
+		if id, open, ok := fragMarker(s[i:]); ok {
+			if open {
+				ext, closed = id, 0
+			} else {
+				closed, ext = ext, 0
+			}
+			i += strings.IndexByte(s[i:], '\x07') + 1
+			continue
+		}
+		if counted >= n {
+			break
+		}
+		step := max(1, ttyEscapeLen(s[i:]))
+		counted += step
+		i += step
+	}
+	if ext != 0 || closed == 0 {
+		return ext
+	}
+	if j := strings.Index(s[i:], fragMarkerPrefix); j >= 0 {
+		if id, open, ok := fragMarker(s[i+j:]); ok && open && id == closed {
+			return closed
+		}
+	}
+	return 0
+}
+
+// markerLimit is the error for text s whose markers took the output over
+// maxTTYMarkerBytes, naming the fragment whose extents it holds if it holds
+// one fragment's only.
 func markerLimit(s string) error {
+	return &ttyLimitError{root: soleFragment(s), what: "TTY output"}
+}
+
+// soleFragment returns the root id of the fragment whose extents s holds, if
+// it holds one fragment's only, else 0.
+func soleFragment(s string) int {
 	root := 0
 	for i := strings.Index(s, fragOpenPrefix); i >= 0; {
 		id, _, _ := fragMarker(s[i:])
 		if root != 0 && id != root {
-			return &ttyMarkerLimitError{}
+			return 0
 		}
 		root = id
 		next := strings.Index(s[i+1:], fragOpenPrefix)
@@ -76,7 +134,21 @@ func markerLimit(s string) error {
 		}
 		i += 1 + next
 	}
-	return &ttyMarkerLimitError{root: root}
+	return root
+}
+
+// ttyLineLimitAt is ttyLimitAt for s, composed output written a line at a
+// time (a table's): a limit tripping anywhere on a single line that holds one
+// fragment's text names that fragment.
+func ttyLineLimitAt(what, s string, n int) error {
+	root := ttyExtentAt(s, n)
+	if root == 0 && !strings.Contains(strings.TrimSuffix(s, "\n"), "\n") {
+		root = soleFragment(s)
+	}
+	if root != 0 {
+		return &ttyLimitError{root: root, what: what}
+	}
+	return limitError(what)
 }
 
 // fragEndMarker ends the extent of root id, which the marker need not name.

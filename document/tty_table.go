@@ -33,7 +33,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 		m := ttyMarkerBytes(s)
 		n := len(s) - m
 		if counted+n > maxTTYBytes {
-			return limitError("TTY table output")
+			return ttyLineLimitAt("TTY table output", s, maxTTYBytes-counted)
 		}
 		if markers+m > maxTTYMarkerBytes {
 			return markerLimit(s)
@@ -97,10 +97,10 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 				}
 			}
 			m := ttyMarkerBytes(text)
-			textBytes += len(text) - m
-			if textBytes > maxTTYBytes {
-				return "", limitError("TTY table text")
+			if textBytes+len(text)-m > maxTTYBytes {
+				return "", ttyLimitAt("TTY table text", text, maxTTYBytes-textBytes)
 			}
+			textBytes += len(text) - m
 			if textMarkers += m; textMarkers > maxTTYMarkerBytes {
 				return "", markerLimit(text)
 			}

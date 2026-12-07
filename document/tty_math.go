@@ -496,11 +496,11 @@ func (w *ttyInlineMathWriter) capture(fn func() error) ([]ttyRun, string, bool, 
 func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 	for _, r := range runs {
 		if w.b.counted()+len(r.text) > maxTTYBytes {
-			return limitError("TTY math output")
+			return w.limit("TTY math output")
 		}
 		m := ttyMarkerBytes(r.text)
 		if w.b.markers+m > maxTTYMarkerBytes {
-			return w.markerLimit()
+			return w.limit("TTY output")
 		}
 		w.b.markers += m
 		w.b.runs = append(w.b.runs, r)
@@ -510,13 +510,22 @@ func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 	return nil
 }
 
-// markerLimit is the error for fragment extent markers past
-// maxTTYMarkerBytes while writing w's formula.
-func (w *ttyInlineMathWriter) markerLimit() error {
-	if w.root.fragment != "" {
-		return &ttyMarkerLimitError{root: w.root.id}
+// fragmentLimit is the error for TTY limit what tripping while laying out
+// the formula whose root is n: a fragment's names the fragment.
+func fragmentLimit(n *node, what string) error {
+	if n.fragment != "" {
+		return &ttyLimitError{root: n.id, what: what}
 	}
-	return &ttyMarkerLimitError{}
+	return limitError(what)
+}
+
+// limit is the error for TTY limit what tripping while writing w's formula:
+// a fragment's names the fragment.
+func (w *ttyInlineMathWriter) limit(what string) error {
+	if w.root.fragment != "" {
+		return &ttyLimitError{root: w.root.id, what: what}
+	}
+	return limitError(what)
 }
 
 func (w *ttyInlineMathWriter) emit(text string, st style) error {
@@ -527,10 +536,10 @@ func (w *ttyInlineMathWriter) emit(text string, st style) error {
 		return nil
 	}
 	if w.b.counted()+len(text) > maxTTYBytes {
-		return limitError("TTY math output")
+		return w.limit("TTY math output")
 	}
 	if w.b.markers+ttyMarkerBytes(text) > maxTTYMarkerBytes {
-		return w.markerLimit()
+		return w.limit("TTY output")
 	}
 	st.whiteSpace = w.wrapWS
 	w.b.policy = st
@@ -1391,10 +1400,10 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 			joined := strings.Join(out, "\n")
 			m := ttyMarkerBytes(joined)
 			if len(joined)-m > maxTTYBytes {
-				return "", limitError("TTY math output")
+				return "", fragmentLimit(n, "TTY math output")
 			}
 			if m > maxTTYMarkerBytes {
-				return "", &ttyMarkerLimitError{root: n.id}
+				return "", fragmentLimit(n, "TTY output")
 			}
 			return joined, nil
 		}

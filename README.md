@@ -609,6 +609,14 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   fragment is never shown in part. `TTYLayout` and `TTY` fail with a
   `FragmentError` naming it and wrapping `ErrLimit`, and in TTY mode the viewer
   keeps the previous page and reports the error.
+- The same holds for TTY layout's other limits (the 4 MiB output limit and
+  its list, table and math counterparts, the 4 MiB bound on internal markers,
+  and the 100,000 style, link and fragment spans of `TTYLayout`): one that
+  trips on a fragment's text, inside it or within the lines that text spans
+  (the next line's indentation, a table row's padding, rules and other
+  cells), or on a table line holding one fragment's text, fails with a
+  `FragmentError` naming the fragment and wrapping `ErrLimit`; one that trips
+  on host text is a plain `ErrLimit`.
 - Fragments are not wrapped in pixel layout (inline math is one unbreakable
   box), so bound wide ones with `max-width`.
 - Only MathML is accepted: no general HTML or SVG fragments, no per-fragment

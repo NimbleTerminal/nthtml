@@ -144,8 +144,12 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 	}
 	names := map[int]string{}
 	fragIDs := map[string]bool{}
+	fragRoots := map[int]string{} // fragment node id to fragment name
 	var collect func(*node)
 	collect = func(n *node) {
+		if n.fragment != "" {
+			fragRoots[n.id] = n.fragment
+		}
 		if name := anchorName(n); name != "" {
 			names[n.id] = name
 			if n.fragment != "" {
@@ -185,6 +189,14 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 			return i
 		}
 		return cols[min(i, len(cols)-1)]
+	}
+	// spanLimit is the error for a span limit tripping on the chunk being
+	// read: a FragmentError when the chunk is a fragment's text.
+	spanLimit := func(what string) error {
+		if name := fragRoots[extent]; extent != 0 && name != "" {
+			return &FragmentError{Name: name, Err: limitError(what)}
+		}
+		return limitError(what)
 	}
 	for len(raw) > 0 {
 		if e := ctx.Err(); e != nil {
@@ -358,7 +370,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 				prev.cells.Max.X = cells.Max.X
 			} else {
 				if len(result.fragSpans) >= 100000 {
-					return nil, limitError("TTY fragment spans")
+					return nil, spanLimit("TTY fragment spans")
 				}
 				var ids []string
 				for _, name := range active[:inner+1] {
@@ -377,7 +389,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 				result.Styles[last].Bounds.Max.X = span.Bounds.Max.X
 			} else {
 				if len(result.Styles) >= 100000 {
-					return nil, limitError("TTY style spans")
+					return nil, spanLimit("TTY style spans")
 				}
 				result.Styles = append(result.Styles, span)
 			}
@@ -385,7 +397,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		if i, ok := byID[current]; ok && w > 0 {
 			b := image.Rect(x, y, x+w, y+1)
 			if len(result.Spans) >= 100000 {
-				return nil, limitError("TTY link spans")
+				return nil, spanLimit("TTY link spans")
 			}
 			last := len(result.Spans) - 1
 			if last >= 0 && result.Spans[last].End == start && result.Spans[last].LinkID == current && result.Spans[last].Bounds.Min.Y == y {
@@ -521,7 +533,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 				line.WriteString(fragEndPrefix)
 				markers += len(fragEndPrefix) + len(fragOpenMarker(frag))
 				if markers > maxTTYMarkerBytes {
-					return nil, &ttyMarkerLimitError{root: frag}
+					return nil, &ttyLimitError{root: frag, what: "TTY output"}
 				}
 			}
 			for i := len(open) - 1; i >= 0; i-- {
@@ -568,7 +580,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 		line.WriteString(ttyStyleEnd)
 	}
 	if markers > maxTTYMarkerBytes {
-		return nil, &ttyMarkerLimitError{root: frag}
+		return nil, &ttyLimitError{root: frag, what: "TTY output"}
 	}
 	lines = append(lines, line.String())
 	return lines, nil

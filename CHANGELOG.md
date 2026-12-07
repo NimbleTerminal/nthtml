@@ -205,6 +205,12 @@
   rendered at 300 pixels changed 106 pixels outside the clip). Whether the
   focused element is a fragment's is now read from the rendered result's own
   boxes (`Box.Fragment`), not from the parsed document's cascade.
+- A TTY limit that trips on a fragment's text now fails with a
+  `FragmentError` naming the fragment and wrapping `ErrLimit`, whichever
+  limit it is: list output (a 300,000-word formula in a styled link in a
+  4-column list item), table output, style, link and fragment spans,
+  math output and the output limit itself. They had become, or had always
+  been, a plain `ErrLimit`. A limit that trips on host text stays plain.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

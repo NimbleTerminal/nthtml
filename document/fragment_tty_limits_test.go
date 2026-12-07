@@ -93,3 +93,38 @@ func TestTTYMarkerBoundLeavesFragmentFreePagesAlone(t *testing.T) {
 		}
 	}
 }
+
+// A TTY limit that trips on a fragment's text names the fragment: TTY layout
+// fails with a FragmentError for it, wrapping ErrLimit, whichever limit it is
+// (a list's or a table's output, style or fragment spans). The same pages
+// with host text instead fail, if at all, with a plain limit error.
+func TestFragmentTTYLimitsNameTheFragment(t *testing.T) {
+	words := func(n int) string { return strings.Repeat("a ", n) }
+	for _, c := range []struct {
+		name, page, mathml string
+		width              int
+	}{
+		{"list output", `<ul><li><a href="#x"><b><i><u><s>{f}</s></u></i></b></a></li></ul>`, `<math><mtext>` + words(300000) + `</mtext></math>`, 4},
+		{"style spans", `<p><a href="#x"><b><i><u><s>{f}</s></u></i></b></a></p>`, `<math><mtext>` + words(310000) + `</mtext></math>`, 6},
+		{"fragment spans", `<ul><li>{f}</li></ul>`, `<math id="m"><mtext>` + words(110000) + `</mtext></math>`, 4},
+		{"table output", `<table><tr><td>{f}</td><td>x</td></tr></table>`, `<math><mtext>` + strings.Repeat("word ", 420000) + `</mtext></math>`, 80},
+	} {
+		d, err := parseWith(strings.ReplaceAll(c.page, "{f}", ttyPlaceholder), goalFragments(c.mathml), Limits{Bytes: 16 << 20, Nodes: 200000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = d.TTYLayout(context.Background(), c.width)
+		var fe *FragmentError
+		if !errors.As(err, &fe) || fe.Name != "goal" || !errors.Is(err, ErrLimit) {
+			t.Errorf("%s: %v, want a FragmentError for goal wrapping ErrLimit", c.name, err)
+		}
+		text := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(c.mathml, `<math id="m">`), `<math>`), `</math>`)
+		host, err := parseWith(strings.ReplaceAll(c.page, "{f}", strings.TrimSuffix(strings.TrimPrefix(text, `<mtext>`), `</mtext>`)), nil, Limits{Bytes: 16 << 20, Nodes: 200000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := host.TTYLayout(context.Background(), c.width); errors.As(err, &fe) {
+			t.Errorf("%s with host text: %v names a fragment", c.name, err)
+		}
+	}
+}
