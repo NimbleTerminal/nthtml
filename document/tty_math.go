@@ -1336,11 +1336,26 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 			padded := false
 			for i, line := range box.lines {
 				edits[i] = guardFragmentEdges(fragOpen + line + fragEnd)
-				padded = padded || insertsPad(edits[i])
+				first := len(fragOpen)
+				if _, pos := ttyVisible(line); len(pos) > 0 {
+					first += pos[0]
+				}
+				pads := 0
+				for _, e := range edits[i] {
+					if e.del == 0 && e.ins == string(ttyPad) {
+						// Only a pad before the line's first character can
+						// take an indent column; one inside the line would
+						// widen it out of the formula's columns.
+						pads++
+						fits = fits && e.pos == first && !e.after
+					}
+				}
+				fits = fits && pads <= 1
+				padded = padded || pads > 0
 			}
 			if padded && padLeft == 0 {
 				padLeft = 1
-				fits = box.width < width
+				fits = fits && box.width < width
 			}
 		}
 		if fits {

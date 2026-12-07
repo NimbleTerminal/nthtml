@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
 // A MathFragment's TTY text is bracketed by extent markers carrying the node
@@ -80,7 +82,8 @@ type guardItem struct {
 //   - Where a fragment's text and its neighbour would join, or where a
 //     fragment's first character occupies no cell, the fragment gets a pad
 //     (ttyPad): before its first character, which a mark there combines with,
-//     or after its last.
+//     or after its last. Inside fragment text, a cluster that would be drawn
+//     on the cell before it gets one too (padClusters).
 //   - Host text that would join a pad (a host mark right after a fragment, a
 //     host prepended mark right before one) gets an ordinary space of its own
 //     beside it instead, outside the fragment.
@@ -127,9 +130,58 @@ func guardFragmentEdges(s string) []ttyEdit {
 	return edits
 }
 
+// padClusters returns items with a pad before every grapheme cluster of
+// fragment text that a terminal would draw on the cell before it: one that
+// begins with a character joining a letter before it (a mark after a dropped
+// control, or first in the fragment) or with a Hangul vowel or final jamo
+// (ttyJamoWithoutCell). Each run of a fragment's text is segmented once.
+func padClusters(items []guardItem) []guardItem {
+	var out []guardItem
+	copied := 0
+	var text strings.Builder
+	var offs []int
+	for i := 0; i < len(items); {
+		j := i
+		for j < len(items) && items[j].owner == items[i].owner {
+			j++
+		}
+		if items[i].owner == 0 {
+			i = j
+			continue
+		}
+		text.Reset()
+		offs = offs[:0]
+		for k := i; k < j; k++ {
+			offs = append(offs, text.Len())
+			text.WriteRune(items[k].r)
+		}
+		g := graphemes.FromString(text.String())
+		k := i
+		for g.Next() {
+			for k < j && offs[k-i] < g.Start() {
+				k++
+			}
+			first, _ := utf8.DecodeRuneInString(g.Value())
+			if first < utf8.RuneSelf || first == ttyPad || k > i && items[k-1].r == ttyPad {
+				continue
+			}
+			if ttyJamoWithoutCell(first) || ttyJoins("a", g.Value()) {
+				out = append(out, items[copied:k]...)
+				out = append(out, guardItem{r: ttyPad, orig: -1, owner: items[k].owner, pos: items[k].pos})
+				copied = k
+			}
+		}
+		i = j
+	}
+	if out == nil {
+		return items
+	}
+	return append(out, items[copied:]...)
+}
+
 // guardLine returns the edits for one line of visible runes.
 func guardLine(items []guardItem) []ttyEdit {
-	items = append([]guardItem(nil), items...)
+	items = append([]guardItem(nil), padClusters(items)...)
 	ownerAt := func(i int) int {
 		if i < 0 || i >= len(items) {
 			return -1

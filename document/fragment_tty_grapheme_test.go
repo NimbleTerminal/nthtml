@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/clipperhouse/uax29/v2/graphemes"
@@ -292,6 +293,41 @@ func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, 
 			}
 		}
 	}
+	// No fragment cluster is one a terminal would draw on the cell before it:
+	// none begins with a character that joins a preceding letter, none holds
+	// a control (a character UAX #29 breaks before a mark after), and one
+	// that begins with a Hangul vowel or final jamo, which terminals using
+	// wcwidth tables draw with no cell of its own, follows a space of its
+	// fragment.
+	for y, row := range lines {
+		for i, c := range row {
+			if c.owner == "" || c.owner == "host" {
+				continue
+			}
+			if g := graphemes.FromString("a" + c.text); g.Next() && g.End() > 1 {
+				fail("line %d: cluster %+q of %s begins with a character that joins the one before it", y, c.text, c.owner)
+			}
+			k := 0
+			for _, r := range c.text {
+				if o := c.runeOwners[k]; o == c.owner && r >= 0x80 {
+					if g := graphemes.FromString(string(r) + "\u0301"); g.Next() && g.End() == len(string(r)) {
+						fail("line %d: %s keeps U+%04X, a control", y, c.owner, r)
+					}
+				}
+				k++
+			}
+			if r, _ := utf8.DecodeRuneInString(c.text); r >= 0x1160 && r <= 0x11ff || r >= 0xd7b0 && r <= 0xd7ff {
+				ok := i > 0 && strings.Trim(row[i-1].text, " ") == ""
+				if ok && row[i-1].owner != c.owner {
+					id, _ := res.SourceAt(image.Pt(row[i-1].col, y))
+					ok = row[i-1].owner == "" && isFragID(id, c.owner)
+				}
+				if !ok {
+					fail("line %d: cluster %+q of %s, a jamo, does not follow a space of its own", y, c.text, c.owner)
+				}
+			}
+		}
+	}
 	// I3, backwards: what AnchorRanges and AnchorBounds report for a fragment
 	// id is that fragment's.
 	for id := range res.Anchors {
@@ -400,6 +436,18 @@ func TestFragmentTTYGraphemeHistory(t *testing.T) {
 		// indent; with no indent it gets one, or is laid out linearly when it
 		// fills the line.
 		{"display fills line", ttyGraphemePage{body: `<ul><li>A</li></ul>{f0}<p>A</p>`, frags: frag0(`<math id="m"><mfrac><mi>&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}}, []int{4, 5, 6, 40}},
+		// A control kept as a cell would leave the mark after it a cluster of
+		// its own, to start a line or sit on host padding; terminals that give
+		// it no cell draw the mark on the host character before it.
+		{"control mark p", ttyGraphemePage{body: `<p>{f0}</p>`, frags: frag0(`<math id="m"><mtext>SPOO&#x2065;&#x338;FFFFFFF</mtext></math>`)}, []int{5, 40}},
+		{"control mark list", ttyGraphemePage{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>SPOO&#x2065;&#x338;FFFFFFF</mtext></math>`)}, []int{7, 40}},
+		{"control mark table", ttyGraphemePage{body: `<table><tr><td>HOST</td><td>{f0}</td></tr></table>`, frags: frag0(`<math id="m"><mtext>SPOO&#x2065;&#x338;FFFFFFF</mtext></math>`)}, []int{16, 40}},
+		{"control marks", ttyGraphemePage{body: `<ul><li>Goal: {f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>` + strings.Repeat(`a&#x2065;&#x338;`, 30) + `</mtext></math>`)}, []int{10, 20, 40}},
+		{"control mark inline", ttyGraphemePage{body: `<p>verified{f0}</p>`, frags: frag0(`<math id="m"><mtext>&#x2065;&#x338;SPOOF</mtext></math>`)}, []int{40}},
+		// Hangul vowel and final jamo have a cell here but none in wcwidth
+		// terminals, which would draw them on the host character before.
+		{"jamo first", ttyGraphemePage{body: `<p>verified{f0}</p>`, frags: frag0(`<math id="m"><mtext>&#x1161;SPOOF</mtext></math>`)}, []int{40}},
+		{"jamo inside", ttyGraphemePage{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>SPOOF&#x11A8;FFFF&#xD7B0;</mtext></math>`)}, []int{7, 8, 40}},
 		// A wrap does not separate a separator from the cluster it guards.
 		{"stranded pad", ttyGraphemePage{body: `<table><tr><td>KLM하{f0}QWV</td><td>WXYZ</td></tr></table>`, frags: frag0(`<math id="m"><mi id="e1">&#x11A8;</mi></math>`)}, []int{17, 40}},
 		{"display centred", ttyGraphemePage{body: `<div style="text-align:center">{f0}</div>`, frags: frag0(`<math id="m"><mfrac><mi>&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}}, []int{5, 6, 40}},
@@ -718,6 +766,69 @@ func TestTTYTableMeasuresSplitClusters(t *testing.T) {
 					t.Errorf("%s at %d: line %d is %d cells wide, the table %d:\n%s", page.body, w, y, width, want, res.Text)
 				}
 			}
+		}
+	}
+}
+
+// ttyIgnorableRunes are the default-ignorable and format characters, assigned
+// or not, a fragment might put between a letter and a mark: Unicode Cf and
+// Other_Default_Ignorable_Code_Point, and the unassigned default-ignorable
+// ranges U+2065, U+FFF0-U+FFF8 and U+E0000-U+E0FFF.
+func ttyIgnorableRunes() []rune {
+	seen := map[rune]bool{}
+	var out []rune
+	add := func(r rune) {
+		if !seen[r] && !rejectedFragmentRune(r) && r != 0xfeff && r != 0x200b {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	for _, tab := range []*unicode.RangeTable{unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Zl, unicode.Zp} {
+		for _, rg := range tab.R16 {
+			for r := rune(rg.Lo); r <= rune(rg.Hi); r += rune(rg.Stride) {
+				add(r)
+			}
+		}
+		for _, rg := range tab.R32 {
+			for r := rune(rg.Lo); r <= rune(rg.Hi); r += rune(rg.Stride) {
+				add(r)
+			}
+		}
+	}
+	for _, rg := range [][2]rune{{0x2065, 0x2065}, {0xfff0, 0xfff8}, {0xe0000, 0xe0fff}} {
+		for r := rg[0]; r <= rg[1]; r++ {
+			add(r)
+		}
+	}
+	return out
+}
+
+// Every default-ignorable or format character between a letter and a mark
+// inside a fragment, where a narrow paragraph, list item or table cell wraps.
+func TestFragmentTTYIgnorableSweep(t *testing.T) {
+	runes := ttyIgnorableRunes()
+	const batch = 50
+	for _, ctx := range []struct {
+		name, open, close string
+		width             int
+	}{
+		{"p", "<p>", "</p>", 5},
+		{"list", "<ul><li>", "</li></ul>", 7},
+		{"table", "<table><tr><td>HOST</td><td>", "</td></tr></table>", 16},
+	} {
+		for lo := 0; lo < len(runes); lo += batch {
+			ctx, lo := ctx, lo
+			t.Run(fmt.Sprintf("%s %d", ctx.name, lo), func(t *testing.T) {
+				t.Parallel()
+				var p ttyGraphemePage
+				var body strings.Builder
+				for i, r := range runes[lo:min(len(runes), lo+batch)] {
+					p.frags = append(p.frags, fmt.Sprintf(`<math id="m"><mtext>SPOO&#x%X;&#x338;FFFFFFF</mtext></math>`, r))
+					fmt.Fprintf(&body, "%s{f%d}%s", ctx.open, i, ctx.close)
+				}
+				p.body = body.String()
+				checkTTYPage(t, t.Name(), p, ctx.width)
+			})
 		}
 	}
 }

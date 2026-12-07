@@ -258,8 +258,10 @@ const (
 	// ttyRuneExtends characters occupy none and join the character before
 	// them: combining marks, joiners, variation selectors.
 	ttyRuneExtends
-	// ttyRuneAlone characters occupy none and form a cluster of their own:
-	// format controls such as U+2061 or U+200E, which a terminal does not draw.
+	// ttyRuneAlone characters are controls, which form a cluster of their own
+	// (UAX #29 breaks before a mark after them): format characters such as
+	// U+2061 or U+200E and unassigned default-ignorables such as U+2065, which
+	// a terminal does not draw, or draws in a cell it may or may not count.
 	ttyRuneAlone
 	// ttyRunePrefix characters occupy none and join the character after them:
 	// prepended concatenation marks such as U+0600.
@@ -278,27 +280,29 @@ func ttyKind(r rune) ttyRuneKind {
 		return k.(ttyRuneKind)
 	}
 	k := ttyRuneCell
-	if s := string(r); ttyClusterWidth(s) == 0 {
-		switch {
-		case ttyJoins("a", s):
-			k = ttyRuneExtends
-		case ttyJoins(s, "a"):
-			k = ttyRunePrefix
-		default:
-			k = ttyRuneAlone
-		}
+	switch s := string(r); {
+	case !ttyJoins(s, "\u0301"):
+		k = ttyRuneAlone
+	case ttyClusterWidth(s) != 0:
+	case ttyJoins("a", s):
+		k = ttyRuneExtends
+	case ttyJoins(s, "a"):
+		k = ttyRunePrefix
+	default:
+		k = ttyRuneAlone
 	}
 	ttyRuneKinds.Store(r, k)
 	return k
 }
 
-// ttyFragmentText returns fragment text as TTY output shows it. A zero-width
-// character that forms a cluster of its own is dropped: a terminal draws
-// nothing for it, and a wrap could leave it, alone, at the start of a line.
-// One that joins the character after it becomes U+FFFD, a cell of its own:
-// its cluster would otherwise begin with no cell, and a terminal that measures
-// characters one by one would draw it on the cell before. Escape sequences in
-// s are kept.
+// ttyFragmentText returns fragment text as TTY output shows it. A control,
+// a character UAX #29 puts in a cluster of its own whatever follows, is
+// dropped, whatever its width: a terminal draws nothing for most, measures
+// unassigned ones differently, and a mark after one would start a cluster
+// with no character to draw it on. A zero-width character that joins the
+// character after it becomes U+FFFD, a cell of its own: its cluster would
+// otherwise begin with no cell, and a terminal that measures characters one
+// by one would draw it on the cell before. Escape sequences in s are kept.
 func ttyFragmentText(s string) string {
 	ascii := true
 	for i := 0; i < len(s); i++ {
@@ -335,4 +339,14 @@ func ttyFragmentText(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// ttyJamoWithoutCell reports whether r is a Hangul vowel or final consonant
+// jamo (U+1160-U+11FF, U+D7B0-U+D7FF). This is not a join decision: UAX #29
+// joins these only after a Hangul syllable or jamo, and the width used here
+// gives them a cell, but the wcwidth tables of glibc, xterm and VTE give
+// them none, so such terminals draw one that starts a cluster on the cell
+// before it. A fragment cluster that starts with one takes a pad.
+func ttyJamoWithoutCell(r rune) bool {
+	return r >= 0x1160 && r <= 0x11ff || r >= 0xd7b0 && r <= 0xd7ff
 }

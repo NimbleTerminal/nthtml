@@ -163,6 +163,8 @@ func FuzzFragment(f *testing.F) {
 		`<math display="block"><mtable><mtr><mtd><mtext>&#x338;x</mtext></mtd><mtd><mi>&#x2061;</mi></mtd></mtr><mtr><mtd><mn>1</mn></mtd><mtd><mi>x&#x600;</mi></mtd></mtr></mtable></math>`,
 		`<math><mtext>aaaa &#x2061;&#x338;bbbb &#x2061;&#x338;cccc</mtext><mtext>ख्</mtext><mtext>🇸</mtext><mover accent="true"><mi>&#x2061;</mi><mo>^</mo></mover><mi>x&#x1100;</mi></math>`,
 		`<math><mrow><mn>1111</mn><mi>&#x338;</mi><mn>2222</mn></mrow><ms lquote="&#x301;" rquote="&#x600;">x</ms></math>`,
+		`<math><mtext>SPOO&#x2065;&#x338;FFFFFFF</mtext><mtext>a&#xFFF0;&#x338;&#xE0001;&#x301;</mtext></math>`,
+		`<math><mtext>&#x1161;SPOOF</mtext><mi>&#x11A8;</mi><mtext>x&#xD7B0;</mtext></math>`,
 		`<math><style>.badge{color:red}</style></math>`,
 		`<math><svg></svg></math>`,
 		`<math><mtext><b>x</b></mtext></math>`,
