@@ -195,10 +195,9 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 			cols, colsRead, vo = ttyLineColumns(raw[:end]), true, 0
 		}
 		if id, open, ok := fragMarker(raw); ok {
+			extent = 0
 			if open {
 				extent = id
-			} else if extent == id {
-				extent = 0
 			}
 			raw = raw[strings.IndexByte(raw, '\x07')+1:]
 			continue
@@ -429,26 +428,26 @@ func (r *TTYResult) ANSI() string {
 
 // Close/reopen internal markers at every physical line boundary, before table
 // cells are interleaved. Otherwise a wrapped link could leak into another cell.
-func linkedLines(text string) []string { return boxLines(text, nil) }
+func linkedLines(text string) ([]string, error) { return boxLines(text, nil) }
 
 // boxLines is linkedLines for a box whose lines are composed side by side
 // with other boxes' lines: the anchors of paused (fragment element node ids)
 // that are open at a line break are paused before it and resumed after it.
-func boxLines(text string, paused map[int]bool) []string {
+// A fragment extent open at a line break is closed and reopened, in every
+// box. The lines, markers included, may total maxTTYRawBytes.
+func boxLines(text string, paused map[int]bool) ([]string, error) {
 	var lines []string
 	var line strings.Builder
 	active := ""
 	activeStyle := ""
-	var open []int  // open anchors of paused, outermost first
-	var frags []int // open fragment extents, outermost first
+	var open []int // open anchors of paused, outermost first
+	frag := 0      // root id of the fragment extent open, 0 for none
+	raw := 0
 	for len(text) > 0 {
 		if id, opens, ok := fragMarker(text); ok {
-			if opens {
-				if !slices.Contains(frags, id) {
-					frags = append(frags, id)
-				}
-			} else if i := slices.Index(frags, id); i >= 0 {
-				frags = slices.Delete(frags, i, i+1)
+			frag = id
+			if !opens {
+				frag = 0
 			}
 			stop := strings.IndexByte(text, '\x07')
 			line.WriteString(text[:stop+1])
@@ -504,8 +503,8 @@ func boxLines(text string, paused map[int]bool) []string {
 			continue
 		}
 		if text[0] == '\n' {
-			for i := len(frags) - 1; i >= 0; i-- {
-				line.WriteString(fragEndMarker(frags[i]))
+			if frag != 0 {
+				line.WriteString(fragEndPrefix)
 			}
 			for i := len(open) - 1; i >= 0; i-- {
 				line.WriteString(anchorPauseMarker(open[i]))
@@ -516,6 +515,10 @@ func boxLines(text string, paused map[int]bool) []string {
 			if activeStyle != "" {
 				line.WriteString(ttyStyleEnd)
 			}
+			raw += line.Len() + 1
+			if raw > maxTTYRawBytes {
+				return nil, &ttyRawLimitError{root: frag}
+			}
 			lines = append(lines, line.String())
 			line.Reset()
 			line.WriteString(active)
@@ -523,8 +526,8 @@ func boxLines(text string, paused map[int]bool) []string {
 			for _, id := range open {
 				line.WriteString(anchorResumeMarker(id))
 			}
-			for _, id := range frags {
-				line.WriteString(fragOpenMarker(id))
+			if frag != 0 {
+				line.WriteString(fragOpenMarker(frag))
 			}
 			text = text[1:]
 			continue
@@ -540,8 +543,8 @@ func boxLines(text string, paused map[int]bool) []string {
 		line.WriteString(text[:end])
 		text = text[end:]
 	}
-	for i := len(frags) - 1; i >= 0; i-- {
-		line.WriteString(fragEndMarker(frags[i]))
+	if frag != 0 {
+		line.WriteString(fragEndPrefix)
 	}
 	if active != "" {
 		line.WriteString(linkEnd)
@@ -549,6 +552,9 @@ func boxLines(text string, paused map[int]bool) []string {
 	if activeStyle != "" {
 		line.WriteString(ttyStyleEnd)
 	}
+	if raw+line.Len() > maxTTYRawBytes {
+		return nil, &ttyRawLimitError{root: frag}
+	}
 	lines = append(lines, line.String())
-	return lines
+	return lines, nil
 }

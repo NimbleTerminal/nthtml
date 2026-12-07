@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode"
 
@@ -16,7 +17,8 @@ type ttyFlow struct {
 	pending      ttyBuilder
 	parts        []string
 	anchorPrefix string
-	bytes        int
+	bytes        int // output, less fragment extent markers
+	raw          int // output, markers included
 	width        int
 	preColumn    int
 }
@@ -25,8 +27,13 @@ func (f *ttyFlow) append(s string) error {
 	if s == "" {
 		return nil
 	}
-	// Fragment extent markers are internal and not counted.
+	// Fragment extent markers are internal: maxTTYBytes leaves them out,
+	// maxTTYRawBytes bounds output with them.
 	n := len(s) - ttyMarkerBytes(s)
+	if f.raw+len(s)+2 > maxTTYRawBytes {
+		return rawLimit(s)
+	}
+	f.raw += len(s) + 2
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") {
 		if f.bytes+n > maxTTYBytes {
 			return limitError("TTY output")
@@ -118,6 +125,9 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 	// hostOnly leaves placeholder content out, for text that repeats a host
 	// cell's content elsewhere (a stacked table's record labels).
 	hostOnly := false
+	// fragNames maps a fragment root's node id to its fragment, to name it
+	// in a limit error.
+	fragNames := map[int]string{}
 	var walk func(*node, style, *ttyFlow, bool) error
 	walk = func(n *node, parent style, f *ttyFlow, inCell bool) error {
 		if err := ctx.Err(); err != nil {
@@ -187,6 +197,9 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			return nil
 		}
 		if (n.mathNS && n.tag == "math") || s.display == "block math" || s.display == "inline math" {
+			if n.fragment != "" {
+				fragNames[n.id] = n.fragment
+			}
 			if s.display == "block math" && !inCell {
 				if err := f.flush(); err != nil {
 					return err
@@ -263,7 +276,7 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			index := listStart(n)
 			step := listStep(n)
 			var items []string
-			listBytes := 0
+			listBytes, listRaw := 0, 0
 			for _, child := range displayedChildren(n) {
 				if child.tag != "li" {
 					continue
@@ -290,7 +303,10 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 				if err := item.flush(); err != nil {
 					return err
 				}
-				lines := linkedLines(item.joined())
+				lines, err := linkedLines(item.joined())
+				if err != nil {
+					return err
+				}
 				var formatted []string
 				if f.width-indent < 2 {
 					formatted = append(formatted, ansi.Hardwrap(strings.TrimSpace(liMarker), f.width, true))
@@ -308,6 +324,9 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 				listBytes += len(itemText) - ttyMarkerBytes(itemText) + 1
 				if listBytes > maxTTYBytes {
 					return limitError("TTY list output")
+				}
+				if listRaw += len(itemText) + 1; listRaw > maxTTYRawBytes {
+					return rawLimit(itemText)
 				}
 				items = append(items, itemText)
 			}
@@ -402,15 +421,33 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 		return nil
 	}
 	if err := walk(d.root, style{size: 16, line: 22}, f, false); err != nil {
-		return "", err
+		return "", fragRawLimit(err, fragNames)
 	}
 	if err := f.flush(); err != nil {
-		return "", err
+		return "", fragRawLimit(err, fragNames)
 	}
 	if styles.err != nil {
 		return "", styles.err
 	}
-	return strings.Join(linkedLines(f.joined()), "\n"), ctx.Err()
+	lines, err := linkedLines(f.joined())
+	if err != nil {
+		return "", fragRawLimit(err, fragNames)
+	}
+	return strings.Join(lines, "\n"), ctx.Err()
+}
+
+// fragRawLimit turns a ttyRawLimitError into the limit error TTY layout
+// returns: a FragmentError naming the fragment whose extent was open, from
+// names (root node id to fragment name), or a plain limit error.
+func fragRawLimit(err error, names map[int]string) error {
+	var raw *ttyRawLimitError
+	if !errors.As(err, &raw) {
+		return err
+	}
+	if name := names[raw.root]; name != "" {
+		return &FragmentError{Name: name, Err: limitError("TTY output")}
+	}
+	return limitError("TTY output")
 }
 func normalizeTTY(text string) string {
 	var lines []string

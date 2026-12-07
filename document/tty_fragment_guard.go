@@ -11,20 +11,21 @@ import (
 
 // A MathFragment's TTY text is bracketed by extent markers carrying the node
 // id of its root, so that TTY layout knows which cells are a fragment's
-// whether or not its elements have ids. Composition closes the extents open at
-// a line break and reopens them on the next line (boxLines), so every final
-// line carries its own, and indents, list markers and table cells composed
-// around a line stay outside them.
+// whether or not its elements have ids. Composition closes the extent open at
+// a line break and reopens it on the next line (boxLines), so every final line
+// carries its own, and indents, list markers and table cells composed around a
+// line stay outside it. Fragments do not nest, so at most one extent is open
+// and its end needs no id. The markers are kept short, as a long wrapped
+// fragment carries a pair on every line.
 const (
-	fragOpenPrefix = "\x1b]1337;nthtml-frag="
-	fragEndPrefix  = "\x1b]1337;nthtml-frag-end="
+	fragMarkerPrefix = "\x1b]F"
+	fragOpenPrefix   = "\x1b]F="
+	fragEndPrefix    = "\x1b]F\x07"
 )
 
-// fragMarkerPrefix starts both extent markers.
-const fragMarkerPrefix = "\x1b]1337;nthtml-frag"
-
 // ttyMarkerBytes returns the bytes of s taken by extent markers. They are
-// internal, like nothing a page shows, so TTY output limits do not count them.
+// internal, like nothing a page shows, so the TTY output limit does not count
+// them; maxTTYRawBytes bounds output with them.
 func ttyMarkerBytes(s string) int {
 	n := 0
 	for {
@@ -42,26 +43,60 @@ func ttyMarkerBytes(s string) int {
 }
 
 func fragOpenMarker(id int) string { return fragOpenPrefix + strconv.Itoa(id) + "\x07" }
-func fragEndMarker(id int) string  { return fragEndPrefix + strconv.Itoa(id) + "\x07" }
 
-// fragMarker returns the extent marker s starts with: the fragment root id
-// and whether it opens the extent; ok is false when s starts with neither.
+// maxTTYRawBytes bounds TTY text with its internal markers, which
+// maxTTYBytes leaves out: a fragment wrapped over many lines carries an
+// extent marker pair on each.
+const maxTTYRawBytes = 2 * maxTTYBytes
+
+// ttyRawLimitError reports TTY text, internal markers included, over
+// maxTTYRawBytes; root is the node id of the fragment whose extent was open
+// then, 0 for none. tty turns it into a limit error, a FragmentError naming
+// that fragment when there is one.
+type ttyRawLimitError struct{ root int }
+
+func (e *ttyRawLimitError) Error() string { return limitError("TTY output").Error() }
+func (e *ttyRawLimitError) Unwrap() error { return ErrLimit }
+
+// rawLimit is the ttyRawLimitError for text s that took output over
+// maxTTYRawBytes, naming the fragment whose extents it holds if it holds one
+// fragment's only.
+func rawLimit(s string) error {
+	root := 0
+	for i := strings.Index(s, fragOpenPrefix); i >= 0; {
+		id, _, _ := fragMarker(s[i:])
+		if root != 0 && id != root {
+			return &ttyRawLimitError{}
+		}
+		root = id
+		next := strings.Index(s[i+1:], fragOpenPrefix)
+		if next < 0 {
+			break
+		}
+		i += 1 + next
+	}
+	return &ttyRawLimitError{root: root}
+}
+
+// fragEndMarker ends the extent of root id, which the marker need not name.
+func fragEndMarker(int) string { return fragEndPrefix }
+
+// fragMarker returns the extent marker s starts with: for an opening one the
+// fragment root id; ok is false when s starts with neither.
 func fragMarker(s string) (id int, open, ok bool) {
-	var rest string
 	switch {
-	case strings.HasPrefix(s, fragOpenPrefix):
-		rest, open = s[len(fragOpenPrefix):], true
 	case strings.HasPrefix(s, fragEndPrefix):
-		rest = s[len(fragEndPrefix):]
-	default:
-		return 0, false, false
+		return 0, false, true
+	case strings.HasPrefix(s, fragOpenPrefix):
+		rest := s[len(fragOpenPrefix):]
+		end := strings.IndexByte(rest, '\x07')
+		if end < 0 {
+			return 0, false, false
+		}
+		id, _ = strconv.Atoi(rest[:end])
+		return id, true, true
 	}
-	end := strings.IndexByte(rest, '\x07')
-	if end < 0 {
-		return 0, false, false
-	}
-	id, _ = strconv.Atoi(rest[:end])
-	return id, open, true
+	return 0, false, false
 }
 
 // ttyPad is the separator cell put between fragment text and text outside it
@@ -143,13 +178,25 @@ func guardFragmentEdges(s string) []ttyEdit {
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
-		line = append(line, guardItem{r: r, orig: r, owner: owner, pos: i, size: size})
+		it := guardItem{r: r, orig: r, owner: owner, pos: i, size: size}
+		// Of a run of printable ASCII of one owner, only the first two and
+		// last two characters are kept: UAX #29 breaks between any two of
+		// them, so nothing decided here depends on the rest, and the guard
+		// never edits it. A long line then costs little.
+		if n := len(line); n >= 4 && ttyPlainASCII(r) && ttyPlainASCII(line[n-1].r) && ttyPlainASCII(line[n-2].r) && ttyPlainASCII(line[n-3].r) && ttyPlainASCII(line[n-4].r) && line[n-4].owner == owner && line[n-1].owner == owner {
+			line[n-2], line[n-1] = line[n-1], it
+		} else {
+			line = append(line, it)
+		}
 		frag = frag || owner != 0
 		i += size
 	}
 	flush()
 	return edits
 }
+
+// ttyPlainASCII reports whether r is printable ASCII, space included.
+func ttyPlainASCII(r rune) bool { return r >= ' ' && r < 0x7f }
 
 // padClusters returns items with a pad before every grapheme cluster of
 // fragment text that a terminal would draw on the cell before it: one that

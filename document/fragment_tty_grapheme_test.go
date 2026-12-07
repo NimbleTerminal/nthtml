@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -940,5 +941,44 @@ func TestFragmentTTYMarkersDoNotCountAgainstOutputLimit(t *testing.T) {
 	}
 	if len(res.Text) != 3937624 {
 		t.Errorf("Text is %d bytes, 3937624 before fragment markers", len(res.Text))
+	}
+}
+
+// TTY output with its internal markers is bounded too: a fragment of 900,000
+// words in a 4-column list item, which carries an extent marker pair on each
+// of its lines, is refused with a FragmentError for the fragment, while the
+// same fragment in a paragraph renders within maxTTYRawBytes. Allocation is
+// logged.
+func TestFragmentTTYRawOutputIsBounded(t *testing.T) {
+	frag := goalFragments(`<math><mtext>` + strings.Repeat("a ", 900000) + `</mtext></math>`)
+	layout := func(page string) (string, *TTYResult, error, uint64) {
+		d, err := parseWith(page, frag, Limits{Bytes: 16 << 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		res, err := d.TTYLayout(context.Background(), 4)
+		runtime.ReadMemStats(&after)
+		raw, _ := d.tty(context.Background(), 4, &ttyStyles{})
+		return raw, res, err, (after.TotalAlloc - before.TotalAlloc) >> 20
+	}
+	_, _, err, alloc := layout(`<ul><li>` + ttyPlaceholder + `</li></ul>`)
+	t.Logf("list: %v, %d MB allocated", err, alloc)
+	var fe *FragmentError
+	if !errors.As(err, &fe) || fe.Name != "goal" || !errors.Is(err, ErrLimit) {
+		t.Errorf("list page: %v, want a FragmentError for goal wrapping ErrLimit", err)
+	}
+	raw, res, err, alloc := layout(`<p>` + ttyPlaceholder + `</p>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("paragraph: %d bytes of Text, %d raw, %d MB allocated", len(res.Text), len(raw), alloc)
+	if len(raw) > maxTTYRawBytes || len(res.Text) != 1799999 {
+		t.Errorf("paragraph: %d raw bytes, %d bytes of Text", len(raw), len(res.Text))
+	}
+	if alloc > 800 {
+		t.Errorf("paragraph allocated %d MB", alloc)
 	}
 }

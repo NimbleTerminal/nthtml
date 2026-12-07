@@ -34,6 +34,9 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 		if counted+n > maxTTYBytes {
 			return limitError("TTY table output")
 		}
+		if out.Len()+len(s) > maxTTYRawBytes {
+			return rawLimit(s)
+		}
 		counted += n
 		out.WriteString(s)
 		return nil
@@ -76,7 +79,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			owners[r][c] = -1
 		}
 	}
-	textBytes := 0
+	textBytes, textRaw := 0, 0
 	for r, row := range rows {
 		for i, cell := range row.cells {
 			if err := ctx.Err(); err != nil {
@@ -94,6 +97,9 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			textBytes += len(text) - ttyMarkerBytes(text)
 			if textBytes > maxTTYBytes {
 				return "", limitError("TTY table text")
+			}
+			if textRaw += len(text); textRaw > maxTTYRawBytes {
+				return "", rawLimit(text)
 			}
 			sp := row.spans[i]
 			id := len(cells)
@@ -187,7 +193,11 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 	paused := fragmentAnchorIDs(n)
 	for i := range cells {
 		c := &cells[i]
-		c.lines = boxLines(ttyWrap(c.text, cellWidth(c.span), ""), paused)
+		lines, err := boxLines(ttyWrap(c.text, cellWidth(c.span), ""), paused)
+		if err != nil {
+			return "", err
+		}
+		c.lines = lines
 		if c.span.rows == 1 {
 			heights[c.row] = max(heights[c.row], len(c.lines))
 		}

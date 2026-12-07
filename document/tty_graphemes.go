@@ -66,76 +66,93 @@ type ttySegment struct{ start, end, width int }
 // inside it, the one before at its end, so no line breaks between them; but
 // not when the two would not fit in limit cells together (limit > 0).
 func ttySegments(s string, limit int) []ttySegment {
-	vis, pos, ext := ttyVisibleExtents(s)
+	// The text of s and, sparsely, where escape sequences and extent markers
+	// were: a cluster's offsets in the text map back to s past the escape
+	// bytes before them.
+	type mark struct{ at, skip, ext int } // from text offset at: skip bytes of s skipped so far, extent ext
+	var vis strings.Builder
+	var marks []mark
+	text := s
+	if strings.Contains(s, "\x1b") {
+		vis.Grow(len(s))
+		ext, skip := 0, 0
+		for i := 0; i < len(s); {
+			if n := ttyEscapeLen(s[i:]); n > 0 {
+				if id, open, ok := fragMarker(s[i : i+n]); ok {
+					ext = 0
+					if open {
+						ext = id
+					}
+				}
+				skip += n
+				marks = append(marks, mark{at: vis.Len(), skip: skip, ext: ext})
+				i += n
+				continue
+			}
+			j := i + 1
+			for j < len(s) && s[j] != 0x1b {
+				j++
+			}
+			vis.WriteString(s[i:j])
+			i = j
+		}
+		text = vis.String()
+	}
+	// Offsets are visited in increasing order: a cluster starts after the
+	// escapes before it and ends before the ones after it.
+	k, curSkip, curExt := 0, 0, 0
+	advance := func(at int, inclusive bool) {
+		for k < len(marks) && (marks[k].at < at || inclusive && marks[k].at == at) {
+			curSkip, curExt = marks[k].skip, marks[k].ext
+			k++
+		}
+	}
 	type seg struct {
 		ttySegment
 		ext int
-		pad bool
-	}
-	var segs []seg
-	g := graphemes.FromString(vis)
-	for g.Next() {
-		start, end := g.Start(), g.End()
-		sg := seg{ttySegment: ttySegment{start: start, end: end, width: ttyClusterWidth(g.Value())}}
-		if ext != nil {
-			sg.ext = ext[start]
-			sg.pad = sg.ext != 0 && g.Value() == string(ttyPad)
-		}
-		if pos != nil {
-			sg.start, sg.end = pos[start], pos[end-1]+1
-		}
-		segs = append(segs, sg)
 	}
 	fits := func(a, b int) bool { return limit <= 0 || a+b <= limit }
-	out := make([]ttySegment, 0, len(segs))
-	for i := 0; i < len(segs); i++ {
-		sg := segs[i]
-		if sg.pad {
-			if i+1 < len(segs) && segs[i+1].ext == sg.ext && !segs[i+1].pad && fits(sg.width, segs[i+1].width) {
-				next := segs[i+1]
-				out = append(out, ttySegment{start: sg.start, end: next.end, width: sg.width + next.width})
-				i++
-				continue
-			}
-			// Measured with what the cluster before it already carries: a
-			// pad before it too.
-			if i > 0 && segs[i-1].ext == sg.ext && len(out) > 0 && out[len(out)-1].end == segs[i-1].end && fits(sg.width, out[len(out)-1].width) {
-				last := &out[len(out)-1]
-				last.end, last.width = sg.end, last.width+sg.width
-				continue
-			}
+	out := make([]ttySegment, 0, len(text)/2+1)
+	var held seg // a pad waiting for the cluster after it
+	holding := false
+	prevExt, prevEnd := -1, -1
+	// release places held when the cluster after it cannot take it: with
+	// the cluster before it, measured with what that one already carries,
+	// if they fit, else on its own.
+	release := func() {
+		if n := len(out); n > 0 && prevExt == held.ext && out[n-1].end == prevEnd && fits(held.width, out[n-1].width) {
+			out[n-1].end, out[n-1].width = held.end, out[n-1].width+held.width
+		} else {
+			out = append(out, held.ttySegment)
 		}
-		out = append(out, sg.ttySegment)
+		holding = false
 	}
-	return out
-}
-
-// ttyVisibleExtents is ttyVisible that also gives, for each byte of the
-// result, the root id of the fragment extent it is in, 0 outside any; nil
-// when s has no extent.
-func ttyVisibleExtents(s string) (string, []int, []int) {
-	vis, pos := ttyVisible(s)
-	if !strings.Contains(s, fragOpenPrefix) {
-		return vis, pos, nil
-	}
-	ext := make([]int, len(vis))
-	cur, j := 0, 0
-	for i := 0; i < len(s); {
-		if n := ttyEscapeLen(s[i:]); n > 0 {
-			if id, open, ok := fragMarker(s[i : i+n]); ok {
-				cur = 0
-				if open {
-					cur = id
-				}
+	for g := graphemes.FromString(text); g.Next(); {
+		advance(g.Start(), true)
+		sg := seg{ttySegment: ttySegment{start: g.Start() + curSkip, width: ttyClusterWidth(g.Value())}, ext: curExt}
+		advance(g.End(), false)
+		sg.end = g.End() + curSkip
+		pad := sg.ext != 0 && g.Value() == string(ttyPad)
+		if holding {
+			if sg.ext == held.ext && !pad && fits(held.width, sg.width) {
+				out = append(out, ttySegment{start: held.start, end: sg.end, width: held.width + sg.width})
+				holding = false
+				prevExt, prevEnd = sg.ext, sg.end
+				continue
 			}
-			i += n
+			release()
+		}
+		if pad {
+			held, holding = sg, true
 			continue
 		}
-		ext[j] = cur
-		j++
-		i++
+		out = append(out, sg.ttySegment)
+		prevExt, prevEnd = sg.ext, sg.end
 	}
-	return vis, pos, ext
+	if holding {
+		release()
+	}
+	return out
 }
 
 // ttyClusterIndex answers, for positions visited in increasing order, where

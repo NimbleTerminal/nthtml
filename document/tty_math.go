@@ -498,11 +498,23 @@ func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 		if w.b.counted()+len(r.text) > maxTTYBytes {
 			return limitError("TTY math output")
 		}
+		if w.b.Len()+len(r.text) > maxTTYRawBytes {
+			return w.rawLimit()
+		}
 		w.b.runs = append(w.b.runs, r)
 		w.b.special = w.b.special || r.policy.whiteSpace != "" || r.policy.overflowWrap != ""
 		w.b.Builder.WriteString(r.text)
 	}
 	return nil
+}
+
+// rawLimit is the error for output past maxTTYRawBytes while writing w's
+// formula.
+func (w *ttyInlineMathWriter) rawLimit() error {
+	if w.root.fragment != "" {
+		return &ttyRawLimitError{root: w.root.id}
+	}
+	return &ttyRawLimitError{}
 }
 
 func (w *ttyInlineMathWriter) emit(text string, st style) error {
@@ -514,6 +526,9 @@ func (w *ttyInlineMathWriter) emit(text string, st style) error {
 	}
 	if w.b.counted()+len(text) > maxTTYBytes {
 		return limitError("TTY math output")
+	}
+	if w.b.Len()+len(text) > maxTTYRawBytes {
+		return w.rawLimit()
 	}
 	st.whiteSpace = w.wrapWS
 	w.b.policy = st
@@ -1375,6 +1390,9 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 			if len(joined)-ttyMarkerBytes(joined) > maxTTYBytes {
 				return "", limitError("TTY math output")
 			}
+			if len(joined) > maxTTYRawBytes {
+				return "", &ttyRawLimitError{root: n.id}
+			}
 			return joined, nil
 		}
 	}
@@ -1403,7 +1421,10 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 	}
 	joined := sub.joined()
 	if indent > 0 && joined != "" {
-		lines := linkedLines(joined)
+		lines, err := linkedLines(joined)
+		if err != nil {
+			return "", err
+		}
 		pad := strings.Repeat(" ", indent)
 		for i := range lines {
 			if ansi.StringWidth(lines[i]) > 0 {
