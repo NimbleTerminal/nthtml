@@ -432,21 +432,22 @@ carries, because control characters are rejected when the fragment is parsed.
 Hit testing and focus in the terminal are by cell for fragment elements, not by
 line as for host elements. `TTYResult.SourceAt` and `Model.SourceAtCell` return
 a fragment ID only on the cells of that element's own text, wherever it sits on
-the line, and host text on the same line resolves to host elements. That holds
-in a table, where a line is made of every cell's line side by side, too: a
-fragment element that wraps inside its cell owns no cell of another column
-and none of the rules between them. A table too narrow for its columns is
-shown as stacked records, each data cell labelled with its column's header; a
-fragment in a header is shown once, in the header, and the labels carry only
-the header's host text.
+the line, and host text on the same line resolves to host elements.
 `TTYResult.AnchorBounds` of a fragment ID bounds those cells,
 `TTYResult.AnchorRanges` returns their byte ranges in `Text`, and TTY focus
-(`Model.FocusSource`, `ShowFocusSource`) highlights only them.
-`TTYResult.AnchorRects` keeps its meaning, the full-width rows an anchor's text
-spans, for every anchor. In a multi-row display formula (a fraction, say) the
-cells between a multi-row element's first and last row are attributed by the
-order TTY math writes them, so a neighbouring operator on a middle row can
-resolve to that element: always an ID of the same fragment, never a host cell.
+(`Model.FocusSource`, `ShowFocusSource`) highlights only them. That holds in a
+table too, where a line is made of every cell's line side by side: a fragment
+element that wraps inside its cell owns no cell of another column and none of
+the rules between them. `TTYResult.AnchorRects` keeps its meaning, the
+full-width rows an anchor's text spans, for every anchor. In a multi-row
+display formula (a fraction, say) the cells between a multi-row element's first
+and last row are attributed by the order TTY math writes them, so a
+neighbouring operator on a middle row can resolve to that element: always an ID
+of the same fragment, never a host cell.
+
+A table too narrow for its columns is shown as stacked records, each data cell
+labelled with its column's header. A fragment in a header is shown once, in
+the header, and the labels carry only the header's host text.
 
 ### Viewer
 
