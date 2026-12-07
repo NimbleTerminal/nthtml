@@ -3,6 +3,7 @@ package document
 import (
 	"context"
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,23 @@ func anchorMarker(id int) string { return "\x1b]1337;nthtml-anchor=" + strconv.I
 func anchorEndMarker(id int) string {
 	return "\x1b]1337;nthtml-anchor-end=" + strconv.Itoa(id) + "\x07"
 }
+
+// anchorPauseMarker and anchorResumeMarker end and restart, without ending the
+// anchor itself, the text of a fragment element open across a line break of a
+// box whose lines are composed side by side with other boxes (table cells):
+// what those boxes write on the same line is not the element's. They change
+// nothing for a host anchor, which is attributed by line.
+func anchorPauseMarker(id int) string {
+	return "\x1b]1337;nthtml-anchor-pause=" + strconv.Itoa(id) + "\x07"
+}
+func anchorResumeMarker(id int) string {
+	return "\x1b]1337;nthtml-anchor-resume=" + strconv.Itoa(id) + "\x07"
+}
+
+const (
+	anchorPausePrefix  = "\x1b]1337;nthtml-anchor-pause="
+	anchorResumePrefix = "\x1b]1337;nthtml-anchor-resume="
+)
 
 const linkEnd = "\x1b]8;;\x07"
 
@@ -181,6 +199,27 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 			currentStyle = TTYStyle{}
 			if id > 0 && id < len(styles.values) {
 				currentStyle = styles.values[id]
+			}
+			raw = raw[end+1:]
+			continue
+		}
+		if pause, resume := strings.HasPrefix(raw, anchorPausePrefix), strings.HasPrefix(raw, anchorResumePrefix); pause || resume {
+			end := strings.IndexByte(raw, '\x07')
+			if end < 0 {
+				break
+			}
+			id, _ := strconv.Atoi(raw[strings.IndexByte(raw, '=')+1 : end])
+			if name := names[id]; fragIDs[name] {
+				if pause {
+					for i := len(active) - 1; i >= 0; i-- {
+						if active[i] == name {
+							active = append(active[:i], active[i+1:]...)
+							break
+						}
+					}
+				} else {
+					active = append(active, name)
+				}
 			}
 			raw = raw[end+1:]
 			continue
@@ -380,11 +419,17 @@ func (r *TTYResult) ANSI() string {
 
 // Close/reopen internal markers at every physical line boundary, before table
 // cells are interleaved. Otherwise a wrapped link could leak into another cell.
-func linkedLines(text string) []string {
+func linkedLines(text string) []string { return boxLines(text, nil) }
+
+// boxLines is linkedLines for a box whose lines are composed side by side
+// with other boxes' lines: the anchors of paused (fragment element node ids)
+// that are open at a line break are paused before it and resumed after it.
+func boxLines(text string, paused map[int]bool) []string {
 	var lines []string
 	var line strings.Builder
 	active := ""
 	activeStyle := ""
+	var open []int // open anchors of paused, outermost first
 	for len(text) > 0 {
 		if strings.HasPrefix(text, ttyStylePrefix) {
 			end := strings.IndexByte(text, '\x07')
@@ -415,16 +460,29 @@ func linkedLines(text string) []string {
 			text = text[end+1:]
 			continue
 		}
-		if strings.HasPrefix(text, "\x1b]1337;nthtml-anchor=") || strings.HasPrefix(text, "\x1b]1337;nthtml-anchor-end=") {
-			end := strings.IndexByte(text, '\x07')
-			if end < 0 {
+		if start, end := strings.HasPrefix(text, "\x1b]1337;nthtml-anchor="), strings.HasPrefix(text, "\x1b]1337;nthtml-anchor-end="); start || end || strings.HasPrefix(text, anchorPausePrefix) || strings.HasPrefix(text, anchorResumePrefix) {
+			stop := strings.IndexByte(text, '\x07')
+			if stop < 0 {
 				break
 			}
-			line.WriteString(text[:end+1])
-			text = text[end+1:]
+			if paused != nil && (start || end) {
+				id, _ := strconv.Atoi(text[strings.IndexByte(text, '=')+1 : stop])
+				if paused[id] {
+					if start {
+						open = append(open, id)
+					} else if i := slices.Index(open, id); i >= 0 {
+						open = slices.Delete(open, i, i+1)
+					}
+				}
+			}
+			line.WriteString(text[:stop+1])
+			text = text[stop+1:]
 			continue
 		}
 		if text[0] == '\n' {
+			for i := len(open) - 1; i >= 0; i-- {
+				line.WriteString(anchorPauseMarker(open[i]))
+			}
 			if active != "" {
 				line.WriteString(linkEnd)
 			}
@@ -435,6 +493,9 @@ func linkedLines(text string) []string {
 			line.Reset()
 			line.WriteString(active)
 			line.WriteString(activeStyle)
+			for _, id := range open {
+				line.WriteString(anchorResumeMarker(id))
+			}
 			text = text[1:]
 			continue
 		}

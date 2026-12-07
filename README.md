@@ -405,7 +405,10 @@ carries, because control characters are rejected when the fragment is parsed.
 Hit testing and focus in the terminal are by cell for fragment elements, not by
 line as for host elements. `TTYResult.SourceAt` and `Model.SourceAtCell` return
 a fragment ID only on the cells of that element's own text, wherever it sits on
-the line, and host text on the same line resolves to host elements.
+the line, and host text on the same line resolves to host elements. That holds
+in a table, where a line is made of every cell's line side by side, too: a
+fragment element that wraps inside its cell owns no cell of another column
+and none of the rules between them.
 `TTYResult.AnchorBounds` of a fragment ID bounds those cells,
 `TTYResult.AnchorRanges` returns their byte ranges in `Text`, and TTY focus
 (`Model.FocusSource`, `ShowFocusSource`) highlights only them.

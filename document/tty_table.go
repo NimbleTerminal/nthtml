@@ -166,9 +166,13 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 	for i := range heights {
 		heights[i] = 1
 	}
+	// A table line is composed of every cell's line side by side: a fragment
+	// element wrapping inside one cell must not own the other cells' text or
+	// the rules between them.
+	paused := fragmentAnchorIDs(n)
 	for i := range cells {
 		c := &cells[i]
-		c.lines = linkedLines(ansi.Wrap(c.text, cellWidth(c.span), ""))
+		c.lines = boxLines(ansi.Wrap(c.text, cellWidth(c.span), ""), paused)
 		if c.span.rows == 1 {
 			heights[c.row] = max(heights[c.row], len(c.lines))
 		}
@@ -300,4 +304,24 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 		}
 	}
 	return strings.TrimRight(out.String(), "\n"), nil
+}
+
+// fragmentAnchorIDs returns the node ids of the fragment elements under n
+// that have an anchor name, or nil when there are none.
+func fragmentAnchorIDs(n *node) map[int]bool {
+	var ids map[int]bool
+	var walk func(*node)
+	walk = func(n *node) {
+		if n.fragment != "" && anchorName(n) != "" {
+			if ids == nil {
+				ids = map[int]bool{}
+			}
+			ids[n.id] = true
+		}
+		for _, c := range n.children {
+			walk(c)
+		}
+	}
+	walk(n)
+	return ids
 }

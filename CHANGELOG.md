@@ -74,6 +74,11 @@
   (math nesting, 8,192 elements per formula, 64 rows and 32 columns of a
   display table): `TTYLayout` and `TTY` fail with a `FragmentError` naming the
   fragment and wrapping `ErrLimit`. Host MathML is unchanged.
+- A fragment element that wraps inside a TTY table cell no longer owns the
+  text of the other columns and the rules on its lines: `TTYResult.SourceAt`,
+  the TTY `TextIndex`, `AnchorBounds`, `AnchorRanges` and TTY focus resolve it
+  only on its own cells, with the fragment in any column and with fragments
+  side by side.
 
 ## v0.8.0 (2026-12-01)
 

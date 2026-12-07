@@ -22,6 +22,14 @@ const fuzzLinePage = `<p>HOSTAA <nthtml-fragment name="goal"> HOSTBB</p><p>HOSTC
 
 var fuzzLineWords = []string{"HOSTAA", "HOSTBB", "HOSTCC"}
 
+// fuzzTablePages put the placeholder in one column of a table and host text
+// with no id of its own in the other, in both orders: a table line is
+// composed of every cell's line side by side.
+var fuzzTablePages = []string{
+	`<table><tr><td><nthtml-fragment name="goal"></td><td>HOSTAA HOSTBB</td></tr><tr><td>HOSTCC</td><td>x</td></tr></table>`,
+	`<table><tr><td>HOSTAA HOSTBB</td><td><nthtml-fragment name="goal"></td></tr><tr><td>x</td><td>HOSTCC</td></tr></table>`,
+}
+
 // checkTTYHostCells fails if a cell of host text in tr resolves to a fragment
 // id. A host word that occurs other than once (the fragment can spell it too)
 // is skipped.
@@ -103,6 +111,7 @@ func FuzzFragment(f *testing.F) {
 		`<math><mi id="e" mathcolor="#0a0" mathbackground="red" mathsize="40px">x</mi></math>`,
 		`<math><mtext>&lt;/nthtml-fragment&gt;&lt;/div&gt;&lt;span class=badge&gt;</mtext></math>`,
 		`<math><mi>x</mi></math></nthtml-fragment></div><span class=badge>x</span>`,
+		`<math><mrow id="r"><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mn>1</mn></mrow></math>`,
 		`<math><style>.badge{color:red}</style></math>`,
 		`<math><svg></svg></math>`,
 		`<math><mtext><b>x</b></mtext></math>`,
@@ -207,6 +216,13 @@ func FuzzFragment(f *testing.F) {
 		if d, err := ParseWith(ctx, strings.NewReader(fuzzLinePage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
 			if tr, err := d.TTYLayout(ctx, 40); err == nil {
 				checkTTYHostCells(t, tr)
+			}
+		}
+		for _, page := range fuzzTablePages {
+			if d, err := ParseWith(ctx, strings.NewReader(page), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
+				if tr, err := d.TTYLayout(ctx, 40); err == nil {
+					checkTTYHostCells(t, tr)
+				}
 			}
 		}
 	})
