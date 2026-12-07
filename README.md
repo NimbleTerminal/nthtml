@@ -499,7 +499,13 @@ text has none of the characters above, gets no separator. Wrapping never
 breaks a line inside a grapheme cluster, for host and fragment text alike,
 even where a style change sits between a character and the mark after it, and
 TTY layout measures each line, for wrapping, table cells and hit testing, by
-whole clusters. The markers TTY layout uses internally to track fragment text
+whole clusters. A wrapped line is never wider than its width (a paragraph's,
+a list item's or a table cell's) unless it is one cluster wider than that
+width, or what CSS keeps whole: a word under `overflow-wrap: normal`, a line
+under `white-space: nowrap` or `pre`. Wrapping writes no empty line, and a
+word longer than the line, hyphens included, is broken between its clusters. So
+fragment text such as `a-b-c` in a narrow table cell stays inside its
+column and never moves the divider or the next column. The markers TTY layout uses internally to track fragment text
 do not count against the 4 MiB output limit; output with them is bounded at
 8 MiB, which a very long fragment in a very narrow column can reach (it
 carries a pair of markers on each of its lines). Past that bound TTY layout

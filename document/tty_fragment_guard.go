@@ -350,7 +350,10 @@ func guardLine(in []guardItem) []ttyEdit {
 // whenever the two fit on a line together; when they do not (a pad beside a
 // two-cell character in a two-cell column), the line break already separates
 // the cluster from the text beside it, and a pad left alone would only be a
-// cell of the fragment on a line where it has no text.
+// cell of the fragment on a line where it has no text. A pad that was alone on
+// its line takes the line break between it and its cluster with it, so no
+// empty line is left: the guard never puts a line break of the input between
+// a pad and its cluster.
 func ttyUnstrandPads(s string) string {
 	if !strings.Contains(s, fragOpenPrefix) || !strings.ContainsRune(s, ttyPad) {
 		return s
@@ -360,6 +363,8 @@ func ttyUnstrandPads(s string) string {
 		pad                  bool
 	}
 	var runes []vr
+	var breaks []int // byte offset of each line break
+	perLine := []int{0}
 	ext, line := 0, 0
 	for i := 0; i < len(s); {
 		if n := ttyEscapeLen(s[i:]); n > 0 {
@@ -373,29 +378,50 @@ func ttyUnstrandPads(s string) string {
 			continue
 		}
 		if s[i] == '\n' {
+			breaks = append(breaks, i)
+			perLine = append(perLine, 0)
 			line++
 			i++
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
 		runes = append(runes, vr{pos: i, size: size, ext: ext, line: line, pad: ext != 0 && r == ttyPad})
+		perLine[line]++
 		i += size
 	}
 	var drop []ttyEdit
+	// toward is, for a line whose every rune is a dropped pad, the line
+	// break between the first of them and its cluster.
+	toward := map[int]int{}
 	for k, v := range runes {
 		if !v.pad {
 			continue
 		}
-		var stranded bool
+		stranded, after := false, false
 		if k+1 < len(runes) && runes[k+1].ext == v.ext {
 			// It guards the cluster after it.
-			stranded = runes[k+1].line != v.line
+			stranded, after = runes[k+1].line != v.line, true
 		} else if k > 0 && runes[k-1].ext == v.ext {
 			// It guards the cluster before it.
 			stranded = runes[k-1].line != v.line
 		}
-		if stranded {
-			drop = append(drop, ttyEdit{pos: v.pos, del: v.size})
+		if !stranded {
+			continue
+		}
+		drop = append(drop, ttyEdit{pos: v.pos, del: v.size})
+		if _, seen := toward[v.line]; !seen {
+			toward[v.line] = v.line - 1
+			if after {
+				toward[v.line] = v.line
+			}
+		}
+		perLine[v.line]--
+	}
+	gone := map[int]bool{}
+	for line, at := range toward {
+		if perLine[line] == 0 && !gone[at] {
+			gone[at] = true
+			drop = append(drop, ttyEdit{pos: breaks[at], del: 1})
 		}
 	}
 	return applyTTYEdits(s, drop)

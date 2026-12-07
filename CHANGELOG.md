@@ -132,6 +132,22 @@
   layout also measures table cells and hit-test columns by whole clusters, so
   a spacing mark or the rest of an emoji ZWJ sequence written after a style
   change no longer counts as extra cells and misaligns the row.
+- TTY wrapping no longer makes a line wider than its width or writes empty
+  lines, for host and fragment text alike: a wrapped line is wider than its
+  width only when it is one grapheme cluster wider than the width, or what
+  CSS keeps whole (a word under `overflow-wrap: normal`, a line under
+  `nowrap` or `pre`). The wrapping adapted from `charmbracelet/x/ansi` wrote a
+  hyphen, or the space before one, past the end of a full line; let a hyphen
+  carried to the next line make a word longer than the line, which it then
+  never broke and preceded with an empty line per character
+  (`<p>-aa-aaaaaaaaaaaaaaa</p>` at 3 columns gave 15 empty lines and an
+  18-cell line); and wrote an empty line before a cluster wider than the line
+  and before a run of spaces at the very start. A table cell holding `a-b-c`
+  in a 3-cell column no longer pushes its divider and the next column two
+  cells right: it wraps as `a-` / `b-c`. A word longer than the line is now
+  broken between its clusters, and a fragment separator that a line break
+  parts from its cluster is dropped together with the line it was alone on.
+  Output that kept within the width and wrote no such empty line is unchanged.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

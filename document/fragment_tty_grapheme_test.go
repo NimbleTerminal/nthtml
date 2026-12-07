@@ -9,7 +9,6 @@ import (
 	"image"
 	"image/color"
 	"os"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -401,17 +400,9 @@ func checkTTYPage(t *testing.T, label string, p ttyGraphemePage, width int) *TTY
 	return res
 }
 
-// ttyHeldHyphen matches a line, or a table cell's line, that ends with a
-// hyphen. ansi's Wrap, which TTY wrapping keeps outside grapheme clusters,
-// holds a hyphen that reaches the end of a full line and writes it there when
-// a line break follows, one cell past the limit; 82ebd3e writes the same
-// "│ 00000- │" row for "A000000000-0000A" in a 5-cell column with no fragment.
-var ttyHeldHyphen = regexp.MustCompile(`- *(│|$)`)
-
 // checkTTYLinesFit fails if a final line of res is wider than width cells,
 // unless it is a single cluster, or if a line of a table (a run of lines
-// starting with a rule character) is not as wide as the table. A line ansi's
-// held-hyphen rule makes one cell too wide (ttyHeldHyphen) is let through.
+// starting with a rule character) is not as wide as the table.
 func checkTTYLinesFit(t *testing.T, label string, res *TTYResult, width int) {
 	t.Helper()
 	table := -1
@@ -421,14 +412,10 @@ func checkTTYLinesFit(t *testing.T, label string, res *TTYResult, width int) {
 			w += ansi.StringWidth(g.Value())
 			clusters++
 		}
-		held := ttyHeldHyphen.MatchString(line)
-		if w > width && clusters > 1 && !held {
+		if w > width && clusters > 1 {
 			t.Errorf("%s: line %d %+q is %d cells, wider than %d\nText:\n%s", label, y, line, w, width, res.Text)
 		}
 		if r, _ := utf8.DecodeRuneInString(line); strings.ContainsRune("│┌├└╞┬┼", r) && line != "" {
-			if held && table >= 0 && w == table+1 {
-				continue
-			}
 			if table >= 0 && w != table {
 				t.Errorf("%s: table line %d %+q is %d cells, the table %d\nText:\n%s", label, y, line, w, table, res.Text)
 			}

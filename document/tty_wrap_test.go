@@ -2,10 +2,12 @@ package document
 
 import (
 	"context"
+	"fmt"
 	"math/rand"
 	"regexp"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -80,10 +82,13 @@ func TestTTYWrapKeepsGraphemeClusters(t *testing.T) {
 }
 
 // On text in which no escape sequence splits a grapheme cluster and no mark
-// follows an ASCII character, the wrappers are ansi's, byte for byte.
+// follows an ASCII character, the wrappers are ansi's, byte for byte, wherever
+// ansi's own output keeps the wrapping invariant (ttyWrapFaults); everywhere,
+// theirs keeps it.
 func TestTTYWrapMatchesAnsiOtherwise(t *testing.T) {
 	pieces := []string{"a", "b", "word", " ", "  ", "-", "\n", "中", "👍", "\u00a0", "\u3000", "x", "é", ttyTestOSC, ttyStyleEnd, linkStart(2), linkEnd, anchorMarker(7), "\x1b[1m"}
 	rng := rand.New(rand.NewSource(1))
+	compared := 0
 	for n := 0; n < 3000; n++ {
 		var b strings.Builder
 		for k := rng.Intn(40); k > 0; k-- {
@@ -91,18 +96,29 @@ func TestTTYWrapMatchesAnsiOtherwise(t *testing.T) {
 		}
 		s := b.String()
 		w := 1 + rng.Intn(14)
-		if got, want := ttyWrap(s, w, ""), ansi.Wrap(s, w, ""); got != want {
-			t.Fatalf("ttyWrap(%q, %d) = %q, ansi.Wrap %q", s, w, got, want)
-		}
-		if got, want := ttyWordwrap(s, w, ""), ansi.Wordwrap(s, w, ""); got != want {
-			t.Fatalf("ttyWordwrap(%q, %d) = %q, ansi.Wordwrap %q", s, w, got, want)
-		}
-		for _, keep := range []bool{true, false} {
-			if got, want := ttyHardwrap(s, w, keep), ansi.Hardwrap(s, w, keep); got != want {
-				t.Fatalf("ttyHardwrap(%q, %d, %v) = %q, ansi.Hardwrap %q", s, w, keep, got, want)
+		check := func(name string, wordwrap bool, ours, theirs func(string, int) string) {
+			t.Helper()
+			keepNBSP := name != "ttyHardwrap(keep=false)"
+			got, f := ttyWrapFaultsKeep(ours, s, w, wordwrap, keepNBSP)
+			if f != "" {
+				t.Fatalf("%s(%q, %d) = %q: %s", name, s, w, got, f)
+			}
+			want, f := ttyWrapFaultsKeep(theirs, s, w, wordwrap, keepNBSP)
+			if f != "" {
+				return
+			}
+			compared++
+			if got != want {
+				t.Fatalf("%s(%q, %d) = %q, ansi's %q", name, s, w, got, want)
 			}
 		}
+		check("ttyWrap", false, func(s string, w int) string { return ttyWrap(s, w, "") }, func(s string, w int) string { return ansi.Wrap(s, w, "") })
+		check("ttyWordwrap", true, func(s string, w int) string { return ttyWordwrap(s, w, "") }, func(s string, w int) string { return ansi.Wordwrap(s, w, "") })
+		for _, keep := range []bool{true, false} {
+			check(fmt.Sprintf("ttyHardwrap(keep=%v)", keep), false, func(s string, w int) string { return ttyHardwrap(s, w, keep) }, func(s string, w int) string { return ansi.Hardwrap(s, w, keep) })
+		}
 	}
+	t.Logf("%d of %d outputs compared with ansi's", compared, 4*3000)
 }
 
 // Host MathML whose operand starts with a mark keeps the mark on the line of
@@ -248,14 +264,12 @@ func ttyStandIn(s string) string {
 // The wrappers, on text mixing ASCII, ASCII with VS16, keycaps, wide
 // characters, ZWJ emoji, combining marks, spaces, hyphens, SGR and OSC 8
 // sequences, break lines exactly where ansi's would if they took each
-// grapheme cluster as one character: every line is as wide as the line of
-// ansi's output for the same text with each cluster replaced by one
-// character as wide. So no cluster makes a line overshoot or adds an empty
-// line. Beyond that, no line is wider than the limit except where ansi's own
-// rules make one (a cluster wider than the limit, a word Wordwrap does not
-// break, a hyphen ending a full line, a pending space at the very start), no
-// line is empty unless ansi's would be, and no character other than a space
-// is lost.
+// grapheme cluster as one character, wherever ansi's output keeps the wrapping
+// invariant (ttyWrapFaults): every line is as wide as the line of ansi's
+// output for the same text with each cluster replaced by one character as
+// wide. Where ansi's output breaks the invariant (a held hyphen, a cluster
+// wider than the limit, a pending space at the very start), theirs still
+// keeps it, and no character other than a space is lost.
 func TestTTYWrapPropertiesWithClusters(t *testing.T) {
 	pieces := []string{"a", "b", "word", " ", "  ", "-", "1\ufe0f", "1\ufe0f\u20e3", "*\ufe0f\u20e3", "中", "👩\u200d💻", "e\u0301", "x" + ttyTestOSC + "\u0302", "\x1b[1m", "\x1b[0m", linkStart(3), linkEnd, ttyStyleEnd}
 	wrappers := map[string][2]func(string, int) string{
@@ -264,6 +278,7 @@ func TestTTYWrapPropertiesWithClusters(t *testing.T) {
 		"Hardwrap": {func(s string, w int) string { return ttyHardwrap(s, w, true) }, func(s string, w int) string { return ansi.Hardwrap(s, w, true) }},
 	}
 	rng := rand.New(rand.NewSource(3))
+	compared, total := 0, 0
 	for n := 0; n < 4000; n++ {
 		var b strings.Builder
 		for k := 1 + rng.Intn(24); k > 0; k-- {
@@ -273,11 +288,16 @@ func TestTTYWrapPropertiesWithClusters(t *testing.T) {
 		limit := 1 + rng.Intn(20)
 		standIn := ttyStandIn(in)
 		for name, wrap := range wrappers {
-			out, ref := wrap[0](in, limit), wrap[1](standIn, limit)
-			strip := func(s string) string { return strings.NewReplacer(" ", "", "\n", "").Replace(ttyStripEscapes(s)) }
-			if strip(in) != strip(out) {
-				t.Fatalf("%s(%q, %d) = %q changed the text", name, in, limit, out)
+			total++
+			out, f := ttyWrapFaults(wrap[0], in, limit, name == "Wordwrap")
+			if f != "" {
+				t.Fatalf("%s(%q, %d) = %q: %s", name, in, limit, out, f)
 			}
+			ref, f := ttyWrapFaults(wrap[1], standIn, limit, name == "Wordwrap")
+			if f != "" {
+				continue
+			}
+			compared++
 			lines, refLines := strings.Split(out, "\n"), strings.Split(ref, "\n")
 			if len(lines) != len(refLines) {
 				t.Fatalf("%s(%q, %d) = %q has %d lines, ansi on %q %d: %q", name, in, limit, out, len(lines), standIn, len(refLines), ref)
@@ -291,65 +311,262 @@ func TestTTYWrapPropertiesWithClusters(t *testing.T) {
 			}
 		}
 	}
+	t.Logf("%d of %d outputs compared with ansi's", compared, total)
 }
 
-// The same random text, checked directly: (1) no line is wider than the
-// limit unless it is a single cluster wider than the limit; (2) no line is
-// empty when the input has no line break. The only lines let through are
-// those ansi's own rules give the same width or emptiness on the same text
-// with each cluster replaced by one character as wide: a hyphen that ends a
-// full line followed by a word, a word Wordwrap does not break, a pending
-// space at the very start, a cluster wider than a limit of 1. Those come from
-// ansi's wrappers unchanged since 82ebd3e and are counted in the log.
+// ttyWrapFaults wraps in at limit with wrap and checks the wrapping invariant
+// on the result, returning it and a description of the first fault, or "":
+// no line is wider than the limit unless it is a single cluster wider than the
+// limit (or, for Wordwrap, which does not break a word, a word with no break
+// opportunity in it); no line holds no cluster unless it is all a line of the
+// input holding none made; no character other than a space is lost or
+// duplicated. A line break in the input ends a line, so each line of the input
+// is wrapped, and checked, on its own as well.
+func ttyWrapFaults(wrap func(string, int) string, in string, limit int, wordwrap bool) (string, string) {
+	return ttyWrapFaultsKeep(wrap, in, limit, wordwrap, true)
+}
+
+// ttyWrapFaultsKeep is ttyWrapFaults for a wrapper that keeps no-break spaces
+// (keepNBSP) or, as Hardwrap without preserveSpace does, drops them at the
+// start of a line.
+func ttyWrapFaultsKeep(wrap func(string, int) string, in string, limit int, wordwrap, keepNBSP bool) (string, string) {
+	out := wrap(in, limit)
+	// A space (other than a no-break space) may go at a line break.
+	strip := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsSpace(r) && (r != nbsp || !keepNBSP) {
+				return -1
+			}
+			return r
+		}, ttyStripEscapes(s))
+	}
+	if strip(in) != strip(out) {
+		return out, "the text changed"
+	}
+	inLines := strings.Split(in, "\n")
+	parts := []string{out}
+	if len(inLines) > 1 {
+		parts = parts[:0]
+		for _, line := range inLines {
+			parts = append(parts, wrap(line, limit))
+		}
+		// Wordwrap keeps the space before a line break in the input but not
+		// at the end of it.
+		if ttyTrimLineEnds(strings.Join(parts, "\n")) != ttyTrimLineEnds(out) {
+			return out, fmt.Sprintf("line by line it is %q", strings.Join(parts, "\n"))
+		}
+	}
+	for k, part := range parts {
+		blank := strings.TrimFunc(ttyStripEscapes(inLines[k]), unicode.IsSpace) == ""
+		lines := strings.Split(part, "\n")
+		for i, line := range lines {
+			w, clusters := ttyLineWidth(line)
+			if clusters == 0 && !(blank && len(lines) == 1) {
+				return out, fmt.Sprintf("line %d of input line %d, %q, is empty", i, k, line)
+			}
+			if w > limit && clusters > 1 && !(wordwrap && ttyUnbreakable(line)) {
+				return out, fmt.Sprintf("line %d of input line %d, %q, is %d cells", i, k, line, w)
+			}
+		}
+	}
+	return out, ""
+}
+
+// ttyTrimLineEnds removes from each line of s the spaces after its last
+// character other than a space, keeping escape sequences.
+func ttyTrimLineEnds(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		var b strings.Builder
+		var spaces strings.Builder
+		for j := 0; j < len(line); {
+			if loc := ttyEscapes.FindStringIndex(line[j:]); loc != nil && loc[0] == 0 {
+				b.WriteString(line[j : j+loc[1]])
+				j += loc[1]
+				continue
+			}
+			r, size := utf8.DecodeRuneInString(line[j:])
+			if unicode.IsSpace(r) && r != nbsp {
+				spaces.WriteString(line[j : j+size])
+			} else {
+				b.WriteString(spaces.String())
+				spaces.Reset()
+				b.WriteString(line[j : j+size])
+			}
+			j += size
+		}
+		lines[i] = b.String()
+	}
+	return strings.Join(lines, "\n")
+}
+
+// ttyUnbreakable reports whether the text of line is one word with no break
+// opportunity in it: no space, no hyphen before its last character.
+func ttyUnbreakable(line string) bool {
+	var cs []string
+	for g := graphemes.FromString(ttyStripEscapes(line)); g.Next(); {
+		cs = append(cs, g.Value())
+	}
+	for i, c := range cs {
+		r, size := utf8.DecodeRuneInString(c)
+		if size == len(c) && unicode.IsSpace(r) && r != nbsp || i+1 < len(cs) && strings.HasPrefix(c, "-") {
+			return false
+		}
+	}
+	return true
+}
+
+// The same random text, checked directly against the wrapping invariant
+// (ttyWrapFaults), which holds wherever ansi's own rules would break it: a
+// hyphen held on a full line, a word grown past the limit by a hyphen, a
+// pending space at the very start, a cluster wider than the limit.
+// wrapTTYRuns is held to it too.
 func TestTTYWrapLinesFitAndAreNotEmpty(t *testing.T) {
-	pieces := []string{"a", "b", "word", " ", "  ", "-", "1️", "1️⃣", "*️⃣", "中", "👩‍💻", "é", "x" + ttyTestOSC + "̂", "\x1b[1m", "\x1b[0m", linkStart(3), linkEnd, ttyStyleEnd}
-	wrappers := map[string][2]func(string, int) string{
-		"Wrap":     {func(s string, w int) string { return ttyWrap(s, w, "") }, func(s string, w int) string { return ansi.Wrap(s, w, "") }},
-		"Wordwrap": {func(s string, w int) string { return ttyWordwrap(s, w, "") }, func(s string, w int) string { return ansi.Wordwrap(s, w, "") }},
-		"Hardwrap": {func(s string, w int) string { return ttyHardwrap(s, w, true) }, func(s string, w int) string { return ansi.Hardwrap(s, w, true) }},
+	pieces := []string{"a", "b", "word", " ", "  ", "-", "-", "-\ufe0f", "1️", "1️⃣", "*️⃣", "中", "👩‍💻", "é", "x" + ttyTestOSC + "̂", "\x1b[1m", "\x1b[0m", linkStart(3), linkEnd, ttyStyleEnd}
+	wrappers := map[string]func(string, int) string{
+		"Wrap":     func(s string, w int) string { return ttyWrap(s, w, "") },
+		"Wordwrap": func(s string, w int) string { return ttyWordwrap(s, w, "") },
+		"Hardwrap": func(s string, w int) string { return ttyHardwrap(s, w, true) },
+		"Runs": func(s string, w int) string {
+			return wrapTTYRuns([]ttyRun{{text: s, policy: style{whiteSpace: "normal"}}}, w, &ttyStyles{})
+		},
 	}
 	rng := rand.New(rand.NewSource(5))
-	lines, ansiRules := 0, 0
-	byLimit1, byWord, byOther := 0, 0, 0
+	lines := 0
 	for n := 0; n < 4000; n++ {
 		var b strings.Builder
 		for k := 1 + rng.Intn(24); k > 0; k-- {
 			b.WriteString(pieces[rng.Intn(len(pieces))])
 		}
 		in, limit := b.String(), 1+rng.Intn(20)
-		ref := ttyStandIn(in)
 		for name, wrap := range wrappers {
-			out := strings.Split(wrap[0](in, limit), "\n")
-			refOut := strings.Split(wrap[1](ref, limit), "\n")
-			for i, line := range out {
-				lines++
-				w, clusters := ttyLineWidth(line)
-				over := w > limit && clusters > 1
-				empty := clusters == 0 && strings.TrimSpace(ttyStripEscapes(in)) != ""
-				if !over && !empty {
-					continue
+			if name == "Runs" && limit < 2 {
+				continue
+			}
+			out, f := ttyWrapFaults(wrap, in, limit, name == "Wordwrap")
+			if f != "" {
+				t.Fatalf("%s(%q, %d) = %q: %s", name, in, limit, out, f)
+			}
+			lines += strings.Count(out, "\n") + 1
+		}
+	}
+	t.Logf("%d lines", lines)
+}
+
+// The held-hyphen cases of the review, and the hyphen with VS16 that a cluster
+// two cells wide makes of it, in a table cell, a list item and a paragraph,
+// with host text and with fragment text: every table row is as wide as the
+// table's top rule with its dividers in the rule's columns, no line is wider
+// than the page, and no line or table row is blank.
+func TestTTYWrapHeldHyphenStaysInItsLine(t *testing.T) {
+	for _, c := range []struct {
+		page  string
+		frag  string
+		width int
+	}{
+		{`<table><tr><td>` + ttyPlaceholder + `</td><td>unit</td></tr></table>`, `<math><mtext>a-b-c</mtext></math>`, 12},
+		{`<p>-aa-aaaaaaaaaaaaaaa</p>`, "", 3},
+		{`<table><tr><td>-a-aaaaaaaaa</td><td>KLM</td></tr></table>`, "", 12},
+		{`<table><tr><td>-a-aaaaaaaaa</td><td>KLM</td></tr></table>`, "", 14},
+		{`<p>z-z-z-z</p>`, "", 3},
+		{`<p>KLMN-&#xFE0F;abcdefgh</p>`, "", 5},
+		{`<table><tr><td>KLMN</td><td>` + ttyPlaceholder + `</td></tr></table>`, `<math><mtext>SPO-&#xFE0F;FFFFFFF</mtext></math>`, 15},
+		{`<table><tr><td>A` + ttyPlaceholder + `A</td><td>B</td></tr></table>`, `<math><mtext>000000000-0000</mtext></math>`, 13},
+		{`<ul><li>abc d-e-f-g-h</li></ul>`, "", 7},
+		{`<p style="white-space:pre-wrap">ab-cd-ef-gh</p>`, "", 3},
+	} {
+		var frags map[string]MathFragment
+		if c.frag != "" {
+			frags = goalFragments(c.frag)
+		}
+		d, err := parseWith(c.page, frags, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range []int{c.width, c.width + 1, c.width - 1} {
+			s, err := d.TTY(context.Background(), w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkTTYTableGeometry(t, fmt.Sprintf("%s (%s) at %d", c.page, c.frag, w), s, w)
+		}
+	}
+}
+
+// checkTTYTableGeometry fails if a line of s is wider than width cells
+// (unless it is one cluster), if a line is blank, or if a row of a table is
+// not as wide as its top rule, lacks a divider in a column where the rule has
+// one, or has no text in any cell.
+func checkTTYTableGeometry(t *testing.T, label, s string, width int) {
+	t.Helper()
+	var rule []int // columns of the top rule's corners and junctions
+	ruleWidth := 0
+	for y, line := range strings.Split(s, "\n") {
+		w, clusters := ttyLineWidth(line)
+		if w > width && clusters > 1 {
+			t.Errorf("%s: line %d %q is %d cells:\n%s", label, y, line, w, s)
+		}
+		if strings.Trim(line, " │") == "" {
+			t.Errorf("%s: line %d %q is blank:\n%s", label, y, line, s)
+		}
+		cols := map[int]string{}
+		col := 0
+		for g := graphemes.FromString(line); g.Next(); {
+			cols[col] = g.Value()
+			col += ansi.StringWidth(g.Value())
+		}
+		switch {
+		case strings.HasPrefix(line, "┌"):
+			rule, ruleWidth = nil, w
+			for x := 0; x < w; x++ {
+				if v := cols[x]; v == "┌" || v == "┬" || v == "┐" {
+					rule = append(rule, x)
 				}
-				if i < len(refOut) {
-					rw, rc := ttyLineWidth(refOut[i])
-					if over && rw == w || empty && rc == 0 {
-						ansiRules++
-						switch {
-						case limit == 1:
-							byLimit1++
-						case name == "Wordwrap" && over:
-							byWord++
-						default:
-							byOther++
-							if byOther <= 3 {
-								t.Logf("ansi's own: %s(%q, %d) line %d %q", name, ref, limit, i, refOut[i])
-							}
-						}
-						continue
+			}
+		case strings.HasPrefix(line, "│") && rule != nil:
+			if w != ruleWidth {
+				t.Errorf("%s: row %d %q is %d cells, the rule %d:\n%s", label, y, line, w, ruleWidth, s)
+			}
+			for _, x := range rule {
+				if cols[x] != "│" {
+					t.Errorf("%s: row %d %q has %q in divider column %d:\n%s", label, y, line, cols[x], x, s)
+				}
+			}
+		case strings.HasPrefix(line, "└"):
+			rule = nil
+		}
+	}
+}
+
+// A fragment's pad that a line break separates from the cluster it guards is
+// dropped, and when it was alone on its line, the line goes with it: no
+// wrapper writes an empty line for it.
+func TestTTYWrapDropsStrandedPadWithItsLine(t *testing.T) {
+	inputs := []string{
+		"🇺" + fragOpenMarker(5) + " 🇸" + fragEndMarker(5) + "🇺",
+		fragOpenMarker(5) + " 🇸" + fragEndMarker(5),
+		"ab" + fragOpenMarker(5) + " 中" + fragEndMarker(5),
+		"ab " + fragOpenMarker(5) + " 中" + fragEndMarker(5) + " cd",
+		"x" + fragOpenMarker(5) + "中 " + fragEndMarker(5) + " ́x",
+	}
+	wrappers := map[string]func(string, int) string{
+		"Wrap":     func(s string, w int) string { return ttyWrap(s, w, "") },
+		"Wordwrap": func(s string, w int) string { return ttyWordwrap(s, w, "") },
+		"Hardwrap": func(s string, w int) string { return ttyHardwrap(s, w, true) },
+		"Runs": func(s string, w int) string {
+			return wrapTTYRuns([]ttyRun{{text: s, policy: style{whiteSpace: "normal"}}}, max(2, w), &ttyStyles{})
+		},
+	}
+	for name, wrap := range wrappers {
+		for _, in := range inputs {
+			for w := 1; w <= 6; w++ {
+				out := wrap(in, w)
+				for i, line := range strings.Split(out, "\n") {
+					if _, clusters := ttyLineWidth(line); clusters == 0 {
+						t.Errorf("%s(%q, %d) = %q: line %d is empty", name, in, w, out, i)
 					}
 				}
-				t.Fatalf("%s(%q, %d): line %d %q is %d cells, %d clusters", name, in, limit, i, line, w, clusters)
 			}
 		}
 	}
-	t.Logf("%d lines; %d over the limit or empty by ansi's own rules: %d at limit 1, %d unbroken Wordwrap words, %d other", lines, ansiRules, byLimit1, byWord, byOther)
 }

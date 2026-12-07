@@ -86,9 +86,21 @@ func wrapTTYRuns(runs []ttyRun, width int, styles *ttyStyles) string {
 		if pendingSpace && lineWidth > 0 {
 			space = 1
 		}
-		wrap := pendingSpace
+		wrap, text := pendingSpace, false
 		for _, u := range word {
 			wrap = wrap || u.wrap
+			text = text || !strings.HasPrefix(u.text, "\x1b")
+		}
+		if !text && space > 0 && lineWidth+space > width {
+			// Escape sequences alone take no line of their own: a space
+			// that does not fit waits for the next word, which the line
+			// break before it drops.
+			for _, u := range word {
+				emit(u.text, u.styleID)
+			}
+			word = word[:0]
+			wordWidth = 0
+			return
 		}
 		if wrap && lineWidth > 0 && lineWidth+space+wordWidth > width {
 			newline()
