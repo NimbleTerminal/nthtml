@@ -213,7 +213,9 @@ func anyFragID(id string) (string, bool) {
 //
 //	I1: no grapheme cluster holds runes of two owners;
 //	I2: a zero-width fragment rune never starts a line and follows a rune of
-//	    its own fragment (or an uncoloured space whose cell is its fragment's);
+//	    its own fragment (or an uncoloured space whose cell is its fragment's),
+//	    the invisible operators U+2061-U+2064 aside, which join nothing and
+//	    are drawn nowhere;
 //	I3: every cell of a fragment's clusters resolves to an id of that
 //	    fragment, no other cell does except uncoloured spaces next to them,
 //	    and AnchorRanges and single-row AnchorBounds cover only such cells.
@@ -294,6 +296,9 @@ func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, 
 			for _, r := range c.text {
 				o := c.runeOwners[k]
 				k++
+				if r >= 0x2061 && r <= 0x2064 {
+					continue // an invisible operator joins nothing and is drawn nowhere
+				}
 				zw := ansi.StringWidth(string(r)) == 0
 				if zw && o != "" && o != "host" {
 					switch {
@@ -1187,6 +1192,52 @@ func TestFragmentEmptyElementPixelBoundsStayInPlaceholder(t *testing.T) {
 		}
 		if b, ok := r.AnchorBounds("g1-t"); ok && !b.In(clip) {
 			t.Errorf("%s: AnchorBounds(g1-t) = %v outside the placeholder clip %v", m, b, clip)
+		}
+	}
+}
+
+// A fragment that starts with an invisible operator gets no pad for it: the
+// operator joins nothing and is drawn nowhere, so TTY output is that of the
+// same MathML written in the host page. A mark after the operator still gets
+// its pad, and the grapheme guarantees hold where the line breaks.
+func TestFragmentTTYLeadingInvisibleOperatorNeedsNoPad(t *testing.T) {
+	ctx := context.Background()
+	for _, op := range []string{"&#x2061;", "&#x2062;", "&#x2063;", "&#x2064;"} {
+		for _, body := range []string{`<p>Host {f} tail</p>`, `<p>Host{f}tail</p>`} {
+			mathml := `<math id="m"><mtext>` + op + `b</mtext></math>`
+			fd, err := parseWith(strings.ReplaceAll(body, "{f}", ttyPlaceholder), goalFragments(mathml), Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			hd, err := parseWith(strings.ReplaceAll(body, "{f}", mathml), nil, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fres, err := fd.TTYLayout(ctx, 40)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hres, err := hd.TTYLayout(ctx, 40)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fres.Text != hres.Text {
+				t.Errorf("%s %s: fragment Text %q, host MathML %q", body, op, fres.Text, hres.Text)
+			}
+		}
+	}
+	for _, p := range []ttyGraphemePage{
+		{body: `<p>Host {f0} tail</p>`, frags: frag0(`<math id="m"><mtext>&#x2062;b</mtext></math>`)},
+		{body: `<p>Host{f0}tail</p>`, frags: frag0(`<math id="m"><mtext>&#x2062;&#x2061;b</mtext></math>`)},
+		{body: `<p>Host{f0}tail</p>`, frags: frag0(`<math id="m"><mtext>&#x2062;&#x338;x</mtext></math>`)},
+		{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>&#x2064;bbbb &#x2062;cccc</mtext></math>`)},
+		{body: `<table><tr><td>HOST{f0}</td><td>x</td></tr></table>`, frags: frag0(`<math id="m"><mtext>&#x2063;&#x338;yy</mtext></math>`)},
+	} {
+		for w := 2; w <= 16; w++ {
+			res := checkTTYPage(t, fmt.Sprintf("%s %v/%d", p.body, p.frags, w), p, w)
+			if strings.Contains(p.frags[0], "&#x338;") && !strings.Contains(res.Text, " ̸") {
+				t.Errorf("%s at %d: the mark has no pad: %q", p.body, w, res.Text)
+			}
 		}
 	}
 }

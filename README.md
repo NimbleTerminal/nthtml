@@ -484,7 +484,8 @@ a space (an indent, a list marker or cell padding can be put there), and on
 every cluster of fragment text:
 
 - Where fragment text and its neighbour would join, where the fragment's
-  first character occupies no cell, and before any cluster of fragment text
+  first character (past any invisible operators, below) occupies no cell, and
+  before any cluster of fragment text
   that begins with a character that joins the one before it, the fragment
   gets a separator: a space cell of its own, which a mark after it is drawn
   on. It is an ordinary space in `Text`, `TTY()` and `ANSI()` and resolves
@@ -503,10 +504,13 @@ every cluster of fragment text:
   U+2065, U+FFF0-U+FFF8 and U+E0000-U+E0FFF. The exception is the invisible
   operators U+2061-U+2064, ordinary content as in host MathML: fragment text
   keeps them in `Text` and in copied and searched text, as the fragment's (in
-  its `AnchorRanges` and for `TextIndex.SourceAt`), in no cell. A line never
-  starts with one, and a cluster after one that would join the character
-  before it gets a separator, as above, so `&#x2062;&#x338;` cannot put its
-  mark on a host cell. The line and paragraph separators U+2028 and U+2029
+  its `AnchorRanges` and for `TextIndex.SourceAt`), in no cell, and they
+  take no separator of their own: `Host ` and a fragment `&#x2062;b` show as
+  host MathML does. A line starts with one only where it is the first
+  character of the fragment, never with one directly before a mark: a
+  cluster after one that would join the character before it gets a
+  separator, as above, so `&#x2062;&#x338;` cannot put its mark on a host
+  cell. The line and paragraph separators U+2028 and U+2029
   become a space, so the words on either side stay apart. Zero-width
   characters that join the character after them (prepended concatenation marks
   such as U+0600) are shown as U+FFFD. Combining marks, joiners, variation

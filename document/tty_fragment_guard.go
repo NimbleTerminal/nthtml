@@ -209,7 +209,8 @@ type guardItem struct {
 //     prepended mark such as U+0D4E) becomes U+FFFD, as a space cannot
 //     separate it.
 //   - Where a fragment's text and its neighbour would join, or where a
-//     fragment's first character occupies no cell, the fragment gets a pad
+//     fragment's first character (past any invisible operators, which join
+//     nothing and are drawn nowhere) occupies no cell, the fragment gets a pad
 //     (ttyPad): before its first character, which a mark there combines with,
 //     or after its last. Inside fragment text, a cluster that would be drawn
 //     on the cell before it gets one too (padClusters).
@@ -382,7 +383,7 @@ func guardLine(in []guardItem) []ttyEdit {
 			if oy == 0 && ox > 0 && ttyJoins(" ", right()) {
 				before = append(before, guardItem{r: ' ', orig: -1, pos: items[i].pos})
 			}
-			if ttyJoins(left(), right()) || oy > 0 && ttyClusterWidth(string(items[i].r)) == 0 {
+			if ttyJoins(left(), right()) || oy > 0 && ttyClusterWidth(string(firstCelled(items, i))) == 0 {
 				switch {
 				case oy > 0 && items[i].r != ttyPad:
 					before = append(before, guardItem{r: ttyPad, orig: -1, owner: oy, pos: items[i].pos})
@@ -415,6 +416,19 @@ func guardLine(in []guardItem) []ttyEdit {
 		}
 	}
 	return edits
+}
+
+// firstCelled returns the first rune of the run of one owner's text that
+// starts at items[i], past the invisible operators it starts with, which join
+// nothing and are drawn nowhere; ' ' when the run is operators alone, so that
+// they take no pad.
+func firstCelled(items []guardItem, i int) rune {
+	for j := i; j < len(items) && items[j].owner == items[i].owner; j++ {
+		if !ttyInvisibleOperator(items[j].r) {
+			return items[j].r
+		}
+	}
+	return ' '
 }
 
 // ttyUnstrandPads removes, from wrapped text, a pad that the wrap left at the
