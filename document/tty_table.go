@@ -3,8 +3,6 @@ package document
 import (
 	"context"
 	"strings"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 type ttyCell struct {
@@ -151,7 +149,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 	for _, c := range cells {
 		need := 2
 		for _, line := range strings.Split(c.text, "\n") {
-			need = max(need, min(width, ansi.StringWidth(line)))
+			need = max(need, min(width, ttyTextWidth(line)))
 		}
 		spreadRequirement(desired, c.span.col, c.span.cols, max(2, need-3*(c.span.cols-1)))
 	}
@@ -288,7 +286,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 					}
 				}
 				size := cellWidth(span)
-				padding := max(0, size-ansi.StringWidth(value))
+				padding := max(0, size-ttyTextWidth(value))
 				left := 0
 				if align == "right" {
 					left = padding

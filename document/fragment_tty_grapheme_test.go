@@ -663,3 +663,29 @@ func TestFragmentTTYDisplayFormulaInListStaysLinear(t *testing.T) {
 		}
 	}
 }
+
+// A table cell holding a cluster that a style change splits is padded by the
+// cluster's width, so every row of the table is as wide as its rules.
+func TestTTYTableMeasuresSplitClusters(t *testing.T) {
+	for _, page := range []ttyGraphemePage{
+		{body: `<table><tr><td>{f0}</td><td>hb</td></tr><tr><td>ha</td><td>hc</td></tr></table>`, frags: frag0(`<math id="m"><mi>x</mi><mi>&#x903;</mi><mi>👩</mi><mi>&#x200D;💻</mi></math>`)},
+		{body: `<table><tr><td><math><mi>x</mi><mi>&#x903;</mi><mi>👩</mi><mi>&#x200D;💻</mi></math></td><td>hb</td></tr></table>`},
+	} {
+		for _, w := range []int{14, 40} {
+			_, res := ttyGraphemeLayout(t, page, w)
+			lines := ttyLineClusters(res, func(int, rune) string { return "" })
+			want := -1
+			for y, row := range lines {
+				width := 0
+				for _, c := range row {
+					width += c.width
+				}
+				if want < 0 {
+					want = width
+				} else if width != want {
+					t.Errorf("%s at %d: line %d is %d cells wide, the table %d:\n%s", page.body, w, y, width, want, res.Text)
+				}
+			}
+		}
+	}
+}

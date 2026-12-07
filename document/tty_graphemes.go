@@ -18,6 +18,13 @@ import (
 // ttyClusterWidth is the number of cells the grapheme cluster c occupies.
 func ttyClusterWidth(c string) int { return ansi.StringWidth(c) }
 
+// ttyTextWidth is the width of the text of s, a TTY line with escape
+// sequences, read across them: a cluster split by a style change is one.
+func ttyTextWidth(s string) int {
+	vis, _ := ttyVisible(s)
+	return ansi.StringWidth(vis)
+}
+
 // ttyEscapeLen returns the length of the escape sequence s starts with, or 0.
 func ttyEscapeLen(s string) int {
 	if len(s) == 0 || s[0] != 0x1b {
