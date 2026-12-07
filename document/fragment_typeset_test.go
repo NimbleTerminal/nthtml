@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,76 @@ func TestBoxFragmentNamesFragmentContentOnly(t *testing.T) {
 		for _, tag := range []string{"math", "text", "glyph", "mfrac"} {
 			if !inside[tag] {
 				t.Errorf("display %q: no %s box named goal: %v", display, tag, inside)
+			}
+		}
+	}
+}
+
+// Typeset extraction keeps a fragment's text in the host block it sits in,
+// but every span of it says so: Span.Fragment names the fragment on the
+// formula's spans and on no host span, in headings, paragraphs, list items,
+// table cells and links, inline and as a display formula, and host and
+// fragment text are never merged into one span.
+func TestTypesetSpansNameTheirFragment(t *testing.T) {
+	ph := `<nthtml-fragment name="goal"></nthtml-fragment>`
+	for _, c := range []struct {
+		name, page, mathml string
+		host, frag         []string // texts of host spans, formula texts
+	}{
+		{"review", `<h2 id="h">Equation ` + ph + `</h2>`, `<math><mi id="t">x</mi></math>`, []string{"Equation"}, []string{"x"}},
+		{"heading", `<h2>Equation ` + ph + ` holds</h2>`, `<math><mi>x</mi><mo>+</mo><mn>1</mn></math>`, []string{"Equation", "holds"}, []string{"x"}},
+		{"bold host", `<p><b>Bold ` + ph + ` text</b></p>`, `<math><mi>y</mi></math>`, []string{"Bold", "text"}, []string{"y"}},
+		{"list item", `<ul><li>item ` + ph + `</li></ul>`, `<math><mi>z</mi></math>`, []string{"item"}, []string{"z"}},
+		{"table cell", `<table><tr><td>cell ` + ph + `</td><td>other</td></tr></table>`, `<math><mi>w</mi></math>`, []string{"cell", "other"}, []string{"w"}},
+		{"link", `<p><a href="#x">see ` + ph + `</a></p>`, `<math><mi>v</mi></math>`, []string{"see"}, []string{"v"}},
+		{"display", `<p>before</p>` + ph + `<p>after</p>`, `<math display="block"><mi>u</mi></math>`, []string{"before", "after"}, []string{"u"}},
+		{"upright text", `<p>plain ` + ph + ` prose</p>`, `<math><mtext>WORD</mtext></math>`, []string{"plain", "prose"}, []string{"WORD"}},
+	} {
+		for _, noImage := range []bool{false, true} {
+			d, err := ParseWith(context.Background(), strings.NewReader(c.page), ParseOptions{Fragments: map[string]MathFragment{"goal": {MathML: c.mathml, IDPrefix: "one-"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			blocks, err := d.Blocks(context.Background(), Options{NoImage: noImage})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var spans []Span
+			for _, b := range blocks {
+				spans = append(spans, b.Spans...)
+				for _, row := range b.Rows {
+					for _, cell := range row {
+						spans = append(spans, cell...)
+					}
+				}
+			}
+			label := fmt.Sprintf("%s NoImage %v", c.name, noImage)
+			seen := map[string]bool{}
+			for _, sp := range spans {
+				for _, h := range c.host {
+					if strings.Contains(sp.Text, h) {
+						seen[h] = true
+						if sp.Fragment != "" {
+							t.Errorf("%s: span %q holding host text %q has Fragment %q", label, sp.Text, h, sp.Fragment)
+						}
+					}
+				}
+				for _, f := range c.frag {
+					if strings.Contains(sp.Text, f) {
+						seen[f] = true
+						if sp.Fragment != "goal" {
+							t.Errorf("%s: span %q holding formula text %q has Fragment %q", label, sp.Text, f, sp.Fragment)
+						}
+					}
+				}
+			}
+			for _, want := range append(append([]string{}, c.host...), c.frag...) {
+				if !seen[want] {
+					t.Errorf("%s: no span holds %q: %+v", label, want, spans)
+				}
+			}
+			if c.name == "review" && (len(blocks) != 1 || blocks[0].SourceID != "h") {
+				t.Errorf("%s: blocks %+v, want the heading named h", label, blocks)
 			}
 		}
 	}

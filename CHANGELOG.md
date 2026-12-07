@@ -186,6 +186,16 @@
   (empty for host boxes, the placeholder's and its `::before`/`::after`
   content included). `Document.Blocks` already followed this rule; a test now
   holds both exports to it across the same host contexts.
+- Typeset extraction (`ExtractTypeset`, `Blocks`) marks a fragment's text
+  in a host block: the new `Span.Fragment` field names the fragment on every
+  span of a formula's text, inline in headings, paragraphs, list items, table
+  cells and links and in a display formula's text, and is empty on host
+  spans; host and fragment text are no longer merged into one span (an
+  upright `mtext` in a paragraph had become one span "plain WORD prose"). A
+  heading `<h2 id="h">Equation PH</h2>` still shows "Equation x" under
+  SourceID `h`, but its spans now tell the host's "Equation" from the
+  fragment's "x". `nttypeset.Span` has no such field, so the `typeset`
+  package's output keeps the spans apart without the mark.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

@@ -616,7 +616,15 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   document treat fragment math like host-written MathML, already sanitized and
   with namespaced IDs: a display formula becomes its own block, which may carry
   the fragment's IDs, and inline fragment text joins the text of the
-  surrounding host block. A fragment ID never becomes the `SourceID` of a host
+  surrounding host block. Every span of a formula's text says so:
+  `Span.Fragment` names the fragment (empty for host text), and host and
+  fragment text are never merged into one span, so a host block's
+  `SourceID` (a heading's `id`, say) never vouches for text that is not the
+  host's. A consumer that builds a label from a host block (an outline or
+  table of contents entry, say) should use the spans whose `Fragment` is
+  empty. The `typeset` package's `nttypeset` output cannot carry the mark:
+  `nttypeset.Span` (an external module) has no such field, so `Build` and
+  `BuildWithSources` keep the spans apart but not their provenance. A fragment ID never becomes the `SourceID` of a host
   block (a heading, paragraph, list item or table cell) or of a section on one,
   nor attaches to the next host block when a formula is empty.
   `typeset.FromResult` and `typeset.FromBoxes`, which group painted text boxes

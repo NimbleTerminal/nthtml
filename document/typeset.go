@@ -103,6 +103,12 @@ type Span struct {
 	SmallCaps, Accent, ExplicitColor           bool
 	Color                                      color.RGBA
 	Href                                       string
+	// Fragment names the MathFragment (its placeholder's name) the run's
+	// text comes from, or is "" for host text. A formula's text joins the
+	// host block it sits in, so a block's SourceID can be a host element's
+	// while some of its spans are a fragment's; host and fragment text are
+	// never one span.
+	Fragment string
 }
 
 // CellFormat carries resolved styling for a supported simple table cell.
@@ -593,7 +599,8 @@ func collapseSpaces(s string) string {
 func sameSpanStyle(a, b Span) bool {
 	return a.Size == b.Size && a.Bold == b.Bold && a.Italic == b.Italic && a.Monospace == b.Monospace &&
 		a.Strike == b.Strike && a.Underline == b.Underline && a.SmallCaps == b.SmallCaps &&
-		a.Accent == b.Accent && a.ExplicitColor == b.ExplicitColor && a.Color == b.Color && a.Href == b.Href
+		a.Accent == b.Accent && a.ExplicitColor == b.ExplicitColor && a.Color == b.Color && a.Href == b.Href &&
+		a.Fragment == b.Fragment
 }
 
 func mergeSpans(spans []Span) []Span {

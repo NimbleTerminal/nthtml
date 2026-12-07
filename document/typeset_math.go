@@ -84,6 +84,7 @@ func (w *blockExtractor) extractMathBlock(n *node, parentSt, s style, indent, av
 			Color:         s.fg,
 			ExplicitColor: s.explicitFg,
 			Href:          w.hrefs[s.linkID],
+			Fragment:      n.fragment,
 		}}
 	}
 
@@ -386,6 +387,15 @@ func isTightMathFenceOrPunct(op string) (isPrefix, isPostfix bool) {
 func (w *blockExtractor) appendInlineMathSpans(n *node, parentSt style, out *[]Span, ids *[]string) {
 	if n == nil {
 		return
+	}
+	if n.fragment != "" {
+		// Every span of a fragment's formula names the fragment.
+		start := len(*out)
+		defer func() {
+			for i := start; i < len(*out); i++ {
+				(*out)[i].Fragment = n.fragment
+			}
+		}()
 	}
 	s := w.d.styled(n, parentSt)
 	if s.display == "none" {
