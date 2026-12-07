@@ -70,6 +70,10 @@
   successful `RenderedMsg`: the previous page stays and the error is in both
   `RenderedMsg.Err` and `Err()`. A resize whose TTY layout fails keeps the
   previous lines visible and sets `Err()`.
+- TTY layout no longer drops part of a fragment's formula at its own limits
+  (math nesting, 8,192 elements per formula, 64 rows and 32 columns of a
+  display table): `TTYLayout` and `TTY` fail with a `FragmentError` naming the
+  fragment and wrapping `ErrLimit`. Host MathML is unchanged.
 
 ## v0.8.0 (2026-12-01)
 

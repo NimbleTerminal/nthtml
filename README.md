@@ -458,6 +458,13 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   (for host MathML too): a 1 KB fragment nested 58 deep lays out in about
   20 ms. The budget bounds what remains, pathological input such as thousands
   of elements in chains nested 60 deep.
+- TTY math layout has fixed limits of its own: nesting about 30 levels of
+  `mrow` deep (a level costs more than one step of its depth limit of 64),
+  8,192 elements per formula, and tables of 64 rows and 32 columns in a display
+  formula. Host MathML past them loses the excess silently, as before; a
+  fragment is never shown in part. `TTYLayout` and `TTY` fail with a
+  `FragmentError` naming it and wrapping `ErrLimit`, and in TTY mode the viewer
+  keeps the previous page and reports the error.
 - Fragments are not wrapped in pixel layout (inline math is one unbreakable
   box), so bound wide ones with `max-width`.
 - Only MathML is accepted: no general HTML or SVG fragments, no per-fragment

@@ -631,8 +631,20 @@ func (w *ttyInlineMathWriter) walkSequence(kids []*node, parentSt style, depth i
 	return nil
 }
 
+// ttyFragmentLimit is the error for fragment content TTY math layout would
+// drop at one of its limits: a fragment's formula is shown whole or not at all.
+func ttyFragmentLimit(n *node, what string) error {
+	return &FragmentError{Name: n.fragment, Err: limitError(what)}
+}
+
 func (w *ttyInlineMathWriter) walk(n *node, parentSt, s style, depth int, forcedForm string) error {
-	if n == nil || depth > maxTTYMathDepth {
+	if n == nil {
+		return nil
+	}
+	if depth > maxTTYMathDepth {
+		if n.fragment != "" {
+			return ttyFragmentLimit(n, "TTY math nesting")
+		}
 		return nil
 	}
 	if err := w.ctx.Err(); err != nil {
@@ -640,6 +652,9 @@ func (w *ttyInlineMathWriter) walk(n *node, parentSt, s style, depth int, forced
 	}
 	w.nodes++
 	if w.nodes > maxTTYMathNodes {
+		if n.fragment != "" {
+			return ttyFragmentLimit(n, "TTY math nodes")
+		}
 		return nil
 	}
 	if s.display == "none" {
@@ -2613,12 +2628,17 @@ func (m *ttyMathCanvas) layoutTable2D(n *node, s style, depth int, oddBraceHint 
 
 	var rowNodes []*node
 	for _, c := range m.d.ttyVisibleMathChildren(n, s) {
-		if c.tag == "mtr" {
-			rowNodes = append(rowNodes, c)
+		if c.tag != "mtr" {
+			continue
 		}
 		if len(rowNodes) >= maxTTYMathTableRows {
+			if n.fragment != "" {
+				m.err = ttyFragmentLimit(n, "TTY math table rows")
+				return mathCellBox{}
+			}
 			break
 		}
+		rowNodes = append(rowNodes, c)
 	}
 	if len(rowNodes) == 0 {
 		return mathCellBox{lines: []string{""}, width: 0, baseline: 0}
@@ -2653,6 +2673,10 @@ func (m *ttyMathCanvas) layoutTable2D(n *node, s style, depth int, oddBraceHint 
 			// origin, so a free row r means a free rectangle below it too.
 			col, cSpan = ttyMathTablePlace(grid[r], col, cSpan)
 			if col >= maxTTYMathTableCols {
+				if n.fragment != "" {
+					m.err = ttyFragmentLimit(n, "TTY math table columns")
+					return mathCellBox{}
+				}
 				break
 			}
 			cs := m.d.ttyStyled(cn, rs)
