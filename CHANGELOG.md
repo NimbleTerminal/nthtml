@@ -90,6 +90,10 @@
   U+200D or Hangul vowel or trailing jamo, ends with U+200D, a Prepend
   character or a Hangul leading jamo, or holds a regional indicator.
   Combining marks after a base character inside a token stay allowed.
+- A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
+  relative selectors, so fragment content cannot make a host element (or the
+  placeholder) match, nor use up the selector's 64-step allowance before later
+  host content. Host selectors that style fragment elements are unchanged.
 
 ## v0.8.0 (2026-12-01)
 

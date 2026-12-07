@@ -263,6 +263,9 @@ result, err := doc.Render(ctx, document.Options{Width: 800})
 - Host CSS still applies inside it. Tag, attribute, ID and descendant selectors
   match fragment elements, and inherited properties flow in.
   `Options.HoverSource` with a namespaced ID drives `:hover` inside a fragment.
+  The reverse does not hold: a host `:has()` treats a placeholder as a leaf, so
+  fragment content never decides whether it matches a host element (the
+  placeholder included) and costs it none of its 64 steps.
 - Its IDs are namespaced, and the namespaced ID is the one used everywhere: host
   CSS, `Sources`, `SourceAt`, `AnchorBounds`, `Model.SourceAtCell`,
   `Model.ShowFocusSource`, `Model.NavigateSource` and `Options.HoverSource`.

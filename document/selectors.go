@@ -662,6 +662,17 @@ func (ps pseudoSelector) matches(n *node) bool {
 
 const maxHasSteps = 64
 
+// relativeChildren are the children a relative selector searches below n. A
+// fragment placeholder is a leaf: what a fragment contains never decides
+// whether a host :has() matches, nor costs it steps. An anchor inside a
+// fragment searches its own fragment content as usual.
+func relativeChildren(n *node) []*node {
+	if n.fragmentHost {
+		return nil
+	}
+	return n.children
+}
+
 func matchRelativeSelector(anchor *node, rel selector) bool {
 	if anchor == nil || len(rel) == 0 {
 		return false
@@ -672,7 +683,7 @@ func matchRelativeSelector(anchor *node, rel selector) bool {
 	}
 	if leadComb == '>' && len(rel) == 1 {
 		steps := 0
-		for _, c := range anchor.children {
+		for _, c := range relativeChildren(anchor) {
 			if c.tag == "" || c.pseudo != "" {
 				continue
 			}
@@ -698,7 +709,7 @@ func matchRelativeSelector(anchor *node, rel selector) bool {
 		}
 		return false
 	}
-	for _, c := range anchor.children {
+	for _, c := range relativeChildren(anchor) {
 		if c.tag == "" || c.pseudo != "" {
 			continue
 		}
@@ -723,7 +734,7 @@ func matchRelativeSubtree(anchor *node, rel selector, cur *node, steps *int) boo
 	if matchRelativeChain(anchor, rel, cur) {
 		return true
 	}
-	for _, c := range cur.children {
+	for _, c := range relativeChildren(cur) {
 		if c.tag == "" || c.pseudo != "" {
 			continue
 		}
