@@ -393,7 +393,36 @@ func checkTTYPage(t *testing.T, label string, p ttyGraphemePage, width int) *TTY
 	t.Helper()
 	d, res := ttyGraphemeLayout(t, p, width)
 	checkTTYGraphemes(t, label, d, res, p.extra)
+	if !strings.Contains(p.body, "pre") && !strings.Contains(p.body, "nowrap") {
+		checkTTYLinesFit(t, label, res, width)
+	}
 	return res
+}
+
+// checkTTYLinesFit fails if a final line of res is wider than width cells,
+// unless it is a single cluster, or if a line of a table (a run of lines
+// starting with a rule character) is not as wide as the table.
+func checkTTYLinesFit(t *testing.T, label string, res *TTYResult, width int) {
+	t.Helper()
+	table := -1
+	for y, line := range strings.Split(res.Text, "\n") {
+		w, clusters := 0, 0
+		for g := graphemes.FromString(line); g.Next(); {
+			w += ansi.StringWidth(g.Value())
+			clusters++
+		}
+		if w > width && clusters > 1 {
+			t.Errorf("%s: line %d %+q is %d cells, wider than %d\nText:\n%s", label, y, line, w, width, res.Text)
+		}
+		if r, _ := utf8.DecodeRuneInString(line); strings.ContainsRune("│┌├└╞┬┼", r) && line != "" {
+			if table >= 0 && w != table {
+				t.Errorf("%s: table line %d %+q is %d cells, the table %d\nText:\n%s", label, y, line, w, table, res.Text)
+			}
+			table = w
+		} else {
+			table = -1
+		}
+	}
 }
 
 func frag0(mathml string) []string { return []string{mathml} }
@@ -452,6 +481,11 @@ func TestFragmentTTYGraphemeHistory(t *testing.T) {
 		{"jamo inside", ttyGraphemePage{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>SPOOF&#x11A8;FFFF&#xD7B0;</mtext></math>`)}, []int{7, 8, 40}},
 		// A wrap does not separate a separator from the cluster it guards.
 		{"stranded pad", ttyGraphemePage{body: `<table><tr><td>KLM하{f0}QWV</td><td>WXYZ</td></tr></table>`, frags: frag0(`<math id="m"><mi id="e1">&#x11A8;</mi></math>`)}, []int{17, 40}},
+		// A separator before and after a cluster stays within the line.
+		{"padded both sides", ttyGraphemePage{body: `<table><tr><td>WX</td><td>{f0}ᅡ</td></tr></table>`, frags: frag0(`<math id="m"><mi>&#x1161;</mi></math>`)}, []int{11, 40}},
+		{"padded flag", ttyGraphemePage{body: `<table><tr><td>WX</td><td>🇺{f0}🇺</td></tr></table>`, frags: frag0(`<math id="m"><mi>&#x1F1F8;</mi></math>`)}, []int{12, 40}},
+		{"padded flag alone", ttyGraphemePage{body: `<table><tr><td>🇺{f0}🇺</td></tr></table>`, frags: frag0(`<math id="m"><mi>&#x1F1F8;</mi></math>`)}, []int{5, 6, 12}},
+		{"padded line", ttyGraphemePage{body: `<p>{f0}ᅡ</p>`, frags: frag0(`<math id="m"><mi>&#x1161;</mi></math>`)}, []int{2, 3, 40}},
 		{"display centred", ttyGraphemePage{body: `<div style="text-align:center">{f0}</div>`, frags: frag0(`<math id="m"><mfrac><mi>&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}}, []int{5, 6, 40}},
 	}
 	for _, c := range cases {

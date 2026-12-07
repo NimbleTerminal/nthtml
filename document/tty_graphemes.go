@@ -86,18 +86,20 @@ func ttySegments(s string, limit int) []ttySegment {
 		}
 		segs = append(segs, sg)
 	}
-	fits := func(a, b seg) bool { return limit <= 0 || a.width+b.width <= limit }
+	fits := func(a, b int) bool { return limit <= 0 || a+b <= limit }
 	out := make([]ttySegment, 0, len(segs))
 	for i := 0; i < len(segs); i++ {
 		sg := segs[i]
 		if sg.pad {
-			if i+1 < len(segs) && segs[i+1].ext == sg.ext && !segs[i+1].pad && fits(sg, segs[i+1]) {
+			if i+1 < len(segs) && segs[i+1].ext == sg.ext && !segs[i+1].pad && fits(sg.width, segs[i+1].width) {
 				next := segs[i+1]
 				out = append(out, ttySegment{start: sg.start, end: next.end, width: sg.width + next.width})
 				i++
 				continue
 			}
-			if i > 0 && segs[i-1].ext == sg.ext && len(out) > 0 && out[len(out)-1].end == segs[i-1].end && fits(sg, segs[i-1]) {
+			// Measured with what the cluster before it already carries: a
+			// pad before it too.
+			if i > 0 && segs[i-1].ext == sg.ext && len(out) > 0 && out[len(out)-1].end == segs[i-1].end && fits(sg.width, out[len(out)-1].width) {
 				last := &out[len(out)-1]
 				last.end, last.width = sg.end, last.width+sg.width
 				continue

@@ -291,6 +291,7 @@ func FuzzFragment(f *testing.F) {
 			if d, err := p.parseLimited(fuzzFragmentLimits); err == nil {
 				if tr, err := d.TTYLayout(ctx, page.width); err == nil {
 					checkTTYGraphemes(t, page.body, d, tr, "")
+					checkTTYLinesFit(t, page.body, tr, page.width)
 				}
 			}
 		}
