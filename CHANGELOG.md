@@ -83,6 +83,13 @@
   fragment in every record label: the labels carry the header's host text and
   the formula appears once, in the header. Host MathML headers keep their
   labels.
+- `ParseWith` refuses, as a `FragmentError`, fragment text that could form one
+  grapheme with host text beside it: a text node (or `ms` `lquote`/`rquote`)
+  that, less surrounding whitespace, starts with a combining or spacing mark,
+  variation selector, other grapheme-extending character, emoji modifier,
+  U+200D or Hangul vowel or trailing jamo, ends with U+200D, a Prepend
+  character or a Hangul leading jamo, or holds a regional indicator.
+  Combining marks after a base character inside a token stay allowed.
 
 ## v0.8.0 (2026-12-01)
 

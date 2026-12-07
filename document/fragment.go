@@ -7,6 +7,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -121,6 +122,70 @@ func checkFragmentText(s string) error {
 	return nil
 }
 
+// fragmentPrepend are the Grapheme_Cluster_Break=Prepend characters, which
+// join the character after them.
+var fragmentPrepend = &unicode.RangeTable{
+	R16: []unicode.Range16{
+		{0x0600, 0x0605, 1}, {0x06dd, 0x06dd, 1}, {0x070f, 0x070f, 1}, {0x0890, 0x0891, 1},
+		{0x08e2, 0x08e2, 1}, {0x0d4e, 0x0d4e, 1},
+	},
+	R32: []unicode.Range32{
+		{0x110bd, 0x110bd, 1}, {0x110cd, 0x110cd, 1}, {0x111c2, 0x111c3, 1}, {0x1193f, 0x1193f, 1},
+		{0x11941, 0x11941, 1}, {0x11a3a, 0x11a3a, 1}, {0x11a84, 0x11a89, 1}, {0x11d46, 0x11d46, 1},
+		{0x11f02, 0x11f02, 1},
+	},
+}
+
+// joinsBefore reports whether r, first in a text, would join the grapheme of
+// the character before it: a combining mark (variation selectors are Mn), a
+// spacing mark, another Grapheme_Extend character, an emoji modifier, a
+// joiner, or a Hangul vowel or trailing consonant jamo.
+func joinsBefore(r rune) bool {
+	switch {
+	case unicode.In(r, unicode.Mn, unicode.Me, unicode.Mc):
+		return true
+	case r == 0x200c, r == 0x200d, r == 0x0e33, r == 0x0eb3, r >= 0xff9e && r <= 0xff9f:
+		return true
+	case r >= 0xe0020 && r <= 0xe007f, r >= 0x1f3fb && r <= 0x1f3ff:
+		return true
+	case r >= 0x1160 && r <= 0x11ff, r >= 0xd7b0 && r <= 0xd7ff:
+		return true
+	}
+	return false
+}
+
+// joinsAfter reports whether r, last in a text, would join the grapheme of the
+// character after it: a joiner, a Prepend character, or a Hangul leading
+// consonant jamo.
+func joinsAfter(r rune) bool {
+	return r == 0x200d || unicode.Is(fragmentPrepend, r) || r >= 0x1100 && r <= 0x115f || r >= 0xa960 && r <= 0xa97f
+}
+
+// checkFragmentGraphemes rejects text that could form one grapheme with text
+// outside the fragment, which a terminal would draw across the boundary and
+// cell-accurate hit testing could not split: text that, less the whitespace
+// renderers trim, starts with a character that joins the one before it or
+// ends with one that joins the one after it, and any regional indicator, as
+// two of them pair into a flag wherever they meet.
+func checkFragmentGraphemes(s string) error {
+	for _, r := range s {
+		if r >= 0x1f1e6 && r <= 0x1f1ff {
+			return fmt.Errorf("text contains regional indicator U+%04X", r)
+		}
+	}
+	s = strings.Trim(s, " \t\n\f\r")
+	if s == "" {
+		return nil
+	}
+	if r, _ := utf8.DecodeRuneInString(s); joinsBefore(r) {
+		return fmt.Errorf("text starts with U+%04X, which joins the character before it", r)
+	}
+	if r, _ := utf8.DecodeLastRuneInString(s); joinsAfter(r) {
+		return fmt.Errorf("text ends with U+%04X, which joins the character after it", r)
+	}
+	return nil
+}
+
 // parseMathFragment parses f into a <math> node tree. depth is the nesting
 // depth of the placeholder the fragment replaces, so the root counts as
 // depth+1. Elements outside the allowlist and malformed structure are errors,
@@ -186,6 +251,12 @@ func parseMathFragment(ctx context.Context, name string, f MathFragment, b *pars
 				if err := checkFragmentText(a.Val); err != nil {
 					return fail(fmt.Errorf("attribute %q of %q: %w", a.Key, t.Data, err))
 				}
+				if a.Key == "lquote" || a.Key == "rquote" {
+					// ms shows its quotes as text at the token's edges.
+					if err := checkFragmentGraphemes(a.Val); err != nil {
+						return fail(fmt.Errorf("attribute %q of %q: %w", a.Key, t.Data, err))
+					}
+				}
 				if a.Key == "id" {
 					if !validFragmentID(a.Val) {
 						return fail(fmt.Errorf("invalid id %q on %q", a.Val, t.Data))
@@ -222,6 +293,9 @@ func parseMathFragment(ctx context.Context, name string, f MathFragment, b *pars
 				continue
 			}
 			if err := checkFragmentText(t.Data); err != nil {
+				return fail(err)
+			}
+			if err := checkFragmentGraphemes(t.Data); err != nil {
 				return fail(err)
 			}
 			b.nodes++
