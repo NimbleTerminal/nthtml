@@ -682,9 +682,18 @@ func (t *TextIndex) Regions(start, end int) []image.Rectangle {
 		if !run.clip.Empty() {
 			rect = rect.Intersect(run.clip)
 		}
-		if !rect.Empty() {
-			regions = append(regions, rect)
+		if rect.Empty() {
+			continue
 		}
+		// Runs of one cluster (a cell-less run of fragment text and the
+		// run of its pad, say) give the same cells: each cell is given once.
+		if n := len(regions); n > 0 && rect.In(regions[n-1]) {
+			continue
+		} else if n > 0 && regions[n-1].In(rect) {
+			regions[n-1] = rect
+			continue
+		}
+		regions = append(regions, rect)
 	}
 	return regions
 }

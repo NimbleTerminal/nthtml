@@ -145,3 +145,33 @@ func TestTTYTextIndexIsSafeToCopyAndShare(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Regions gives each cell once: a cluster whose bytes span a cell-less run
+// of fragment text and the run of its pad is one rectangle, not two.
+func TestTTYRegionsHaveNoDuplicates(t *testing.T) {
+	p := ttyGraphemePage{body: `<p>x&#x1F1F8;e&#x301;{f0}*&#xFE0F;&#x20E3;1&#xFE0F;&#x20E3;</p>`, frags: frag0(`<math id="m"><mi id="i">g&#x308;x</mi><mtext id="t">&#x338;&#x1161;🇨🇦</mtext></math>`)}
+	for _, w := range []int{7, 12, 40} {
+		_, res := ttyGraphemeLayout(t, p, w)
+		idx := res.TextIndex()
+		for y, row := range ttyLineClusters(res, func(int, rune) string { return "" }) {
+			for _, c := range row {
+				regions := idx.Regions(c.start, c.end)
+				seen := map[image.Rectangle]bool{}
+				for _, r := range regions {
+					if seen[r] {
+						t.Errorf("width %d: Regions of %+q on line %d = %v repeats %v", w, c.text, y, regions, r)
+					}
+					seen[r] = true
+				}
+			}
+			all := idx.Regions(0, len(idx.Text))
+			seen := map[image.Rectangle]bool{}
+			for _, r := range all {
+				if seen[r] {
+					t.Errorf("width %d: Regions of all text repeats %v", w, r)
+				}
+				seen[r] = true
+			}
+		}
+	}
+}
