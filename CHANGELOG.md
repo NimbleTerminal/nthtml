@@ -181,11 +181,14 @@
   after a fragment element: they took a block's `SourceID` from its first
   identified text box, so `<h2>Equation PH</h2>` with a fragment
   `<mtext id="t">字</mtext>` became a heading "Equation 字" with SourceID
-  `f-t`. A box of fragment content now never supplies a block's `SourceID`;
-  the new `Box.Fragment` field names the fragment a box's content comes from
-  (empty for host boxes, the placeholder's and its `::before`/`::after`
-  content included). `Document.Blocks` already followed this rule; a test now
-  holds both exports to it across the same host contexts.
+  `f-t`. A box of fragment content now never supplies a fragment element's
+  id as a block's `SourceID`; it offers the host id in scope at its
+  placeholder, so `<p id="pp">PH</p>` stays a block named `pp`. The new
+  `Box.Fragment` field names the fragment a box's content comes from, set
+  from the node the box comes from under any host `display` (empty for host
+  boxes, the placeholder's and its `::before`/`::after` content included).
+  `Document.Blocks` already followed this rule; tests now hold both exports
+  to it across the same host contexts.
 - Typeset extraction (`ExtractTypeset`, `Blocks`) marks a fragment's text
   in a host block: the new `Span.Fragment` field names the fragment on every
   span of a formula's text, inline in headings, paragraphs, list items, table
@@ -194,7 +197,8 @@
   upright `mtext` in a paragraph had become one span "plain WORD prose"). A
   heading `<h2 id="h">Equation PH</h2>` still shows "Equation x" under
   SourceID `h`, but its spans now tell the host's "Equation" from the
-  fragment's "x". `nttypeset.Span` has no such field, so the `typeset`
+  fragment's "x". Host `::before`/`::after` content on an element inside a
+  fragment joins that element's span and is marked as the fragment's. `nttypeset.Span` has no such field, so the `typeset`
   package's output keeps the spans apart without the mark.
 - The viewer's focus ring on a fragment element no longer turns outward,
   painting a pixel outside the fragment's clip, when host CSS hides the

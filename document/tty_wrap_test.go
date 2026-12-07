@@ -570,3 +570,40 @@ func TestTTYWrapDropsStrandedPadWithItsLine(t *testing.T) {
 		}
 	}
 }
+
+// What CSS keeps whole stays whole, for fragment text as for host text: under
+// overflow-wrap: normal a word longer than the line, and under nowrap or pre
+// a whole line, is one line wider than the width; under overflow-wrap:
+// normal a word ends only at a space, so TTY layout does not break after a
+// hyphen there.
+func TestTTYKeepsWholeWhatCSSKeepsWhole(t *testing.T) {
+	word := strings.Repeat("W", 20)
+	for _, css := range []string{"overflow-wrap:normal", "white-space:nowrap", "white-space:pre"} {
+		host, err := parseWith(`<p style="`+css+`">`+word+`</p>`, nil, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		frag, err := parseWith(`<p style="`+css+`">`+ttyPlaceholder+`</p>`, goalFragments(`<math><mtext>`+word+`</mtext></math>`), Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hs, err := host.TTY(context.Background(), 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs, err := frag.TTY(context.Background(), 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hs != word || fs != word {
+			t.Errorf("%s at 12: host %q, fragment %q, want the 20-cell word on one line", css, hs, fs)
+		}
+	}
+	d, err := parseWith(`<p style="overflow-wrap:normal">aaaa-bbbb-cccc</p>`, nil, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := d.TTY(context.Background(), 5); err != nil || s != "aaaa-bbbb-cccc" {
+		t.Errorf("overflow-wrap:normal at 5: %q %v, want the hyphenated word whole", s, err)
+	}
+}

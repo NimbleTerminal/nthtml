@@ -271,3 +271,41 @@ func TestBoxFragmentFollowsTheNodeUnderAnyDisplay(t *testing.T) {
 		}
 	}
 }
+
+// Host ::before and ::after content on an element inside a fragment may be
+// marked as the fragment's (it joins the element's span, and its text box in
+// math layout), but fragment text is never left unmarked, and host text
+// outside the fragment never marked: the mark errs toward the fragment only.
+func TestHostGeneratedContentInFragmentErrsTowardTheFragment(t *testing.T) {
+	for _, css := range []string{"", "math{display:inline} math *{display:inline}"} {
+		page := `<style>mtext::before{content:"bef"} mtext::after{content:"aft"}` + css + `</style><p>Host <nthtml-fragment name="goal"></nthtml-fragment> tail</p>`
+		d, err := ParseWith(context.Background(), strings.NewReader(page), ParseOptions{Fragments: map[string]MathFragment{"goal": {MathML: `<math><mtext id="t">字</mtext></math>`, IDPrefix: "one-"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocks, err := d.Blocks(context.Background(), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := d.Render(context.Background(), Options{Width: 600})
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(kind, text, frag string) {
+			switch {
+			case strings.Contains(text, "字") && frag != "goal":
+				t.Errorf("%q: %s %q holding fragment text has Fragment %q", css, kind, text, frag)
+			case (strings.Contains(text, "Host") || strings.Contains(text, "tail")) && frag != "":
+				t.Errorf("%q: %s %q holding host text has Fragment %q", css, kind, text, frag)
+			}
+		}
+		for _, b := range blocks {
+			for _, sp := range b.Spans {
+				check("span", sp.Text, sp.Fragment)
+			}
+		}
+		for _, b := range r.Boxes {
+			check("box", b.Text, b.Fragment)
+		}
+	}
+}

@@ -356,8 +356,10 @@ func FromResult(r *document.Result) *nttypeset.Document {
 }
 
 // FromBoxes groups painted text boxes into reading-order paragraphs and spans
-// for consumption by an nttypeset.Engine. A block's SourceID is the first host
-// box's: a box of MathFragment content (Box.Fragment) never names a block.
+// for consumption by an nttypeset.Engine. A block's SourceID is that of its
+// first text box with one; a box of MathFragment content (Box.Fragment)
+// offers the host id in scope at its placeholder, never a fragment
+// element's.
 func FromBoxes(boxes []document.Box, links []document.Link) *nttypeset.Document {
 	hrefs := make(map[int]string, len(links))
 	for _, l := range links {
@@ -418,7 +420,13 @@ func FromBoxes(boxes []document.Box, links []document.Link) *nttypeset.Document 
 		curSourceID = ""
 	}
 
+	// hostSource is the SourceID of the last placeholder box: the host id in
+	// scope for the fragment content laid out after it.
+	hostSource := ""
 	for _, b := range boxes {
+		if b.Tag == "nthtml-fragment" && b.Fragment == "" {
+			hostSource = b.SourceID
+		}
 		if b.Tag == "hr" {
 			flush()
 			blocks = append(blocks, nttypeset.Block{
@@ -457,10 +465,15 @@ func FromBoxes(boxes []document.Box, links []document.Link) *nttypeset.Document 
 		if curSize == 0 && b.FontSize > 0 {
 			curSize = b.FontSize
 		}
-		// A fragment's box never names a block: the block may hold host
-		// text or be a host element's, which boxes do not tell apart.
-		if curSourceID == "" && b.SourceID != "" && b.Fragment == "" {
-			curSourceID = b.SourceID
+		// A fragment's box never names a block after a fragment element: it
+		// offers the host id in scope where its placeholder is, as host
+		// text there would.
+		id := b.SourceID
+		if b.Fragment != "" {
+			id = hostSource
+		}
+		if curSourceID == "" && id != "" {
+			curSourceID = id
 		}
 		var st nttypeset.Style
 		if b.Bold || lvl > 0 {

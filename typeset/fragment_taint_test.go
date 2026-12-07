@@ -90,3 +90,39 @@ func TestFragmentIDsNeverNameHostBlocksInEitherExport(t *testing.T) {
 		}
 	}
 }
+
+// A host element's own id is the host's: a block whose element is a host
+// element with an id keeps that id in both exports, even when all its text is
+// a formula's; only fragment ids are never promoted.
+func TestHostIDNamesItsFormulaOnlyBlockInEitherExport(t *testing.T) {
+	ctx := context.Background()
+	ph := `<nthtml-fragment name="goal"></nthtml-fragment>`
+	for _, css := range []string{"", "math{display:inline} math *{display:inline}"} {
+		for _, page := range []string{`<p id="pp">{f}</p>`, `<h2 id="pp">{f}</h2>`, `<p id="pp">{f} host</p>`, `<div id="pp"><p>{f}</p></div>`} {
+			for _, mathml := range []string{`<math><mtext id="t">字</mtext></math>`, `<math><mtext>字</mtext></math>`} {
+				label := page + " " + css + " " + mathml
+				d, err := document.ParseWith(ctx, strings.NewReader("<style>"+css+"</style>"+strings.ReplaceAll(page, "{f}", ph)), document.ParseOptions{
+					Fragments: map[string]document.MathFragment{"goal": {MathML: mathml, IDPrefix: "one-"}},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				blocks, err := d.Blocks(ctx, document.Options{Width: 600})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(blocks) != 1 || blocks[0].SourceID != "pp" && blocks[0].SectionID != "pp" {
+					t.Errorf("%s: Document.Blocks %+v, want one block of pp", label, blocks)
+				}
+				r, err := d.Render(ctx, document.Options{Width: 600})
+				if err != nil {
+					t.Fatal(err)
+				}
+				tb := FromResult(r).Blocks
+				if len(tb) != 1 || tb[0].SourceID != "pp" {
+					t.Errorf("%s: FromResult %+v, want one block with SourceID pp", label, tb)
+				}
+			}
+		}
+	}
+}

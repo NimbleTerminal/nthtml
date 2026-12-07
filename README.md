@@ -389,7 +389,10 @@ is confined to. A host that hit-tests `Result.Boxes` itself must intersect
 shows, taken from the node the box comes from whatever host CSS makes of the
 formula's layout (math, or inline, block, flex, grid or table boxes); it is
 empty for host boxes, the placeholder's own box and host `::before` and
-`::after` content on it included.
+`::after` content on it included. Host `::before` and `::after` content on an
+element inside a fragment is a host box of its own where the formula is laid
+out as HTML, but in math layout it is part of that element's text box, which
+names the fragment: the mark errs toward the fragment, never the reverse.
 
 The clip box is the placeholder's, not the formula's, so its padding is the room
 for glyph overhang. `document.FragmentDefaultPadding` is `"0.2em"`, applied by
@@ -533,8 +536,11 @@ TTY layout measures each line, for wrapping, table cells and hit testing, by
 whole clusters. A wrapped line is never wider than its width (a paragraph's, a
 list item's or a table cell's) unless it is one cluster wider than that width,
 or what CSS keeps whole: a word under `overflow-wrap: normal`, a line under
-`white-space: nowrap` or `pre`. Wrapping writes no empty line, and otherwise
-breaks a word longer than the line, hyphens included, between its clusters. So
+`white-space: nowrap` or `pre` (a 20-cell word stays one line at 12 columns,
+for fragment and host text alike; under `overflow-wrap: normal` a word ends
+only at a space, so `aaaa-bbbb-cccc` stays one 14-cell line at 5 columns).
+Wrapping writes no empty line, and otherwise breaks a word longer than the
+line, hyphens included, between its clusters. So
 fragment text such as `a-b-c` in a narrow table cell stays inside its column
 and never moves the divider or the next column. The markers TTY layout uses
 internally to track fragment text do not count against the 4 MiB output limit;
@@ -639,17 +645,22 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   `Span.Fragment` names the fragment (empty for host text), and host and
   fragment text are never merged into one span, so a host block's
   `SourceID` (a heading's `id`, say) never vouches for text that is not the
-  host's. A consumer that builds a label from a host block (an outline or
+  host's. The one exception errs the other way: host `::before` and `::after`
+  content on an element inside a fragment joins that element's span and is
+  marked as the fragment's. A consumer that builds a label from a host block (an outline or
   table of contents entry, say) should use the spans whose `Fragment` is
   empty. The `typeset` package's `nttypeset` output cannot carry the mark:
   `nttypeset.Span` (an external module) has no such field, so `Build` and
-  `BuildWithSources` keep the spans apart but not their provenance. A fragment ID never becomes the `SourceID` of a host
-  block (a heading, paragraph, list item or table cell) or of a section on one,
+  `BuildWithSources` keep the spans apart but not their provenance. A
+  fragment ID never becomes the `SourceID` of a host block (a heading,
+  paragraph, list item or table cell) or of a section on one,
   nor attaches to the next host block when a formula is empty.
   `typeset.FromResult` and `typeset.FromBoxes`, which group painted text boxes
-  into blocks, never take a block's `SourceID` from a box of fragment content
-  (`Box.Fragment`): a block holding only fragment text gets none. `<pre>` code
-  blocks leave fragment text and IDs out.
+  into blocks, never take a block's `SourceID` from a fragment element: a box
+  of fragment content (`Box.Fragment`) offers the host id in scope at its
+  placeholder instead, as host text there would, so `<p id="pp">PH</p>` is
+  still a block named `pp`. `<pre>` code blocks leave fragment text and IDs
+  out.
 - The result does not report that a host `max-width` or `max-height` cut a
   formula.
 
