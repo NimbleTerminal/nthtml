@@ -375,7 +375,10 @@ regions over host chrome. The viewer's focus ring on a fragment element
 (`Model.FocusSource`, `ShowFocusSource`) is drawn just inside the element's
 clipped bounds, not a pixel outside them as for host elements, so it paints
 nothing outside the placeholder either, in raster, Kitty and host-painted
-output. Fragment text owns only its own offsets in a
+output. Whether an element is a fragment's is read from the rendered result
+the bounds come from (`Box.Fragment`), so host CSS that hides the element at
+the width the page was parsed at but shows it at the render width does not
+turn its ring outward. Fragment text owns only its own offsets in a
 `TextIndex`: `TextIndex.SourceAt`, and so `Model.SelectedSourceID` and
 `Model.ActiveSourceID`, never report a fragment ID for host text beside it,
 even host text with no ID of its own.

@@ -152,9 +152,15 @@ func TestFocusSourceInsideFragmentStaysInPlaceholder(t *testing.T) {
 // Kitty picture of 10x20 cells shows it at one pixel per terminal pixel.
 func focusClipPage(t *testing.T, noImage bool) (*document.Result, image.Rectangle) {
 	t.Helper()
+	return focusClipPageCSS(t, noImage, "")
+}
+
+// focusClipPageCSS is focusClipPage with more host CSS.
+func focusClipPageCSS(t *testing.T, noImage bool, css string) (*document.Result, image.Rectangle) {
+	t.Helper()
 	ctx := context.Background()
 	render := func(spacer int) *document.Result {
-		d, err := document.ParseWith(ctx, strings.NewReader(fmt.Sprintf(`<style>nthtml-fragment{width:40px;padding:0}</style><p>verified <nthtml-fragment name="goal"> after</p><div style="height:%dpx"></div>`, spacer)), document.ParseOptions{
+		d, err := document.ParseWith(ctx, strings.NewReader(fmt.Sprintf(`<style>nthtml-fragment{width:40px;padding:0}%s</style><p>verified <nthtml-fragment name="goal"> after</p><div style="height:%dpx"></div>`, css, spacer)), document.ParseOptions{
 			Fragments: map[string]document.MathFragment{"goal": {MathML: `<math><mi id="s">SPOOFSPOOFSPOOF</mi></math>`, IDPrefix: "g1-"}},
 		})
 		if err != nil {
@@ -431,5 +437,34 @@ func TestFocusSourceUsesTheActiveLayoutsResult(t *testing.T) {
 		if got := !m.sourceFocusBounds.Empty(); got != c.ring {
 			t.Errorf("%v to %v: focus on %q has pixel bounds %v", c.from, c.to, c.id, m.sourceFocusBounds)
 		}
+	}
+}
+
+// The ring on a fragment element is drawn inward whatever the parsed
+// document's own cascade says: an element host CSS hides at the width the
+// document was parsed at (800 pixels) but shows at the width it is rendered
+// at is still known to be the fragment's, and its ring paints nothing outside
+// the clip.
+func TestFocusRingInsideFragmentAtAnotherWidthPaintsNothingOutsideClip(t *testing.T) {
+	same := func(p image.Point) image.Point { return p }
+	for _, css := range []string{
+		`@media (min-width: 500px) { #g1-s { display: none } }`,
+		`@media (min-width: 500px) { nthtml-fragment { display: none } }`,
+	} {
+		r, clip := focusClipPageCSS(t, false, css)
+		m := New(r)
+		m.SetSize(30, 10)
+		plain := m.focusOverlayImage()
+		if _, ok := m.ShowFocusSource("g1-s"); !ok {
+			t.Fatalf("%s: g1-s not focusable", css)
+		}
+		focused := m.focusOverlayImage()
+		if n, p := focusChangedOutside(focused, plain, clip, same); n > 0 {
+			t.Errorf("%s: focus ring changed %d pixels outside the clip %v, first %v", css, n, clip, p)
+		}
+		if n, _ := focusChangedOutside(focused, plain, image.Rectangle{}, same); n == 0 {
+			t.Errorf("%s: no focus ring painted at all", css)
+		}
+		m.Close()
 	}
 }

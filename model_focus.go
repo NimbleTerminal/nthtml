@@ -1,7 +1,6 @@
 package nthtml
 
 import (
-	"context"
 	"image"
 	"strings"
 
@@ -128,23 +127,26 @@ func (m *Model) clearSourceFocus() {
 	m.sourceFocusInward = false
 }
 
-// fragmentSource reports whether id names an element inside a MathFragment.
+// fragmentSource reports whether id names an element inside a MathFragment,
+// read from the rendered result the focus bounds come from: the element's own
+// box (the one carrying its anchor) says whose content it is (Box.Fragment).
+// The parsed Document's cascade is not consulted: it is the one at the width
+// the page was parsed at, where host CSS may hide an element that the render
+// width shows. An element with no anchored box is a fragment's when any box
+// attributed to it is.
 func (m *Model) fragmentSource(id string) bool {
-	d := m.result.Document()
-	if d == nil {
-		return false
-	}
-	scopes, err := d.Sources(context.Background())
-	if err != nil {
+	if m.result == nil {
 		return false
 	}
 	id = strings.TrimPrefix(id, "#")
-	for _, s := range scopes {
-		if s.ID == id {
-			return s.Fragment != ""
+	attributed := false
+	for _, b := range m.result.Boxes {
+		if b.Anchor == id {
+			return b.Fragment != ""
 		}
+		attributed = attributed || b.SourceID == id && b.Fragment != ""
 	}
-	return false
+	return attributed
 }
 
 // Both focus owners feed the same raster overlay; link regions retain their

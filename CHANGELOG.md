@@ -196,6 +196,13 @@
   SourceID `h`, but its spans now tell the host's "Equation" from the
   fragment's "x". `nttypeset.Span` has no such field, so the `typeset`
   package's output keeps the spans apart without the mark.
+- The viewer's focus ring on a fragment element no longer turns outward,
+  painting a pixel outside the fragment's clip, when host CSS hides the
+  element at the width the page was parsed at (800 pixels) but shows it at
+  the render width (`@media (min-width: 500px) { #g1-s { display: none } }`
+  rendered at 300 pixels changed 106 pixels outside the clip). Whether the
+  focused element is a fragment's is now read from the rendered result's own
+  boxes (`Box.Fragment`), not from the parsed document's cascade.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later
