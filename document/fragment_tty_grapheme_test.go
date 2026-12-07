@@ -1241,3 +1241,31 @@ func TestFragmentTTYLeadingInvisibleOperatorNeedsNoPad(t *testing.T) {
 		}
 	}
 }
+
+// A host block whose text occupies no cell (only a combining or prepended
+// mark) is dropped, as an empty block is, rather than put on the line beside
+// it, where it would join a fragment's first or last character. Its anchor
+// keeps its place.
+func TestTTYCellLessHostBlockJoinsNothing(t *testing.T) {
+	for _, c := range []struct {
+		page ttyGraphemePage
+		mark rune
+	}{
+		{ttyGraphemePage{body: `<ul><li>{f0}</li></ul><p>&#x301;</p>`, frags: frag0(`<math id="m"><mi>X</mi></math>`)}, 0x301},
+		{ttyGraphemePage{body: `{f0}<p>&#x301;</p>`, frags: frag0(`<math id="m"><mfrac><mi>X</mi><mi>Y</mi></mfrac></math>`), block: []bool{true}}, 0x301},
+		{ttyGraphemePage{body: `<p> &#x600;</p>{f0}<p>tail</p>`, frags: frag0(`<math id="m"><mi>X</mi></math>`), block: []bool{true}}, 0x600},
+		{ttyGraphemePage{body: `<table><tr><td>{f0}</td></tr></table><p id="mk">&#x301;</p><p>after</p>`, frags: frag0(`<math id="m"><mi>X</mi></math>`)}, 0x301},
+	} {
+		for _, w := range []int{6, 40} {
+			res := checkTTYPage(t, fmt.Sprintf("%s/%d", c.page.body, w), c.page, w)
+			if strings.ContainsRune(res.Text, c.mark) {
+				t.Errorf("%s at %d: the cell-less block's U+%04X is kept: %q", c.page.body, w, c.mark, res.Text)
+			}
+			if strings.Contains(c.page.body, `id="mk"`) {
+				if _, ok := res.Anchors["mk"]; !ok {
+					t.Errorf("%s at %d: the cell-less block's anchor is lost", c.page.body, w)
+				}
+			}
+		}
+	}
+}

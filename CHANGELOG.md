@@ -90,9 +90,7 @@
   `ansi.StringWidth`, a fragment's characters, or where a line breaks, never
   put fragment text in one cluster of a final line with text beside it (host
   text or another fragment's), and no fragment cluster begins with a
-  character that joins the one before it. (A host block with no cells of its
-  own, which TTY layout puts at the end of the line before it, can still join
-  a fragment's last character there.) Joins are decided
+  character that joins the one before it. Joins are decided
   with that segmentation on the text as written, the start and end of a line
   counting as a space. Where fragment text would join its neighbour, where it
   starts with a character that occupies no cell, and before any cluster of
@@ -217,6 +215,12 @@
   fragment moved (painting over host content), a TTY resize kept focus on an
   element that was no longer laid out, and a background reflow of
   `SetHTMLSource` content cleared source focus.
+- A block, or a line of one, whose text has no cells at all (a paragraph
+  holding only `&#x301;` or ` &#x600;`) is dropped from TTY output, as an
+  empty block is, keeping its anchors. It was put at the end of the line
+  before it or the start of the line after, so a host mark after a list item
+  or display formula ending in fragment text joined the fragment's character
+  (`• X́`). Pages without such blocks are unchanged.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

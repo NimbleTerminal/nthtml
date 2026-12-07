@@ -36,6 +36,14 @@ func (f *ttyFlow) append(s string) error {
 	}
 	f.markers += m
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") {
+		// A block whose text occupies no cell (only marks) is dropped, as an
+		// empty block is: put on the line before or after it, its marks would
+		// join that line's text, a fragment's included. Its escape sequences
+		// (anchors, styles) are kept, on that line as before.
+		if s = ttyEscapesOnly(s); s == "" {
+			return nil
+		}
+		n = len(s) - m
 		if f.bytes+n > maxTTYBytes {
 			return ttyLimitAt("TTY output", s, maxTTYBytes-f.bytes)
 		}
@@ -61,6 +69,23 @@ func (f *ttyFlow) append(s string) error {
 	f.parts = append(f.parts, s)
 	f.bytes += n + overhead
 	return nil
+}
+
+// ttyEscapesOnly returns the escape sequences of s, without its text.
+func ttyEscapesOnly(s string) string {
+	if !strings.Contains(s, "\x1b") {
+		return ""
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if k := ttyEscapeLen(s[i:]); k > 0 {
+			b.WriteString(s[i : i+k])
+			i += k
+			continue
+		}
+		i++
+	}
+	return b.String()
 }
 
 func (f *ttyFlow) joined() string {
@@ -464,6 +489,10 @@ func normalizeTTY(text string) string {
 			continue
 		}
 		if ansi.StringWidth(line) == 0 {
+			// A line whose text occupies no cell (a block of marks) is
+			// dropped, as an empty block is; its escape sequences (anchors,
+			// styles) go on the line beside it, as before.
+			line = ttyEscapesOnly(line)
 			if lastVisible >= 0 {
 				lines[lastVisible] += line
 			} else {

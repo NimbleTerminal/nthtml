@@ -478,8 +478,7 @@ no fragment cluster begins with a character that joins the one before it; and
 the cells hit testing gives a fragment element are those of its own clusters
 and the separators beside them (below). So `verified` followed by a fragment
 starting with U+0338 COMBINING LONG SOLIDUS OVERLAY does not strike through
-the host's `d`. The one exception is host-made, described at the end of this
-section.
+the host's `d`.
 
 Joins are decided with that segmentation on the text as written, at every
 place fragment text meets other text, the start and end of a line counting as
@@ -559,11 +558,11 @@ mark (which the model measures as no cells), and then shows the rest of that
 line shifted from the cells hit testing uses. A terminal whose Unicode tables
 are older than Unicode 17 can join or split characters differently.
 
-The exception made by the host: a host block whose text has no cells at all
-(a paragraph holding only a combining mark, say) is put at the end of the
-line before it, as TTY layout always has done. When that line ends with
-fragment text, the host's mark joins the fragment's last character. Only the
-host page's own markup can do this.
+A block, or a line of one, whose text has no cells at all (a paragraph
+holding only a combining or prepended mark, say) is dropped from TTY output,
+as an empty block is; its anchors keep their place. (TTY layout used to put
+it at the end of the line before it, or the start of the line after it,
+where a host mark could join a fragment's last or first character.)
 
 ### Viewer
 
