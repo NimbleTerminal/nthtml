@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -49,13 +50,32 @@ type SourceScope struct {
 // With Cells (TTY layout), text maps to cells by whole grapheme cluster, as
 // TTY layout measures it: a hit returns a whole cluster, Range widens a range
 // to whole clusters, and Regions covers whole clusters' cells. Reading an
-// index never changes it: a TextIndex may be copied, and shared by concurrent
-// readers.
+// index never changes what it answers: a TextIndex may be copied, and shared
+// by concurrent readers. Its fields must not be changed once it is built.
 type TextIndex struct {
 	Text  string
 	Runs  []TextRun
 	Cells bool
+	// cells holds the cluster map of the lines of a TTY index read so far,
+	// shared by copies; nil for an index built by hand, whose lines are
+	// segmented on each read.
+	cells *cellMap
 }
+
+// cellMap is the per-line cluster map of a TTY TextIndex, built as lines are
+// read: line starts once, each line's clusters on first reading. It bounds
+// the clusters it keeps.
+type cellMap struct {
+	once     sync.Once
+	starts   []int // offset of each line in Text
+	mu       sync.Mutex
+	lines    map[int][]cellCluster // by line start
+	clusters int                   // clusters held in lines
+}
+
+// maxCachedClusters bounds the clusters a cellMap keeps; past it the map
+// starts over.
+const maxCachedClusters = 1 << 20
 
 // cellCluster is a grapheme cluster of a line of a TTY TextIndex: its bytes
 // in Text and its cells on the line.
@@ -64,14 +84,37 @@ type cellCluster struct{ start, end, col, width int }
 // lineStart returns the offset in t.Text of the line holding byte off.
 func (t *TextIndex) lineStart(off int) int {
 	off = max(0, min(len(t.Text), off))
+	if c := t.cells; c != nil {
+		c.once.Do(func() {
+			c.starts = append(c.starts, 0)
+			for i := 0; i < len(t.Text); {
+				j := strings.IndexByte(t.Text[i:], '\n')
+				if j < 0 {
+					break
+				}
+				i += j + 1
+				c.starts = append(c.starts, i)
+			}
+		})
+		return c.starts[sort.Search(len(c.starts), func(i int) bool { return c.starts[i] > off })-1]
+	}
 	return strings.LastIndexByte(t.Text[:off], '\n') + 1
 }
 
 // lineClusters returns the grapheme clusters of the line of t.Text holding
-// byte off, with their columns, measured as TTY layout measures them. Each
-// call segments the line afresh.
+// byte off, with their columns, measured as TTY layout measures them. The
+// returned slice is shared and must not be changed.
 func (t *TextIndex) lineClusters(off int) []cellCluster {
 	start := t.lineStart(off)
+	c := t.cells
+	if c != nil {
+		c.mu.Lock()
+		cs, ok := c.lines[start]
+		c.mu.Unlock()
+		if ok {
+			return cs
+		}
+	}
 	end := strings.IndexByte(t.Text[start:], '\n')
 	if end < 0 {
 		end = len(t.Text)
@@ -84,6 +127,15 @@ func (t *TextIndex) lineClusters(off int) []cellCluster {
 		w := ttyClusterWidth(g.Value())
 		out = append(out, cellCluster{start + g.Start(), start + g.End(), col, w})
 		col += w
+	}
+	if c != nil {
+		c.mu.Lock()
+		if c.lines == nil || c.clusters+len(out) > maxCachedClusters {
+			c.lines, c.clusters = map[int][]cellCluster{}, 0
+		}
+		c.lines[start] = out
+		c.clusters += len(out)
+		c.mu.Unlock()
 	}
 	return out
 }
@@ -497,7 +549,7 @@ func measureRunCharX(l *layout, b Box, clean string, bounds image.Rectangle) []i
 }
 
 func (r *TTYResult) TextIndex() *TextIndex {
-	out := &TextIndex{Cells: true}
+	out := &TextIndex{Cells: true, cells: &cellMap{}}
 	if r == nil {
 		return out
 	}
@@ -726,8 +778,9 @@ func (t *TextIndex) Hit(area image.Rectangle) (Match, bool) {
 		// The first cluster of the run with a cell at or after the area,
 		// whole.
 		cs := t.lineClusters(run.Start)
-		for i := clusterAt(cs, run.Start); i < len(cs) && cs[i].start < run.End; i++ {
-			if c := cs[i]; c.width > 0 && c.col+c.width > area.Min.X {
+		i := max(clusterAt(cs, run.Start), sort.Search(len(cs), func(i int) bool { return cs[i].col+cs[i].width > area.Min.X }))
+		for ; i < len(cs) && cs[i].start < run.End; i++ {
+			if c := cs[i]; c.width > 0 {
 				return Match{c.start, c.end}, true
 			}
 		}

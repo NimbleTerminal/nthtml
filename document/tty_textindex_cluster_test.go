@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // TTY selection, search highlights and copy map text to cells as TTY layout
@@ -172,6 +173,67 @@ func TestTTYRegionsHaveNoDuplicates(t *testing.T) {
 				}
 				seen[r] = true
 			}
+		}
+	}
+}
+
+// longLineIndex is the TTY TextIndex of a nowrap line of about 750 KB holding
+// "zz" 50 times, and the 50 matches of a search for it.
+func longLineIndex(t testing.TB) (*TextIndex, []Match) {
+	var b strings.Builder
+	b.WriteString(`<p style="white-space:nowrap">`)
+	for i := 0; i < 50; i++ {
+		b.WriteString(strings.Repeat("word ", 3000))
+		b.WriteString("zz ")
+	}
+	b.WriteString(`</p>`)
+	d, err := parseWith(b.String(), nil, Limits{Bytes: 4 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.TTYLayout(context.Background(), 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := res.TextIndex()
+	matches := idx.Search("zz")
+	if len(matches) != 50 {
+		t.Fatalf("%d matches", len(matches))
+	}
+	return idx, matches
+}
+
+// Reading a TTY TextIndex segments each line once, not once per call: on a
+// 750 KB line, the regions of 49 more search matches, and 49 more hits and
+// ranges, cost far less than the first one, which segments the line.
+func TestTTYTextIndexSegmentsALineOnce(t *testing.T) {
+	idx, matches := longLineIndex(t)
+	start := time.Now()
+	idx.Regions(matches[0].Start, matches[0].End)
+	first := time.Since(start)
+	start = time.Now()
+	for _, m := range matches[1:] {
+		idx.Regions(m.Start, m.End)
+		idx.Hit(image.Rect(10, 0, 11, 1))
+		idx.Range(m.Start+1, m.End)
+	}
+	rest := time.Since(start)
+	t.Logf("first Regions %v, then 49 Regions, Hits and Ranges %v", first, rest)
+	if rest > 5*first+5*time.Millisecond {
+		t.Errorf("49 more reads took %v, the first %v", rest, first)
+	}
+	c := *idx
+	if got := c.Regions(matches[3].Start, matches[3].End); len(got) != 1 {
+		t.Errorf("a copy's Regions = %v", got)
+	}
+}
+
+func BenchmarkTTYTextIndexRegionsLongLine(b *testing.B) {
+	idx, matches := longLineIndex(b)
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		for _, m := range matches {
+			idx.Regions(m.Start, m.End)
 		}
 	}
 }
