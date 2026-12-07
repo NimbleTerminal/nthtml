@@ -1083,7 +1083,7 @@ func TestFragmentTTYKeepsInvisibleOperators(t *testing.T) {
 func TestFragmentTTYInvisibleOperatorsStayOffHostCells(t *testing.T) {
 	cases := []ttyGraphemePage{
 		{body: `<p>verified{f0}</p>`, frags: frag0(`<math id="m"><mtext>&#x2062;&#x338;SPOOF</mtext></math>`)},
-		{body: `<p>A{f0}A</p>`, frags: frag0(`<math id="m"><mi>x</mi><mtext>&#x2062;</mtext><mi>&#x338;y</mi></math>`)},
+		{body: `<p>A{f0}A</p>`, frags: frag0(`<math id="m"><mi>x</mi><mtext id="o">&#x2062;</mtext><mi>&#x338;y</mi></math>`)},
 		{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>aaaa&#x2062;&#x338;bbbb&#x2061;cccc dddd &#x2063;eeee&#x2064;</mtext></math>`)},
 		{body: `<table><tr><td>HOST</td><td>{f0}</td></tr></table>`, frags: frag0(`<math id="m"><mtext>SPOO&#x2062;&#x338;FFFFFFF</mtext></math>`)},
 		{body: `<p style="white-space:pre-wrap">{f0} x</p>`, frags: frag0(`<math id="m"><mtext>ab &#x2062;cd&#x2062;&#x2062;ef</mtext></math>`)},
@@ -1095,6 +1095,79 @@ func TestFragmentTTYInvisibleOperatorsStayOffHostCells(t *testing.T) {
 			if !strings.ContainsAny(res.Text, "⁡⁢⁣⁤") {
 				t.Errorf("%s at %d: operators dropped: %q", p.body, w, res.Text)
 			}
+		}
+	}
+}
+
+// A fragment element that owns no cell in the terminal (no text, or only an
+// invisible operator) has no position there: AnchorBounds and Fragment report
+// it not found, and Anchors and AnchorRects leave it out, so nothing places
+// it on the cell of the text beside it. Its fragment's other elements, and
+// host elements with no text, keep theirs.
+func TestFragmentTTYCellLessElementHasNoPosition(t *testing.T) {
+	for _, c := range []struct {
+		page        ttyGraphemePage
+		none, found []string
+	}{
+		{ttyGraphemePage{body: `<p>A{f0}B</p>`, frags: frag0(`<math id="m"><mtext id="t"></mtext></math>`)}, []string{"f0-t", "f0-m"}, nil},
+		{ttyGraphemePage{body: `<p>A{f0}B</p>`, frags: frag0(`<math id="m"><mi>x</mi><mtext id="t"></mtext><mi>y</mi></math>`)}, []string{"f0-t"}, []string{"f0-m"}},
+		{ttyGraphemePage{body: `<p>A{f0}A</p>`, frags: frag0(`<math id="m"><mi>x</mi><mtext id="o">&#x2062;</mtext><mi>&#x338;y</mi></math>`)}, []string{"f0-o"}, []string{"f0-m"}},
+		{ttyGraphemePage{body: `<table><tr><td>A{f0}B</td><td>C</td></tr></table>`, frags: frag0(`<math id="m"><mrow id="e"></mrow><mi>z</mi></math>`)}, []string{"f0-e"}, []string{"f0-m"}},
+		{ttyGraphemePage{body: `<p>A<span id="h"></span>{f0}B</p>`, frags: frag0(`<math id="m"><mi>x</mi></math>`)}, nil, []string{"h", "f0-m"}},
+	} {
+		for _, w := range []int{4, 40} {
+			_, res := ttyGraphemeLayout(t, c.page, w)
+			for _, id := range c.none {
+				if b, ok := res.AnchorBounds(id); ok {
+					t.Errorf("%s at %d: AnchorBounds(%q) = %v in %q", c.page.body, w, id, b, res.Text)
+				}
+				if p, ok := res.Fragment("#" + id); ok {
+					t.Errorf("%s at %d: Fragment(#%s) = %v", c.page.body, w, id, p)
+				}
+				if _, ok := res.Anchors[id]; ok {
+					t.Errorf("%s at %d: Anchors holds %q", c.page.body, w, id)
+				}
+				if r, ok := res.AnchorRects[id]; ok {
+					t.Errorf("%s at %d: AnchorRects[%q] = %v", c.page.body, w, id, r)
+				}
+			}
+			for _, id := range c.found {
+				if _, ok := res.AnchorBounds(id); !ok {
+					t.Errorf("%s at %d: AnchorBounds(%q) not found", c.page.body, w, id)
+				}
+			}
+		}
+	}
+}
+
+// In pixel layout an element of a fragment with no area is placed only inside
+// its placeholder's clip, whatever mpadded or mspace does to it: its
+// AnchorBounds, when found, never reaches a host pixel.
+func TestFragmentEmptyElementPixelBoundsStayInPlaceholder(t *testing.T) {
+	for _, m := range []string{
+		`<math><mtext id="t"></mtext></math>`,
+		`<math><mi>x</mi><mtext id="t"></mtext><mi>y</mi></math>`,
+		`<math><mpadded lspace="-80px"><mtext id="t"></mtext></mpadded><mi>x</mi></math>`,
+		`<math><mpadded voffset="60px"><mspace id="t" width="0"/></mpadded><mi>x</mi></math>`,
+		`<math><mpadded voffset="-60px" lspace="200px"><mrow id="t"></mrow></mpadded><mi>x</mi></math>`,
+		`<math><mspace id="t" width="-80px"/><mi>x</mi></math>`,
+	} {
+		d, err := parseWith(`<p>AAAAAAAAAAAAAAAAAA<nthtml-fragment name="goal"></nthtml-fragment>BBBBBBBBBBBB</p>`, goalFragments(m), Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := d.Render(context.Background(), Options{Width: 600})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var clip image.Rectangle
+		for _, b := range r.Boxes {
+			if b.strictClip {
+				clip = b.Clip
+			}
+		}
+		if b, ok := r.AnchorBounds("g1-t"); ok && !b.In(clip) {
+			t.Errorf("%s: AnchorBounds(g1-t) = %v outside the placeholder clip %v", m, b, clip)
 		}
 	}
 }

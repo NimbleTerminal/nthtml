@@ -43,6 +43,9 @@ type TextSpan struct {
 	Bounds             image.Rectangle
 }
 type TTYResult struct {
+	// Anchors holds where each anchor's text starts. An element inside a
+	// MathFragment that owns no cell (no text, or only an invisible
+	// operator) has none, here or in AnchorRects.
 	Anchors map[string]image.Point
 	// AnchorRects holds, for each anchor, the full-width rows its text spans.
 	// AnchorBounds is cell-accurate for elements inside a MathFragment.
@@ -401,6 +404,14 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 	for name, sy := range startY {
 		if _, exists := result.AnchorRects[name]; !exists {
 			result.AnchorRects[name] = image.Rect(0, sy, clampedW, max(sy+1, y+1))
+		}
+	}
+	// A fragment element that owns no cell has no position: its anchor would
+	// be a cell of the text beside it.
+	for name := range fragIDs {
+		if result.fragBounds[name].Empty() {
+			delete(result.Anchors, name)
+			delete(result.AnchorRects, name)
 		}
 	}
 	result.Text = text.String()

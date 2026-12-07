@@ -34,6 +34,15 @@ func (m *Model) setSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
 	if m.result == nil {
 		return nil, false
 	}
+	// In the terminal an element inside a MathFragment that owns no cell is
+	// no focus target.
+	if m.mode == LayoutTTY && m.ttyResult != nil {
+		if _, frag := m.ttyResult.AnchorRanges(id); frag {
+			if _, ok := m.ttyResult.AnchorBounds(id); !ok {
+				return nil, false
+			}
+		}
+	}
 	var bounds image.Rectangle
 	for _, b := range m.result.Boxes {
 		if b.Anchor == id || b.SourceID == id {

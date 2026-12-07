@@ -161,6 +161,14 @@
   inside a cluster to the cluster, and `Regions` gives a range's clusters'
   cells. A hit on a fragment's separator cell selects only that fragment's
   text. Typeset selection is unchanged.
+- A fragment element that owns no TTY cell (an empty `mtext`, an `mspace`,
+  only an invisible operator) no longer gets the cell of the host text after
+  it as its position: `TTYResult.AnchorBounds` and `TTYResult.Fragment` no
+  longer find it, `Anchors` and `AnchorRects` leave it out, and in TTY mode
+  `NavigateSource`, `NavigateFragment`, `FocusSource` and `ShowFocusSource`
+  return false and move nothing. Host elements keep their positions. In pixel
+  layout such an element was already placed only inside its placeholder's
+  clip.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

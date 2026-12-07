@@ -314,6 +314,8 @@ func (r *TTYResult) Fragment(href string) (image.Point, bool) {
 }
 
 // AnchorBounds returns the terminal-cell bounding box for id (or #fragment).
+// An element inside a MathFragment is bounded by the cells of its own text,
+// and one that owns no cell is not found.
 func (r *TTYResult) AnchorBounds(idOrHref string) (image.Rectangle, bool) {
 	if r == nil {
 		return image.Rectangle{}, false
@@ -329,12 +331,10 @@ func (r *TTYResult) AnchorBounds(idOrHref string) (image.Rectangle, bool) {
 	}
 	if r.fragIDs[name] {
 		// An element inside a MathFragment is bounded by the cells of its own
-		// text, never by the rows it shares with host text.
+		// text, never by the rows it shares with host text; one that owns no
+		// cell has no bounds.
 		if rect, exists := r.fragBounds[name]; exists && !rect.Empty() {
 			return rect, true
-		}
-		if p, exists := r.Anchors[name]; exists {
-			return image.Rect(p.X, p.Y, p.X+1, p.Y+1), true
 		}
 		return image.Rectangle{}, false
 	}

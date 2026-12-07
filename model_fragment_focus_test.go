@@ -283,3 +283,61 @@ func TestFocusRingInsideFragmentPaintsNothingOutsideClip(t *testing.T) {
 		}
 	})
 }
+
+// In the terminal, a fragment element that owns no cell (no text, an
+// invisible operator only, an mspace) is no navigation or focus target:
+// NavigateSource, NavigateFragment, FocusSource and ShowFocusSource return
+// false and move nothing, where its anchor would have put it on the host cell
+// after it.
+func TestFragmentTTYCellLessElementIsNoTarget(t *testing.T) {
+	ctx := context.Background()
+	page := strings.Repeat("<p>host line</p>", 30) + `<p>A<nthtml-fragment name="goal">B</p>` + strings.Repeat("<p>host line</p>", 30)
+	for _, mathml := range []string{
+		`<math><mi id="x">x</mi><mtext id="t"></mtext></math>`,
+		`<math><mi id="x">x</mi><mtext id="t">&#x2062;</mtext><mi>y</mi></math>`,
+		`<math><mi id="x">x</mi><mspace id="t" width="2em"/><mi>y</mi></math>`,
+		`<math><mi id="x">x</mi><mspace id="t" width="2em" height="1em" depth="0.5em"/><mi>y</mi></math>`,
+	} {
+		d, err := document.ParseWith(ctx, strings.NewReader(page), document.ParseOptions{
+			Fragments: map[string]document.MathFragment{"goal": {MathML: mathml, IDPrefix: "g1-"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := d.Render(ctx, document.Options{Width: 400})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := New(r)
+		m.SetSize(40, 6)
+		m.SetLayoutMode(LayoutTTY)
+		for y, line := range strings.Split(m.ttyResult.Text, "\n") {
+			for x := range len(line) + 2 {
+				if id, _ := m.ttyResult.SourceAt(image.Pt(x, y)); id == "g1-t" {
+					t.Fatalf("%s: cell (%d,%d) is g1-t's", mathml, x, y)
+				}
+			}
+		}
+		if _, ok := m.FocusSource("g1-x"); !ok {
+			t.Fatalf("%s: FocusSource(g1-x) failed", mathml)
+		}
+		m.ttyTop = 0
+		m.scrollTTY(0)
+		top, lines := m.ttyTop, strings.Join(m.ttyLines, "\n")
+		for name, call := range map[string]func() bool{
+			"NavigateSource":    func() bool { _, ok := m.NavigateSource("g1-t"); return ok },
+			"NavigateSource(#)": func() bool { _, ok := m.NavigateSource("#g1-t"); return ok },
+			"NavigateFragment":  func() bool { _, ok := m.NavigateFragment("#g1-t"); return ok },
+			"FocusSource":       func() bool { _, ok := m.FocusSource("g1-t"); return ok },
+			"ShowFocusSource":   func() bool { _, ok := m.ShowFocusSource("g1-t"); return ok },
+		} {
+			if call() {
+				t.Errorf("%s: %s(g1-t) = true for an element with no cell", mathml, name)
+			}
+			if m.ttyTop != top || m.focusSourceID != "g1-x" || strings.Join(m.ttyLines, "\n") != lines {
+				t.Errorf("%s: %s(g1-t) moved the view to %d or focus to %q", mathml, name, m.ttyTop, m.focusSourceID)
+			}
+		}
+		m.Close()
+	}
+}

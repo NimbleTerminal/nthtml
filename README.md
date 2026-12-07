@@ -426,7 +426,14 @@ a fragment ID only on the cells of that element's own text, wherever it sits on
 the line, and host text on the same line resolves to host elements.
 `TTYResult.AnchorBounds` of a fragment ID bounds those cells,
 `TTYResult.AnchorRanges` returns their byte ranges in `Text`, and TTY focus
-(`Model.FocusSource`, `ShowFocusSource`) highlights only them. That holds in a
+(`Model.FocusSource`, `ShowFocusSource`) highlights only them. A fragment
+element that owns no cell (no text, an `mspace`, or only an invisible
+operator) has no position in the terminal: `AnchorBounds` and `Fragment` do
+not find it, `Anchors` and `AnchorRects` leave it out, and in TTY mode
+`NavigateSource`, `NavigateFragment`, `FocusSource` and `ShowFocusSource`
+return false and move nothing. (In pixel layout such an element is placed
+only inside its placeholder's clip, so its one-pixel `AnchorBounds` never
+reaches a host pixel.) That holds in a
 table too, where a line is made of every cell's line side by side: a fragment
 element that wraps inside its cell owns no cell of another column and none of
 the rules between them. `TTYResult.AnchorRects` keeps its meaning, the
