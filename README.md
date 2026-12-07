@@ -265,7 +265,9 @@ result, err := doc.Render(ctx, document.Options{Width: 800})
   `Options.HoverSource` with a namespaced ID drives `:hover` inside a fragment.
   The reverse does not hold: a host `:has()` treats a placeholder as a leaf, so
   fragment content never decides whether it matches a host element (the
-  placeholder included) and costs it none of its 64 steps.
+  placeholder included) and costs it none of its 64 steps. A host colour rule
+  that matches only fragment elements paints them but does not count as the
+  page having colours of its own, so `Options.Colors` still applies to the page.
 - Its IDs are namespaced, and the namespaced ID is the one used everywhere: host
   CSS, `Sources`, `SourceAt`, `AnchorBounds`, `Model.SourceAtCell`,
   `Model.ShowFocusSource`, `Model.NavigateSource` and `Options.HoverSource`.
@@ -807,7 +809,10 @@ high-density screens. Paint at scale 1 draws exactly what `Render` puts in
 concurrently. `Options.FontFamilies` (`Default`, `Serif`, `SansSerif`,
 `Monospace`) lets a reader map generic or unspecified font families, and
 `Options.Colors` (`Background`, `Text`, `Link`) supplies fallback theme colors
-when a page sets neither text nor background colors of its own.
+when a page sets neither text nor background colors of its own. Colors that
+host CSS gives only to elements inside an untrusted MathML fragment (and their
+`::before` and `::after`) still paint there but do not count, so a fragment
+cannot switch the theme off by containing or omitting an ID.
 
 
 CSS rule lookup indexes necessary subject IDs/classes/attributes/tags while

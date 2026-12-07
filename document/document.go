@@ -562,7 +562,12 @@ func (d *Document) applyCascade(ctx context.Context, width int, scheme string, c
 			if vars != parentVars {
 				entries += len(vars.own)
 			}
-			if !strings.Contains(" document script style head meta link title template ", " "+n.tag+" ") && (hasAuthorColorDecl(n.decl) || hasPresentationalColorAttr(n)) {
+			// Whether the page has author colours (and so ignores
+			// Options.Colors page-wide) is the host's decision: declarations
+			// on fragment elements, or their generated content, still paint
+			// there but never decide it.
+			hostOwned := n.fragment == ""
+			if hostOwned && !strings.Contains(" document script style head meta link title template ", " "+n.tag+" ") && (hasAuthorColorDecl(n.decl) || hasPresentationalColorAttr(n)) {
 				d.hasAuthorColors = true
 			}
 			if hasFirstLine && n.tag != "document" && !n.mathNS {
@@ -571,7 +576,7 @@ func (d *Document) applyCascade(ctx context.Context, width int, scheme string, c
 					fl = resolveDeclaredValues(fl, flVars, d.usedScheme(scheme))
 					n.firstLineDecl = fl
 					entries += len(fl)
-					if hasAuthorColorDecl(fl) {
+					if hostOwned && hasAuthorColorDecl(fl) {
 						d.hasAuthorColors = true
 					}
 				}
@@ -603,7 +608,7 @@ func (d *Document) applyCascade(ctx context.Context, width int, scheme string, c
 							return limitError(fmt.Sprintf("more than %d nodes", l.Nodes))
 						}
 						bNode := &node{parent: n, id: count, tag: "span", pseudo: "before", decl: bDecl, attrs: map[string]string{}}
-						if hasAuthorColorDecl(bDecl) {
+						if n.fragment == "" && hasAuthorColorDecl(bDecl) {
 							d.hasAuthorColors = true
 						}
 						if text != "" {
@@ -623,7 +628,7 @@ func (d *Document) applyCascade(ctx context.Context, width int, scheme string, c
 							return limitError(fmt.Sprintf("more than %d nodes", l.Nodes))
 						}
 						aNode := &node{parent: n, id: count, tag: "span", pseudo: "after", decl: aDecl, attrs: map[string]string{}}
-						if hasAuthorColorDecl(aDecl) {
+						if n.fragment == "" && hasAuthorColorDecl(aDecl) {
 							d.hasAuthorColors = true
 						}
 						if text != "" {

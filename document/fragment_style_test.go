@@ -1,6 +1,7 @@
 package document
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"strings"
@@ -79,5 +80,56 @@ func TestHostHasDoesNotSeeIntoFragments(t *testing.T) {
 	r = render(t, `<style>div:has(nthtml-fragment){color:#f00} div mi{color:#00f}</style><div>host `+ttyPlaceholder+`</div>`, `<math><mi>x</mi></math>`)
 	if got := textColor(t, r, "host"); got != red {
 		t.Errorf("div:has(nthtml-fragment) did not match the host placeholder: %v", got)
+	}
+}
+
+// Whether the page has author colours, which decides if Options.Colors
+// supplies the canvas, text and link colours, is the host's alone: a host rule
+// that matches only a fragment element does not switch the palette off, so a
+// fragment cannot toggle the host page's colours by including or omitting an
+// id. The rule still paints inside the fragment.
+func TestFragmentDoesNotToggleHostPalette(t *testing.T) {
+	const page = `<style>#g1-step2{background:#ff0} #g1-step2::after{content:"!";color:#0f0}</style><p>Host text ` + ttyPlaceholder + `</p><p><a href="/x">link</a></p>`
+	palette := Colors{Background: color.RGBA{0x11, 0x11, 0x11, 0xff}, Text: color.RGBA{0xee, 0xee, 0xee, 0xff}, Link: color.RGBA{0x44, 0xaa, 0xff, 0xff}}
+	type look struct {
+		canvas, text, link color.RGBA
+		tsBg, tsFg         color.RGBA
+	}
+	get := func(t *testing.T, mathml string) (look, *Result) {
+		t.Helper()
+		d, err := parseWith(page, goalFragments(mathml), Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := renderWidth(t, d, Options{Colors: palette})
+		ts, err := d.ExtractTypeset(context.Background(), Options{Colors: palette})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return look{r.Background(), textColor(t, r, "Host"), textColor(t, r, "link"), ts.Background, ts.Foreground}, r
+	}
+	without, _ := get(t, `<math><mi id="step1">x</mi></math>`)
+	with, r := get(t, `<math><mi id="step2">x</mi></math>`)
+	if with != without {
+		t.Fatalf("a fragment id changed the host page's colours:\n with    %+v\n without %+v", with, without)
+	}
+	if without.canvas != palette.Background || without.text != palette.Text || without.link != palette.Link {
+		t.Fatalf("palette not applied: %+v", without)
+	}
+	b, ok := r.AnchorBounds("g1-step2")
+	if !ok {
+		t.Fatal("no bounds for g1-step2")
+	}
+	yellow := false
+	for y := b.Min.Y; y < b.Max.Y && !yellow; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if r.Image.RGBAAt(x, y) == (color.RGBA{0xff, 0xff, 0, 0xff}) {
+				yellow = true
+				break
+			}
+		}
+	}
+	if !yellow {
+		t.Error("the host rule no longer paints the fragment element's background")
 	}
 }

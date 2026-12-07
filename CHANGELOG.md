@@ -94,6 +94,10 @@
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later
   host content. Host selectors that style fragment elements are unchanged.
+- A fragment can no longer switch off the host page's `Options.Colors` palette
+  by containing or omitting an ID: colour declarations that match only
+  fragment elements (or their generated content) still paint there but no
+  longer count as the page having author colours.
 
 ## v0.8.0 (2026-12-01)
 
