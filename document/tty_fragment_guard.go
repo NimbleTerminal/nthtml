@@ -179,91 +179,93 @@ func padClusters(items []guardItem) []guardItem {
 	return append(out, items[copied:]...)
 }
 
-// guardLine returns the edits for one line of visible runes.
-func guardLine(items []guardItem) []ttyEdit {
-	items = append([]guardItem(nil), padClusters(items)...)
-	ownerAt := func(i int) int {
-		if i < 0 || i >= len(items) {
-			return -1
-		}
-		return items[i].owner
-	}
-	text := func(from, to int) string {
+// guardLine returns the edits for one line of visible runes. The line is
+// written out once, left to right, deciding each boundary between owners as
+// it is reached.
+func guardLine(in []guardItem) []ttyEdit {
+	items := padClusters(in)
+	out := make([]guardItem, 0, len(items)+8)
+	text := func(runs ...[]guardItem) string {
 		var b strings.Builder
-		for _, it := range items[from:to] {
-			b.WriteRune(it.r)
+		for _, run := range runs {
+			for _, it := range run {
+				b.WriteRune(it.r)
+			}
 		}
 		return b.String()
 	}
-	// left is the line up to b, from a position where UAX #29 is known to
-	// break: the boundary handled before b, or one between two ASCII
+	// left is the line written so far, from a position where UAX #29 is
+	// known to break: the boundary decided last, or one between two ASCII
 	// characters after it. Segmenting from a boundary agrees with segmenting
 	// the whole line, so each stretch of the line is read once. The start of
 	// a line counts as a space.
-	prev := 0
-	left := func(b int) string {
-		if b == 0 {
+	from := 0
+	left := func() string {
+		if len(out) == 0 {
 			return " "
 		}
-		from := prev
-		for i := b - 1; i > prev; i-- {
-			if items[i].r < utf8.RuneSelf && items[i-1].r < utf8.RuneSelf && items[i-1].r != '\r' {
-				from = i
+		start := from
+		for i := len(out) - 1; i > from; i-- {
+			if out[i].r < utf8.RuneSelf && out[i-1].r < utf8.RuneSelf && out[i-1].r != '\r' {
+				start = i
 				break
 			}
 		}
-		return text(from, b)
+		return text(out[start:])
 	}
-	// right is the start of the line from b; its end counts as a space.
-	right := func(b int) string {
-		if b >= len(items) {
-			return " "
+	for i := 0; i <= len(items); i++ {
+		ox, oy := -1, -1
+		if len(out) > 0 {
+			ox = out[len(out)-1].owner
 		}
-		return text(b, min(len(items), b+8))
-	}
-	insert := func(at int, it guardItem) {
-		items = append(items, guardItem{})
-		copy(items[at+1:], items[at:])
-		items[at] = it
-	}
-	endOf := func(i int) int { return items[i].pos + items[i].size }
-	for b := 0; b <= len(items); b++ {
-		ox, oy := ownerAt(b-1), ownerAt(b)
-		if ox == oy || ox <= 0 && oy <= 0 {
-			continue
+		if i < len(items) {
+			oy = items[i].owner
 		}
-		if ox > 0 && ttyJoins(left(b), " ") {
-			// Nothing written after it can separate it.
-			items[b-1].r = '\ufffd'
-		}
-		if ox == 0 && oy > 0 && ttyJoins(left(b), " ") {
-			insert(b, guardItem{r: ' ', orig: -1, pos: endOf(b - 1), after: true})
-			b++
-		}
-		if oy == 0 && ox > 0 && ttyJoins(" ", right(b)) {
-			insert(b, guardItem{r: ' ', orig: -1, pos: items[b].pos})
-		}
-		if ttyJoins(left(b), right(b)) || oy > 0 && ttyClusterWidth(string(items[b].r)) == 0 {
-			switch {
-			case oy > 0 && items[b].r != ttyPad:
-				insert(b, guardItem{r: ttyPad, orig: -1, owner: oy, pos: items[b].pos})
-			case ox > 0 && items[b-1].r != ttyPad:
-				insert(b, guardItem{r: ttyPad, orig: -1, owner: ox, pos: endOf(b - 1), after: true})
-				b++
+		if ox != oy && (ox > 0 || oy > 0) {
+			// before holds what goes between the line so far and items[i].
+			var before []guardItem
+			right := func() string {
+				if i == len(items) {
+					return " "
+				}
+				return text(before, items[i:min(len(items), i+8)])
 			}
-		}
-		if ttyJoins(left(b), right(b)) {
-			// Unreachable by the rules above; never leave a join.
-			if oy > 0 {
-				items[b].r = '\ufffd'
-			} else if ox > 0 {
-				items[b-1].r = '\ufffd'
+			last := func() *guardItem { return &out[len(out)-1] }
+			if ox > 0 && ttyJoins(left(), " ") {
+				// Nothing written after it can separate it.
+				last().r = '\ufffd'
 			}
+			if ox == 0 && oy > 0 && ttyJoins(left(), " ") {
+				out = append(out, guardItem{r: ' ', orig: -1, pos: last().pos + last().size, after: true})
+			}
+			if oy == 0 && ox > 0 && ttyJoins(" ", right()) {
+				before = append(before, guardItem{r: ' ', orig: -1, pos: items[i].pos})
+			}
+			if ttyJoins(left(), right()) || oy > 0 && ttyClusterWidth(string(items[i].r)) == 0 {
+				switch {
+				case oy > 0 && items[i].r != ttyPad:
+					before = append(before, guardItem{r: ttyPad, orig: -1, owner: oy, pos: items[i].pos})
+				case ox > 0 && last().r != ttyPad:
+					out = append(out, guardItem{r: ttyPad, orig: -1, owner: ox, pos: last().pos + last().size, after: true})
+				}
+			}
+			if ttyJoins(left(), right()) {
+				// Unreachable by the rules above; never leave a join.
+				if oy > 0 {
+					items[i].r = '\ufffd'
+				} else if ox > 0 {
+					last().r = '\ufffd'
+				}
+			}
+			from = len(out)
+			out = append(out, before...)
 		}
-		prev = b
+		if i < len(items) {
+			out = append(out, items[i])
+		}
 	}
 	var edits []ttyEdit
-	for _, it := range items {
+	for _, it := range out {
 		switch {
 		case it.size == 0:
 			edits = append(edits, ttyEdit{pos: it.pos, ins: string(it.r), after: it.after})

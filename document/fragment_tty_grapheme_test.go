@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -830,5 +831,35 @@ func TestFragmentTTYIgnorableSweep(t *testing.T) {
 				checkTTYPage(t, t.Name(), p, ctx.width)
 			})
 		}
+	}
+}
+
+// Keeping fragment edges apart takes time linear in the line: a line of
+// 300,000 Han characters split by 2,000 fragments that each need a separator
+// takes about as long as the same line split by 20.
+func TestFragmentEdgeGuardIsLinear(t *testing.T) {
+	line := func(frags int) string {
+		var b strings.Builder
+		for i := range frags {
+			b.WriteString(strings.Repeat("漢", 300000/frags))
+			b.WriteString("🇺" + fragOpenMarker(i+1) + "🇸x" + fragEndMarker(i+1))
+		}
+		return b.String()
+	}
+	run := func(s string) time.Duration {
+		best := time.Duration(1 << 62)
+		for range 3 {
+			start := time.Now()
+			if edits := guardFragmentEdges(s); len(edits) == 0 {
+				t.Fatal("no separators")
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	few, many := run(line(20)), run(line(2000))
+	t.Logf("20 fragments: %v, 2000 fragments: %v", few, many)
+	if many > 5*few+20*time.Millisecond {
+		t.Errorf("2000 fragments took %v, 20 took %v", many, few)
 	}
 }
