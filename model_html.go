@@ -166,7 +166,17 @@ func (m *Model) applyHTML(msg htmlRenderedMsg) tea.Cmd {
 	if msg.source && msg.keepView {
 		m.focusID = m.carriedLinkFocus(msg.result, tty)
 	}
+	// A reflow of the same content keeps source focus where the new layout
+	// places the element; a new page clears it.
+	focused := ""
+	if !msg.source {
+		focused = m.focusSourceID
+	}
 	install := m.installResult(msg.result, msg.keepView, tty)
+	if focused != "" {
+		m.focusSourceID = focused
+		install = tea.Batch(install, m.refocusSource())
+	}
 	return tea.Batch(install, rendered, m.reflowHTML())
 }
 

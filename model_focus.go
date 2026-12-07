@@ -13,8 +13,9 @@ import (
 // changing the view. SetResult and SetResultKeepView clear source focus.
 // Whether id can take focus, what is highlighted and where the view scrolls
 // come from the active layout's result alone: the TTY layout in TTY mode, the
-// rendered Result otherwise. Switching layout mode keeps source focus only
-// when the element is a focus target in the new mode.
+// rendered Result otherwise. Switching layout mode, a resize and a reflow
+// apply source focus again from the new layout, keeping it only when the
+// element is still a focus target there.
 // In TTY mode, mapped source text runs use reverse video; elements without TTY
 // text have no visible highlight. Source focus does not activate links.
 func (m *Model) FocusSource(id string) (tea.Cmd, bool) {
@@ -110,15 +111,19 @@ func (m *Model) setTTYSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
 	return m.refreshHighlights(), true
 }
 
-// refocusSource applies source focus again in the layout mode just entered,
-// from that mode's result, and clears it when the element is no focus target
-// there.
-func (m *Model) refocusSource() {
-	if id := m.focusSourceID; id != "" {
-		if _, ok := m.setSourceFocus(id, false); !ok {
-			m.clearSourceFocus()
-		}
+// refocusSource applies source focus again from the active layout's result,
+// after a layout mode switch, a resize or a reflow, and clears it when the
+// element is no focus target there. It never scrolls.
+func (m *Model) refocusSource() tea.Cmd {
+	id := m.focusSourceID
+	if id == "" {
+		return nil
 	}
+	if cmd, ok := m.setSourceFocus(id, false); ok {
+		return cmd
+	}
+	m.clearSourceFocus()
+	return m.refreshHighlights()
 }
 
 func (m *Model) clearSourceFocus() {

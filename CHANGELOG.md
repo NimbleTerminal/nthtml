@@ -211,6 +211,12 @@
   4-column list item), table output, style, link and fragment spans,
   math output and the output limit itself. They had become, or had always
   been, a plain `ErrLimit`. A limit that trips on host text stays plain.
+- Source focus follows a resize or reflow: the ring or TTY highlight is taken
+  from the new layout, and focus on an element the new layout no longer
+  places is dropped. A Typeset reflow left the ring at the old bounds while a
+  fragment moved (painting over host content), a TTY resize kept focus on an
+  element that was no longer laid out, and a background reflow of
+  `SetHTMLSource` content cleared source focus.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

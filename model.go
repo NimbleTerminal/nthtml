@@ -513,7 +513,7 @@ func (m *Model) SetSize(cols, rows int) tea.Cmd {
 	if m.hostPaint != nil {
 		if m.mode == LayoutTTY {
 			m.reflowTTY()
-			return nil
+			return m.refocusSource()
 		}
 		var resize tea.Cmd
 		if m.source != nil && m.hostPaint.presentedPlan.Cols != m.cols {
@@ -542,6 +542,9 @@ func (m *Model) SetSize(cols, rows int) tea.Cmd {
 				m.result = next
 				m.source = next.Image
 				m.resetTextLayout()
+				if m.mode != LayoutTTY {
+					m.refocusSource()
+				}
 				reflowCmd = m.presentSource()
 				reflowed = true
 			} else {
@@ -551,7 +554,7 @@ func (m *Model) SetSize(cols, rows int) tea.Cmd {
 	}
 	if m.mode == LayoutTTY {
 		m.reflowTTY()
-		return tea.Batch(cropCmd, sizeCmd, reflowCmd, m.refreshHighlights(), m.reflowHTML())
+		return tea.Batch(cropCmd, sizeCmd, reflowCmd, m.refocusSource(), m.refreshHighlights(), m.reflowHTML())
 	}
 	if reflowed {
 		return tea.Batch(cropCmd, sizeCmd, reflowCmd)

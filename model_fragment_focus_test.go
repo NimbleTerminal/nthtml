@@ -543,3 +543,107 @@ func TestFocusRingInsideFragmentLaidOutAsHTMLPaintsNothingOutsideClip(t *testing
 		})
 	}
 }
+
+// Source focus follows a reflow: after a resize re-renders the page (Typeset
+// reflow, the TTY layout), the focus ring or highlight is taken from the new
+// layout, so a fragment element's ring moves with the fragment and stays in
+// its new clip, and focus on an element the new layout no longer places is
+// dropped.
+func TestSourceFocusFollowsReflow(t *testing.T) {
+	ctx := context.Background()
+	page := `<style>nthtml-fragment{padding:0} @media (max-width: 450px) { #gone { display: none } }</style>` +
+		`<p>words before the formula that wrap differently at each width so it moves <nthtml-fragment name="goal"> after</p><p id="gone">wide only</p>`
+	d, err := document.ParseWith(ctx, strings.NewReader(page), document.ParseOptions{
+		Fragments: map[string]document.MathFragment{"goal": {MathML: `<math><mi id="s">SPOOFSPOOF</mi></math>`, IDPrefix: "g1-"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.Render(ctx, document.Options{Width: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("typeset", func(t *testing.T) {
+		m := New(r)
+		defer m.Close()
+		m.SetReflowTypeset(true)
+		m.SetSize(30, 10)
+		if _, ok := m.ShowFocusSource("g1-s"); !ok {
+			t.Fatal("g1-s not focusable")
+		}
+		before := m.sourceFocusBounds
+		m.SetSize(60, 10)
+		after, ok := m.result.AnchorBounds("g1-s")
+		if !ok || after == before {
+			t.Fatalf("precondition: the reflow did not move g1-s (%v, then %v %v)", before, after, ok)
+		}
+		if m.focusSourceID != "g1-s" || m.sourceFocusBounds != after {
+			t.Errorf("after the reflow focus is %q at %v, want g1-s at its new bounds %v", m.focusSourceID, m.sourceFocusBounds, after)
+		}
+		var clip image.Rectangle
+		for _, b := range m.result.Boxes {
+			if b.SourceID == "g1-s" && !b.Clip.Empty() {
+				clip = b.Clip
+			}
+		}
+		m.FocusSource("")
+		plain := m.focusOverlayImage()
+		m.ShowFocusSource("g1-s")
+		m.SetSize(30, 10)
+		m.SetSize(60, 10)
+		if n, p := focusChangedOutside(m.focusOverlayImage(), plain, clip, func(p image.Point) image.Point { return p }); n > 0 {
+			t.Errorf("after the reflow the ring changed %d pixels outside the clip %v, first %v", n, clip, p)
+		}
+	})
+	t.Run("tty", func(t *testing.T) {
+		m := New(r)
+		defer m.Close()
+		m.SetLayoutMode(LayoutTTY)
+		m.SetSize(60, 10)
+		if _, ok := m.FocusSource("gone"); !ok {
+			t.Fatal("gone not focusable at 60 columns")
+		}
+		m.SetSize(40, 10)
+		if m.focusSourceID != "" {
+			t.Errorf("focus %q survived a resize that leaves it unplaced", m.focusSourceID)
+		}
+		m.SetSize(60, 10)
+		if _, ok := m.FocusSource("g1-s"); !ok {
+			t.Fatal("g1-s not focusable")
+		}
+		m.SetSize(40, 10)
+		ranges, _ := m.ttyResult.AnchorRanges("g1-s")
+		if m.focusSourceID != "g1-s" || strings.Join(m.ttyLines, "\n") != m.ttyResult.ANSIHighlights(ranges) {
+			t.Errorf("after the resize focus is %q and the highlight is not g1-s's new cells", m.focusSourceID)
+		}
+	})
+}
+
+// A background reflow of SetHTMLSource content keeps source focus on an
+// element the new layout places, with its new bounds, instead of clearing it;
+// replacing the page clears it, as before.
+func TestSourceFocusFollowsHTMLReflow(t *testing.T) {
+	page := `<style>nthtml-fragment{padding:0}</style><p>words before the formula that wrap differently at each width so it moves <nthtml-fragment name="goal"> after</p>`
+	src := HTMLSource{HTML: page, Fragments: map[string]document.MathFragment{"goal": {MathML: `<math><mi id="s">SPOOFSPOOF</mi></math>`, IDPrefix: "g1-"}}}
+	m := htmlModel(t, ModelOptions{})
+	deliver(t, m, oneHTML(t, m.SetHTMLSource(src)))
+	if _, ok := m.ShowFocusSource("g1-s"); !ok {
+		t.Fatal("g1-s not focusable")
+	}
+	before := m.sourceFocusBounds
+	msgs := collect(t, m.SetSize(60, 8))
+	for _, msg := range msgs {
+		deliver(t, m, msg)
+	}
+	after, ok := m.Result().AnchorBounds("g1-s")
+	if !ok || after == before {
+		t.Fatalf("precondition: the reflow did not move g1-s (%v, then %v %v)", before, after, ok)
+	}
+	if m.focusSourceID != "g1-s" || m.sourceFocusBounds != after {
+		t.Errorf("after the reflow focus is %q at %v, want g1-s at %v", m.focusSourceID, m.sourceFocusBounds, after)
+	}
+	deliver(t, m, oneHTML(t, m.SetHTMLSource(HTMLSource{HTML: page, Fragments: src.Fragments, KeepView: true})))
+	if m.focusSourceID != "" {
+		t.Errorf("a new page kept source focus %q", m.focusSourceID)
+	}
+}

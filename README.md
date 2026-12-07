@@ -444,8 +444,11 @@ reaches a host pixel.) In TTY mode, whether an element can take source focus,
 what is highlighted and where the view scrolls come from the TTY layout
 alone, and in Typeset mode from the pixel layout alone: a formula whose
 placeholder host CSS shrinks to nothing in pixels still takes focus on its
-own cells in the terminal. Switching layout mode keeps source focus only on
-an element the new mode can focus. That holds in a
+own cells in the terminal. Switching layout mode, a resize and a reflow
+(Typeset reflow, the TTY layout, a background reflow of `SetHTMLSource`
+content) apply source focus again from the new layout, so the ring or
+highlight moves with the element, and drop it when the new layout no longer
+places the element. That holds in a
 table too, where a line is made of every cell's line side by side: a fragment
 element that wraps inside its cell owns no cell of another column and none of
 the rules between them. `TTYResult.AnchorRects` keeps its meaning, the
