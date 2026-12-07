@@ -333,8 +333,16 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 			addWord()
 		}
 	}
-	// addASCII adds a word character, as the original adds an ASCII one.
+	// addASCII adds a word character, as the original adds an ASCII one. A
+	// cluster wider than one cell (a digit with VS16, a keycap) is added as
+	// the original adds a multi-byte one: the ASCII tests compare against
+	// the limit with ==, assuming a step of one cell, and a wider step would
+	// pass the limit without wrapping, writing an empty line per character.
 	addASCII := func(cluster string, width int) {
+		if width > 1 {
+			addCluster(cluster, width)
+			return
+		}
 		if curWidth == limit {
 			addNewline()
 		}
@@ -351,7 +359,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 	// addBreakpoint adds a breakpoint character.
 	addBreakpoint := func(cluster string, width int) {
 		addSpace()
-		if curWidth+wordLen >= limit {
+		if curWidth+wordLen+width > limit {
 			// We can't fit the breakpoint in the current line, treat
 			// it as part of the word.
 			word.WriteString(cluster)
