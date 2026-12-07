@@ -498,9 +498,11 @@ func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 		if w.b.counted()+len(r.text) > maxTTYBytes {
 			return limitError("TTY math output")
 		}
-		if w.b.Len()+len(r.text) > maxTTYRawBytes {
-			return w.rawLimit()
+		m := ttyMarkerBytes(r.text)
+		if w.b.markers+m > maxTTYMarkerBytes {
+			return w.markerLimit()
 		}
+		w.b.markers += m
 		w.b.runs = append(w.b.runs, r)
 		w.b.special = w.b.special || r.policy.whiteSpace != "" || r.policy.overflowWrap != ""
 		w.b.Builder.WriteString(r.text)
@@ -508,13 +510,13 @@ func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 	return nil
 }
 
-// rawLimit is the error for output past maxTTYRawBytes while writing w's
-// formula.
-func (w *ttyInlineMathWriter) rawLimit() error {
+// markerLimit is the error for fragment extent markers past
+// maxTTYMarkerBytes while writing w's formula.
+func (w *ttyInlineMathWriter) markerLimit() error {
 	if w.root.fragment != "" {
-		return &ttyRawLimitError{root: w.root.id}
+		return &ttyMarkerLimitError{root: w.root.id}
 	}
-	return &ttyRawLimitError{}
+	return &ttyMarkerLimitError{}
 }
 
 func (w *ttyInlineMathWriter) emit(text string, st style) error {
@@ -527,8 +529,8 @@ func (w *ttyInlineMathWriter) emit(text string, st style) error {
 	if w.b.counted()+len(text) > maxTTYBytes {
 		return limitError("TTY math output")
 	}
-	if w.b.Len()+len(text) > maxTTYRawBytes {
-		return w.rawLimit()
+	if w.b.markers+ttyMarkerBytes(text) > maxTTYMarkerBytes {
+		return w.markerLimit()
 	}
 	st.whiteSpace = w.wrapWS
 	w.b.policy = st
@@ -1387,11 +1389,12 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 				out[i] = trimTrailingTTYSpaces(indent + line)
 			}
 			joined := strings.Join(out, "\n")
-			if len(joined)-ttyMarkerBytes(joined) > maxTTYBytes {
+			m := ttyMarkerBytes(joined)
+			if len(joined)-m > maxTTYBytes {
 				return "", limitError("TTY math output")
 			}
-			if len(joined) > maxTTYRawBytes {
-				return "", &ttyRawLimitError{root: n.id}
+			if m > maxTTYMarkerBytes {
+				return "", &ttyMarkerLimitError{root: n.id}
 			}
 			return joined, nil
 		}

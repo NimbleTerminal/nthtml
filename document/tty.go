@@ -18,7 +18,7 @@ type ttyFlow struct {
 	parts        []string
 	anchorPrefix string
 	bytes        int // output, less fragment extent markers
-	raw          int // output, markers included
+	markers      int // fragment extent markers in output
 	width        int
 	preColumn    int
 }
@@ -28,12 +28,13 @@ func (f *ttyFlow) append(s string) error {
 		return nil
 	}
 	// Fragment extent markers are internal: maxTTYBytes leaves them out,
-	// maxTTYRawBytes bounds output with them.
-	n := len(s) - ttyMarkerBytes(s)
-	if f.raw+len(s)+2 > maxTTYRawBytes {
-		return rawLimit(s)
+	// maxTTYMarkerBytes bounds them.
+	m := ttyMarkerBytes(s)
+	n := len(s) - m
+	if f.markers+m > maxTTYMarkerBytes {
+		return markerLimit(s)
 	}
-	f.raw += len(s) + 2
+	f.markers += m
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") {
 		if f.bytes+n > maxTTYBytes {
 			return limitError("TTY output")
@@ -276,7 +277,7 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			index := listStart(n)
 			step := listStep(n)
 			var items []string
-			listBytes, listRaw := 0, 0
+			listBytes, listMarkers := 0, 0
 			for _, child := range displayedChildren(n) {
 				if child.tag != "li" {
 					continue
@@ -321,12 +322,13 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 					formatted = append(formatted, styles.mark(prefix, cs)+line)
 				}
 				itemText := strings.Join(formatted, "\n")
-				listBytes += len(itemText) - ttyMarkerBytes(itemText) + 1
+				m := ttyMarkerBytes(itemText)
+				listBytes += len(itemText) - m + 1
 				if listBytes > maxTTYBytes {
 					return limitError("TTY list output")
 				}
-				if listRaw += len(itemText) + 1; listRaw > maxTTYRawBytes {
-					return rawLimit(itemText)
+				if listMarkers += m; listMarkers > maxTTYMarkerBytes {
+					return markerLimit(itemText)
 				}
 				items = append(items, itemText)
 			}
@@ -421,30 +423,30 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 		return nil
 	}
 	if err := walk(d.root, style{size: 16, line: 22}, f, false); err != nil {
-		return "", fragRawLimit(err, fragNames)
+		return "", fragMarkerLimit(err, fragNames)
 	}
 	if err := f.flush(); err != nil {
-		return "", fragRawLimit(err, fragNames)
+		return "", fragMarkerLimit(err, fragNames)
 	}
 	if styles.err != nil {
 		return "", styles.err
 	}
 	lines, err := linkedLines(f.joined())
 	if err != nil {
-		return "", fragRawLimit(err, fragNames)
+		return "", fragMarkerLimit(err, fragNames)
 	}
 	return strings.Join(lines, "\n"), ctx.Err()
 }
 
-// fragRawLimit turns a ttyRawLimitError into the limit error TTY layout
-// returns: a FragmentError naming the fragment whose extent was open, from
-// names (root node id to fragment name), or a plain limit error.
-func fragRawLimit(err error, names map[int]string) error {
-	var raw *ttyRawLimitError
-	if !errors.As(err, &raw) {
+// fragMarkerLimit turns a ttyMarkerLimitError into the limit error TTY
+// layout returns: a FragmentError naming the fragment whose extent was open,
+// from names (root node id to fragment name), or a plain limit error.
+func fragMarkerLimit(err error, names map[int]string) error {
+	var ml *ttyMarkerLimitError
+	if !errors.As(err, &ml) {
 		return err
 	}
-	if name := names[raw.root]; name != "" {
+	if name := names[ml.root]; name != "" {
 		return &FragmentError{Name: name, Err: limitError("TTY output")}
 	}
 	return limitError("TTY output")

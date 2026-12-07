@@ -68,3 +68,28 @@ func TestHostMathTTYLimitsUnchanged(t *testing.T) {
 		})
 	}
 }
+
+// The bound TTY layout puts on its internal fragment extent markers counts
+// those markers only: a page without fragments is bounded as at 82ebd3e, by
+// the 4 MiB limit on its text, whatever its style and link markers reopened on
+// every line cost. 700,000 linked bold words at 40 columns are 3.5 MB of text
+// on 87,500 lines; each of these pages rendered at 82ebd3e.
+func TestTTYMarkerBoundLeavesFragmentFreePagesAlone(t *testing.T) {
+	for _, page := range []string{
+		`<p><a href="#x"><b>` + strings.Repeat("word ", 700000) + `</b></a></p>`,
+		`<p style="white-space:pre-wrap"><a href="#x"><b>` + strings.Repeat("word ", 700000) + `</b></a></p>`,
+		`<div><blockquote><a href="#x"><i>` + strings.Repeat("word ", 700000) + `</i></a></blockquote></div>`,
+	} {
+		d, err := parseWith(page, nil, Limits{Bytes: 16 << 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := d.TTYLayout(context.Background(), 40)
+		if err != nil {
+			t.Fatalf("%.40s…: %v", page, err)
+		}
+		if n := strings.Count(res.Text, "word"); n != 700000 {
+			t.Errorf("%.40s…: %d words", page, n)
+		}
+	}
+}

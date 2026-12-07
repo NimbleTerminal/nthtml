@@ -434,7 +434,7 @@ func linkedLines(text string) ([]string, error) { return boxLines(text, nil) }
 // with other boxes' lines: the anchors of paused (fragment element node ids)
 // that are open at a line break are paused before it and resumed after it.
 // A fragment extent open at a line break is closed and reopened, in every
-// box. The lines, markers included, may total maxTTYRawBytes.
+// box. The fragment extent markers of the lines may total maxTTYMarkerBytes.
 func boxLines(text string, paused map[int]bool) ([]string, error) {
 	var lines []string
 	var line strings.Builder
@@ -442,7 +442,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 	activeStyle := ""
 	var open []int // open anchors of paused, outermost first
 	frag := 0      // root id of the fragment extent open, 0 for none
-	raw := 0
+	markers := 0   // bytes of fragment extent markers written
 	for len(text) > 0 {
 		if id, opens, ok := fragMarker(text); ok {
 			frag = id
@@ -450,6 +450,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 				frag = 0
 			}
 			stop := strings.IndexByte(text, '\x07')
+			markers += stop + 1
 			line.WriteString(text[:stop+1])
 			text = text[stop+1:]
 			continue
@@ -505,6 +506,10 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 		if text[0] == '\n' {
 			if frag != 0 {
 				line.WriteString(fragEndPrefix)
+				markers += len(fragEndPrefix) + len(fragOpenMarker(frag))
+				if markers > maxTTYMarkerBytes {
+					return nil, &ttyMarkerLimitError{root: frag}
+				}
 			}
 			for i := len(open) - 1; i >= 0; i-- {
 				line.WriteString(anchorPauseMarker(open[i]))
@@ -514,10 +519,6 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 			}
 			if activeStyle != "" {
 				line.WriteString(ttyStyleEnd)
-			}
-			raw += line.Len() + 1
-			if raw > maxTTYRawBytes {
-				return nil, &ttyRawLimitError{root: frag}
 			}
 			lines = append(lines, line.String())
 			line.Reset()
@@ -545,6 +546,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 	}
 	if frag != 0 {
 		line.WriteString(fragEndPrefix)
+		markers += len(fragEndPrefix)
 	}
 	if active != "" {
 		line.WriteString(linkEnd)
@@ -552,8 +554,8 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 	if activeStyle != "" {
 		line.WriteString(ttyStyleEnd)
 	}
-	if raw+line.Len() > maxTTYRawBytes {
-		return nil, &ttyRawLimitError{root: frag}
+	if markers > maxTTYMarkerBytes {
+		return nil, &ttyMarkerLimitError{root: frag}
 	}
 	lines = append(lines, line.String())
 	return lines, nil

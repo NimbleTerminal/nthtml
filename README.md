@@ -499,18 +499,20 @@ text has none of the characters above, gets no separator. Wrapping never
 breaks a line inside a grapheme cluster, for host and fragment text alike,
 even where a style change sits between a character and the mark after it, and
 TTY layout measures each line, for wrapping, table cells and hit testing, by
-whole clusters. A wrapped line is never wider than its width (a paragraph's,
-a list item's or a table cell's) unless it is one cluster wider than that
-width, or what CSS keeps whole: a word under `overflow-wrap: normal`, a line
-under `white-space: nowrap` or `pre`. Wrapping writes no empty line, and a
-word longer than the line, hyphens included, is broken between its clusters. So
-fragment text such as `a-b-c` in a narrow table cell stays inside its
-column and never moves the divider or the next column. The markers TTY layout uses internally to track fragment text
-do not count against the 4 MiB output limit; output with them is bounded at
-8 MiB, which a very long fragment in a very narrow column can reach (it
-carries a pair of markers on each of its lines). Past that bound TTY layout
-fails with a limit error, a `FragmentError` naming the fragment when one is
-being laid out.
+whole clusters. A wrapped line is never wider than its width (a paragraph's, a
+list item's or a table cell's) unless it is one cluster wider than that width,
+or what CSS keeps whole: a word under `overflow-wrap: normal`, a line under
+`white-space: nowrap` or `pre`. Wrapping writes no empty line, and otherwise
+breaks a word longer than the line, hyphens included, between its clusters. So
+fragment text such as `a-b-c` in a narrow table cell stays inside its column
+and never moves the divider or the next column. The markers TTY layout uses
+internally to track fragment text do not count against the 4 MiB output limit;
+they have a bound of their own, 4 MiB of markers, which a very long fragment
+in a very narrow column can reach (it carries a pair of markers, about 10
+bytes, on each of its lines). Past that bound TTY layout fails with a limit
+error, a `FragmentError` naming the fragment when one is being laid out. A
+page without fragments carries no such markers and is bounded by the output
+limit alone, as before.
 
 Other terminals measure differently, and one accommodation is made for that:
 a cluster of fragment text that begins with a Hangul vowel or final jamo

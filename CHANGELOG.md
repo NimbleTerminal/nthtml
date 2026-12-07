@@ -118,9 +118,11 @@
   included. A fragment is never refused for how its text would join a
   neighbour. Formulas whose first and last characters join nothing get no
   separator. The markers TTY layout keeps around fragment text internally do
-  not count against the 4 MiB output limit, and output with them is bounded
-  at 8 MiB, past which TTY layout fails with `ErrLimit` (a `FragmentError`
-  naming the fragment being laid out). The README section "Grapheme clusters
+  not count against the 4 MiB output limit and are bounded on their own, at
+  4 MiB of markers, past which TTY layout fails with `ErrLimit` (a
+  `FragmentError` naming the fragment being laid out); a page without
+  fragments carries none and is bounded by the output limit alone, as
+  before. The README section "Grapheme clusters
   in the terminal" states the model and what other terminals can still show.
 - TTY wrapping (paragraphs, `pre`, table cells, captions, stacked records)
   no longer breaks a line inside a grapheme cluster: an ASCII character and

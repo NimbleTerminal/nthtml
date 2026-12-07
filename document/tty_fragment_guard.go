@@ -25,7 +25,7 @@ const (
 
 // ttyMarkerBytes returns the bytes of s taken by extent markers. They are
 // internal, like nothing a page shows, so the TTY output limit does not count
-// them; maxTTYRawBytes bounds output with them.
+// them; maxTTYMarkerBytes bounds them.
 func ttyMarkerBytes(s string) int {
 	n := 0
 	for {
@@ -44,29 +44,30 @@ func ttyMarkerBytes(s string) int {
 
 func fragOpenMarker(id int) string { return fragOpenPrefix + strconv.Itoa(id) + "\x07" }
 
-// maxTTYRawBytes bounds TTY text with its internal markers, which
-// maxTTYBytes leaves out: a fragment wrapped over many lines carries an
-// extent marker pair on each.
-const maxTTYRawBytes = 2 * maxTTYBytes
+// maxTTYMarkerBytes bounds the internal fragment extent markers TTY output
+// carries, which maxTTYBytes leaves out: a fragment wrapped over many lines
+// carries a marker pair on each. It counts those markers only, so output
+// without fragments is bounded by maxTTYBytes alone.
+const maxTTYMarkerBytes = maxTTYBytes
 
-// ttyRawLimitError reports TTY text, internal markers included, over
-// maxTTYRawBytes; root is the node id of the fragment whose extent was open
-// then, 0 for none. tty turns it into a limit error, a FragmentError naming
-// that fragment when there is one.
-type ttyRawLimitError struct{ root int }
+// ttyMarkerLimitError reports fragment extent markers over
+// maxTTYMarkerBytes; root is the node id of the fragment whose extent was
+// open then, 0 for none. tty turns it into a limit error, a FragmentError
+// naming that fragment when there is one.
+type ttyMarkerLimitError struct{ root int }
 
-func (e *ttyRawLimitError) Error() string { return limitError("TTY output").Error() }
-func (e *ttyRawLimitError) Unwrap() error { return ErrLimit }
+func (e *ttyMarkerLimitError) Error() string { return limitError("TTY output").Error() }
+func (e *ttyMarkerLimitError) Unwrap() error { return ErrLimit }
 
-// rawLimit is the ttyRawLimitError for text s that took output over
-// maxTTYRawBytes, naming the fragment whose extents it holds if it holds one
-// fragment's only.
-func rawLimit(s string) error {
+// markerLimit is the ttyMarkerLimitError for text s whose markers took the
+// output over maxTTYMarkerBytes, naming the fragment whose extents it holds
+// if it holds one fragment's only.
+func markerLimit(s string) error {
 	root := 0
 	for i := strings.Index(s, fragOpenPrefix); i >= 0; {
 		id, _, _ := fragMarker(s[i:])
 		if root != 0 && id != root {
-			return &ttyRawLimitError{}
+			return &ttyMarkerLimitError{}
 		}
 		root = id
 		next := strings.Index(s[i+1:], fragOpenPrefix)
@@ -75,7 +76,7 @@ func rawLimit(s string) error {
 		}
 		i += 1 + next
 	}
-	return &ttyRawLimitError{root: root}
+	return &ttyMarkerLimitError{root: root}
 }
 
 // fragEndMarker ends the extent of root id, which the marker need not name.

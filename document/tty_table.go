@@ -28,16 +28,18 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 		return "", limitError("TTY table grid")
 	}
 	var out strings.Builder
-	counted := 0 // out's length less fragment extent markers
+	counted, markers := 0, 0 // out's length less fragment extent markers, and those markers
 	write := func(s string) error {
-		n := len(s) - ttyMarkerBytes(s)
+		m := ttyMarkerBytes(s)
+		n := len(s) - m
 		if counted+n > maxTTYBytes {
 			return limitError("TTY table output")
 		}
-		if out.Len()+len(s) > maxTTYRawBytes {
-			return rawLimit(s)
+		if markers+m > maxTTYMarkerBytes {
+			return markerLimit(s)
 		}
 		counted += n
+		markers += m
 		out.WriteString(s)
 		return nil
 	}
@@ -79,7 +81,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			owners[r][c] = -1
 		}
 	}
-	textBytes, textRaw := 0, 0
+	textBytes, textMarkers := 0, 0
 	for r, row := range rows {
 		for i, cell := range row.cells {
 			if err := ctx.Err(); err != nil {
@@ -94,12 +96,13 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 					text = anchorMarker(id) + text
 				}
 			}
-			textBytes += len(text) - ttyMarkerBytes(text)
+			m := ttyMarkerBytes(text)
+			textBytes += len(text) - m
 			if textBytes > maxTTYBytes {
 				return "", limitError("TTY table text")
 			}
-			if textRaw += len(text); textRaw > maxTTYRawBytes {
-				return "", rawLimit(text)
+			if textMarkers += m; textMarkers > maxTTYMarkerBytes {
+				return "", markerLimit(text)
 			}
 			sp := row.spans[i]
 			id := len(cells)
