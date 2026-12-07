@@ -1,0 +1,278 @@
+package document
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// A MathFragment's TTY text is bracketed by extent markers carrying the node
+// id of its root, so that TTY layout knows which cells are a fragment's
+// whether or not its elements have ids. Composition closes the extents open at
+// a line break and reopens them on the next line (boxLines), so every final
+// line carries its own, and indents, list markers and table cells composed
+// around a line stay outside them.
+const (
+	fragOpenPrefix = "\x1b]1337;nthtml-frag="
+	fragEndPrefix  = "\x1b]1337;nthtml-frag-end="
+)
+
+func fragOpenMarker(id int) string { return fragOpenPrefix + strconv.Itoa(id) + "\x07" }
+func fragEndMarker(id int) string  { return fragEndPrefix + strconv.Itoa(id) + "\x07" }
+
+// fragMarker returns the extent marker s starts with: the fragment root id
+// and whether it opens the extent; ok is false when s starts with neither.
+func fragMarker(s string) (id int, open, ok bool) {
+	var rest string
+	switch {
+	case strings.HasPrefix(s, fragOpenPrefix):
+		rest, open = s[len(fragOpenPrefix):], true
+	case strings.HasPrefix(s, fragEndPrefix):
+		rest = s[len(fragEndPrefix):]
+	default:
+		return 0, false, false
+	}
+	end := strings.IndexByte(rest, '\x07')
+	if end < 0 {
+		return 0, false, false
+	}
+	id, _ = strconv.Atoi(rest[:end])
+	return id, open, true
+}
+
+// ttyPad is the separator cell put between fragment text and text outside it
+// where the two would otherwise share a grapheme cluster: a space the fragment
+// owns. Until TTY layout writes it as an ordinary space it is a no-break
+// space, which whitespace collapsing and wrapping keep, never break beside and
+// measure as one cell, and which a mark after it combines with, as with a
+// space. Fragment text has no no-break space of its own (ttyFragmentText makes
+// it a space), so inside an extent one is always a pad.
+const ttyPad = ' '
+
+// ttyEdit changes the text a guard ran on: at byte pos, del bytes are
+// replaced with ins. after says an insertion belongs with the byte before
+// pos, not the one at it, when the text is split into runs.
+type ttyEdit struct {
+	pos, del int
+	ins      string
+	after    bool
+}
+
+// guardItem is a visible rune of a line being guarded.
+type guardItem struct {
+	r     rune
+	orig  rune
+	owner int  // fragment root node id, 0 for host text
+	pos   int  // byte offset; for an inserted rune, where it goes
+	size  int  // bytes in the guarded text, 0 for an inserted rune
+	after bool // an inserted rune goes after the byte before pos
+}
+
+// guardFragmentEdges decides, for text holding fragment extents, the edits
+// that keep every fragment's text out of the grapheme clusters of text beside
+// it, host or another fragment's, wherever the line is later broken. Joins
+// are decided with UAX #29 on the text as written (ttyJoins):
+//
+//   - The last character of a fragment that would absorb a space after it (a
+//     prepended mark such as U+0D4E) becomes U+FFFD, as a space cannot
+//     separate it.
+//   - Where a fragment's text and its neighbour would join, or where a
+//     fragment's first character occupies no cell, the fragment gets a pad
+//     (ttyPad): before its first character, which a mark there combines with,
+//     or after its last.
+//   - Host text that would join a pad (a host mark right after a fragment, a
+//     host prepended mark right before one) gets an ordinary space of its own
+//     beside it instead, outside the fragment.
+//
+// The start and end of a line count as a space: composition puts indents,
+// list markers and cell padding there. Pads already present are kept, so a
+// guard can run again on text it has seen.
+func guardFragmentEdges(s string) []ttyEdit {
+	if !strings.Contains(s, fragOpenPrefix) {
+		return nil
+	}
+	var edits []ttyEdit
+	var line []guardItem
+	owner, frag := 0, false
+	flush := func() {
+		if frag {
+			edits = append(edits, guardLine(line)...)
+		}
+		line, frag = line[:0], false
+	}
+	for i := 0; i < len(s); {
+		if s[i] == 0x1b {
+			n := max(1, ttyEscapeLen(s[i:]))
+			if id, open, ok := fragMarker(s[i : i+n]); ok {
+				owner = 0
+				if open {
+					owner = id
+				}
+			}
+			i += n
+			continue
+		}
+		if s[i] == '\n' {
+			flush()
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		line = append(line, guardItem{r: r, orig: r, owner: owner, pos: i, size: size})
+		frag = frag || owner != 0
+		i += size
+	}
+	flush()
+	return edits
+}
+
+// guardLine returns the edits for one line of visible runes.
+func guardLine(items []guardItem) []ttyEdit {
+	items = append([]guardItem(nil), items...)
+	ownerAt := func(i int) int {
+		if i < 0 || i >= len(items) {
+			return -1
+		}
+		return items[i].owner
+	}
+	text := func(from, to int) string {
+		var b strings.Builder
+		for _, it := range items[from:to] {
+			b.WriteRune(it.r)
+		}
+		return b.String()
+	}
+	// left is the line up to b, from a position where UAX #29 is known to
+	// break; the start of a line counts as a space.
+	left := func(b int) string {
+		if b == 0 {
+			return " "
+		}
+		from := 0
+		for i := b - 1; i > 0; i-- {
+			if items[i].r < utf8.RuneSelf && items[i-1].r < utf8.RuneSelf && items[i-1].r != '\r' {
+				from = i
+				break
+			}
+		}
+		return text(from, b)
+	}
+	// right is the start of the line from b; its end counts as a space.
+	right := func(b int) string {
+		if b >= len(items) {
+			return " "
+		}
+		return text(b, min(len(items), b+8))
+	}
+	insert := func(at int, it guardItem) {
+		items = append(items, guardItem{})
+		copy(items[at+1:], items[at:])
+		items[at] = it
+	}
+	endOf := func(i int) int { return items[i].pos + items[i].size }
+	for b := 0; b <= len(items); b++ {
+		ox, oy := ownerAt(b-1), ownerAt(b)
+		if ox == oy || ox <= 0 && oy <= 0 {
+			continue
+		}
+		if ox > 0 && ttyJoins(left(b), " ") {
+			// Nothing written after it can separate it.
+			items[b-1].r = '�'
+		}
+		if ox == 0 && oy > 0 && ttyJoins(left(b), " ") {
+			insert(b, guardItem{r: ' ', orig: -1, pos: endOf(b - 1), after: true})
+			b++
+		}
+		if oy == 0 && ox > 0 && ttyJoins(" ", right(b)) {
+			insert(b, guardItem{r: ' ', orig: -1, pos: items[b].pos})
+		}
+		if ttyJoins(left(b), right(b)) || oy > 0 && ttyClusterWidth(string(items[b].r)) == 0 {
+			switch {
+			case oy > 0 && items[b].r != ttyPad:
+				insert(b, guardItem{r: ttyPad, orig: -1, owner: oy, pos: items[b].pos})
+			case ox > 0 && items[b-1].r != ttyPad:
+				insert(b, guardItem{r: ttyPad, orig: -1, owner: ox, pos: endOf(b - 1), after: true})
+				b++
+			}
+		}
+		if ttyJoins(left(b), right(b)) {
+			// Unreachable by the rules above; never leave a join.
+			if oy > 0 {
+				items[b].r = '�'
+			} else if ox > 0 {
+				items[b-1].r = '�'
+			}
+		}
+	}
+	var edits []ttyEdit
+	for _, it := range items {
+		switch {
+		case it.size == 0:
+			edits = append(edits, ttyEdit{pos: it.pos, ins: string(it.r), after: it.after})
+		case it.r != it.orig:
+			edits = append(edits, ttyEdit{pos: it.pos, del: it.size, ins: string(it.r)})
+		}
+	}
+	return edits
+}
+
+// insertsPad reports whether edits put a pad in.
+func insertsPad(edits []ttyEdit) bool {
+	for _, e := range edits {
+		if e.del == 0 && e.ins == string(ttyPad) {
+			return true
+		}
+	}
+	return false
+}
+
+// applyTTYEdits applies edits, in order of position, to s.
+func applyTTYEdits(s string, edits []ttyEdit) string {
+	if len(edits) == 0 {
+		return s
+	}
+	sort.SliceStable(edits, func(i, j int) bool { return edits[i].pos < edits[j].pos })
+	var b strings.Builder
+	last := 0
+	for _, e := range edits {
+		b.WriteString(s[last:e.pos])
+		b.WriteString(e.ins)
+		last = e.pos + e.del
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// applyTTYRunEdits applies edits, positioned in the concatenated text of runs,
+// to the runs: each to the run holding the byte it belongs with.
+func applyTTYRunEdits(runs []ttyRun, edits []ttyEdit) []ttyRun {
+	if len(edits) == 0 {
+		return runs
+	}
+	sort.SliceStable(edits, func(i, j int) bool { return edits[i].pos < edits[j].pos })
+	out := append([]ttyRun(nil), runs...)
+	start := 0
+	k := 0
+	for i := range out {
+		end := start + len(runs[i].text)
+		var local []ttyEdit
+		for ; k < len(edits); k++ {
+			e := edits[k]
+			at := e.pos
+			if e.after {
+				at--
+			}
+			if at >= end && i < len(runs)-1 {
+				break
+			}
+			e.pos -= start
+			local = append(local, e)
+		}
+		if len(local) > 0 {
+			out[i].text = applyTTYEdits(runs[i].text, local)
+		}
+		start = end
+	}
+	return out
+}

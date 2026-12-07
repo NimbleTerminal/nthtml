@@ -65,7 +65,13 @@ func (f *ttyFlow) joined() string {
 }
 func (f *ttyFlow) flush() error {
 	if f.pending.special {
-		text := wrapTTYRuns(f.pending.runs, f.width, f.styles)
+		runs := f.pending.runs
+		var all strings.Builder
+		for _, run := range runs {
+			all.WriteString(run.text)
+		}
+		runs = applyTTYRunEdits(runs, guardFragmentEdges(all.String()))
+		text := wrapTTYRuns(runs, f.width, f.styles)
 		f.pending.Reset()
 		return f.append(text)
 	}
@@ -77,6 +83,9 @@ func (f *ttyFlow) flush() error {
 	if !f.policy.pre {
 		text = normalizeTTY(text)
 	}
+	// Fragment text is kept apart from its neighbours before the line is
+	// wrapped, so the cells that takes are measured with the rest.
+	text = applyTTYEdits(text, guardFragmentEdges(text))
 	f.pending.Reset()
 	if text == "" {
 		return nil
@@ -188,10 +197,16 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			}
 			b.policy = parent
 			b.WriteString(marker)
+			if n.fragment != "" {
+				b.WriteString(fragOpenMarker(n.id))
+			}
 			if err := d.writeInlineMathTTY(ctx, n, s, parent.whiteSpace, b); err != nil {
 				return err
 			}
 			b.policy = parent
+			if n.fragment != "" {
+				b.WriteString(fragEndMarker(n.id))
+			}
 			b.WriteString(endMarker)
 			return nil
 		}
@@ -450,6 +465,9 @@ func collapseTTYSpaces(line string) string {
 					line = line[end+1:]
 					continue
 				}
+				// A fragment extent's end is not one: a space the fragment
+				// wrote before it stays the fragment's, as wrapTTYRuns keeps
+				// it.
 				isEnd := seq == linkEnd || seq == ttyStyleEnd || strings.HasPrefix(seq, "\x1b]1337;nthtml-anchor-end=")
 				if !isEnd && state == statePendingSpace {
 					out.WriteByte(' ')

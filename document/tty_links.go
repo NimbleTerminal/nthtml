@@ -54,9 +54,9 @@ type TTYResult struct {
 	lineSources []string
 	width       int
 	// fragSpans are the cells of text written inside MathFragment elements,
-	// in Text order; a fragment element owns no other cell. fragIDs holds every
-	// fragment element anchor name, fragRanges and fragBounds the Text ranges
-	// and cell bounds of each.
+	// in Text order, pads included; a fragment element owns no other cell.
+	// fragIDs holds every fragment element anchor name, fragRanges and
+	// fragBounds the Text ranges and cell bounds of each.
 	fragSpans  []ttyFragmentSpan
 	fragIDs    map[string]bool
 	fragRanges map[string][]Match
@@ -80,23 +80,6 @@ func innermostFragmentAnchor(active []string, frag map[string]bool) int {
 		}
 	}
 	return -1
-}
-
-// trimTrailingSpaces drops the spaces that end the last fragment span when it
-// ends at end, the end of a line: they pad the line, not the fragment.
-func (r *TTYResult) trimTrailingSpaces(text string, end int) {
-	last := len(r.fragSpans) - 1
-	if last < 0 || r.fragSpans[last].end != end {
-		return
-	}
-	s := &r.fragSpans[last]
-	for s.end > s.start && text[s.end-1] == ' ' {
-		s.end--
-		s.cells.Max.X--
-	}
-	if s.end == s.start {
-		r.fragSpans = r.fragSpans[:last]
-	}
 }
 
 // indexFragmentSpans collects each fragment element's Text ranges, adjacent
@@ -186,9 +169,39 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 	curLineSource := ""
 	x, y, current := 0, 0, 0
 	currentStyle := TTYStyle{}
+	// extent is the root id of the fragment whose text is being read; only
+	// its text, pads included, is attributed to fragment elements. cols maps
+	// each visible byte of the line to the column of the grapheme cluster
+	// boundary at or after it, so a cluster's cells belong to the chunk of
+	// text it starts in, measured as the whole cluster is.
+	extent := 0
+	var cols []int
+	colsRead, vo := false, 0
+	colAt := func(i int) int {
+		if cols == nil {
+			return i
+		}
+		return cols[min(i, len(cols)-1)]
+	}
 	for len(raw) > 0 {
 		if e := ctx.Err(); e != nil {
 			return nil, e
+		}
+		if !colsRead {
+			end := strings.IndexByte(raw, '\n')
+			if end < 0 {
+				end = len(raw)
+			}
+			cols, colsRead, vo = ttyLineColumns(raw[:end]), true, 0
+		}
+		if id, open, ok := fragMarker(raw); ok {
+			if open {
+				extent = id
+			} else if extent == id {
+				extent = 0
+			}
+			raw = raw[strings.IndexByte(raw, '\x07')+1:]
+			continue
 		}
 		if strings.HasPrefix(raw, ttyStylePrefix) {
 			end := strings.IndexByte(raw, '\x07')
@@ -283,7 +296,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		if raw[0] == '\n' {
 			result.lineSources = append(result.lineSources, curLineSource)
 			curLineSource = ""
-			result.trimTrailingSpaces(text.String(), text.Len())
+			colsRead = false
 			text.WriteByte('\n')
 			x = 0
 			y++
@@ -321,37 +334,35 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 			}
 		}
 		start := text.Len()
-		text.WriteString(chunk)
-		w := ansi.StringWidth(chunk)
-		if inner := innermostFragmentAnchor(active, fragIDs); inner >= 0 && w > 0 {
-			// Spaces that start a line indent it; they are not the fragment's.
-			lead := 0
-			if x == 0 {
-				for lead < len(chunk) && chunk[lead] == ' ' {
-					lead++
-				}
+		if extent != 0 && strings.ContainsRune(chunk, ttyPad) {
+			// A pad is written as the ordinary space it stands for.
+			text.WriteString(strings.ReplaceAll(chunk, string(ttyPad), " "))
+		} else {
+			text.WriteString(chunk)
+		}
+		x = colAt(vo)
+		vo += len(chunk)
+		w := colAt(vo) - x
+		if inner := innermostFragmentAnchor(active, fragIDs); inner >= 0 && w > 0 && extent != 0 {
+			cells := image.Rect(x, y, x+w, y+1)
+			var prev *ttyFragmentSpan
+			if n := len(result.fragSpans); n > 0 {
+				prev = &result.fragSpans[n-1]
 			}
-			if lead < len(chunk) {
-				cells := image.Rect(x+lead, y, x+w, y+1)
-				var prev *ttyFragmentSpan
-				if n := len(result.fragSpans); n > 0 {
-					prev = &result.fragSpans[n-1]
+			if prev != nil && prev.end == start && prev.cells.Min.Y == y && prev.cells.Max.X == cells.Min.X && prev.ids[len(prev.ids)-1] == active[inner] {
+				prev.end = text.Len()
+				prev.cells.Max.X = cells.Max.X
+			} else {
+				if len(result.fragSpans) >= 100000 {
+					return nil, limitError("TTY fragment spans")
 				}
-				if prev != nil && prev.end == start+lead && prev.cells.Min.Y == y && prev.cells.Max.X == cells.Min.X && prev.ids[len(prev.ids)-1] == active[inner] {
-					prev.end = text.Len()
-					prev.cells.Max.X = cells.Max.X
-				} else {
-					if len(result.fragSpans) >= 100000 {
-						return nil, limitError("TTY fragment spans")
+				var ids []string
+				for _, name := range active[:inner+1] {
+					if fragIDs[name] {
+						ids = append(ids, name)
 					}
-					var ids []string
-					for _, name := range active[:inner+1] {
-						if fragIDs[name] {
-							ids = append(ids, name)
-						}
-					}
-					result.fragSpans = append(result.fragSpans, ttyFragmentSpan{start: start + lead, end: text.Len(), cells: cells, ids: ids})
 				}
+				result.fragSpans = append(result.fragSpans, ttyFragmentSpan{start: start, end: text.Len(), cells: cells, ids: ids})
 			}
 		}
 		if currentStyle != (TTYStyle{}) {
@@ -385,7 +396,6 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		raw = raw[end:]
 	}
 	result.lineSources = append(result.lineSources, curLineSource)
-	result.trimTrailingSpaces(text.String(), text.Len())
 	result.indexFragmentSpans()
 	for name, sy := range startY {
 		if _, exists := result.AnchorRects[name]; !exists {
@@ -429,8 +439,22 @@ func boxLines(text string, paused map[int]bool) []string {
 	var line strings.Builder
 	active := ""
 	activeStyle := ""
-	var open []int // open anchors of paused, outermost first
+	var open []int  // open anchors of paused, outermost first
+	var frags []int // open fragment extents, outermost first
 	for len(text) > 0 {
+		if id, opens, ok := fragMarker(text); ok {
+			if opens {
+				if !slices.Contains(frags, id) {
+					frags = append(frags, id)
+				}
+			} else if i := slices.Index(frags, id); i >= 0 {
+				frags = slices.Delete(frags, i, i+1)
+			}
+			stop := strings.IndexByte(text, '\x07')
+			line.WriteString(text[:stop+1])
+			text = text[stop+1:]
+			continue
+		}
 		if strings.HasPrefix(text, ttyStylePrefix) {
 			end := strings.IndexByte(text, '\x07')
 			if end < 0 {
@@ -480,6 +504,9 @@ func boxLines(text string, paused map[int]bool) []string {
 			continue
 		}
 		if text[0] == '\n' {
+			for i := len(frags) - 1; i >= 0; i-- {
+				line.WriteString(fragEndMarker(frags[i]))
+			}
 			for i := len(open) - 1; i >= 0; i-- {
 				line.WriteString(anchorPauseMarker(open[i]))
 			}
@@ -496,6 +523,9 @@ func boxLines(text string, paused map[int]bool) []string {
 			for _, id := range open {
 				line.WriteString(anchorResumeMarker(id))
 			}
+			for _, id := range frags {
+				line.WriteString(fragOpenMarker(id))
+			}
 			text = text[1:]
 			continue
 		}
@@ -509,6 +539,9 @@ func boxLines(text string, paused map[int]bool) []string {
 		}
 		line.WriteString(text[:end])
 		text = text[end:]
+	}
+	for i := len(frags) - 1; i >= 0; i-- {
+		line.WriteString(fragEndMarker(frags[i]))
 	}
 	if active != "" {
 		line.WriteString(linkEnd)

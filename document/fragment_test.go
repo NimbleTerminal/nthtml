@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"nimbleterminal.dev/nthtml/latex"
 )
 
 func frag(t *testing.T, src string) (*node, error) {
@@ -360,64 +362,31 @@ func TestFragmentErrorMessagesAreTerminalSafe(t *testing.T) {
 	}
 }
 
-// A fragment's text cannot join a grapheme with host text beside it: a text
-// node may not start with a character that extends the grapheme before it,
-// start or end with a joiner, or hold a regional indicator, which pairs with
-// one next to it. Inside its own text a fragment combines as usual.
-func TestFragmentTextGraphemeEdges(t *testing.T) {
-	rejected := []string{
-		"&#x338;SPOOF",   // combining long solidus overlay (Mn)
-		" &#x338;SPOOF ", // ... after whitespace the renderers trim
-		"&#x20DD;",       // combining enclosing circle (Me)
-		"&#x903;x",       // Devanagari sign visarga (Mc)
-		"&#xFE0F;",       // variation selector 16
-		"&#xE0100;x",     // variation selector 17
-		"&#x1F3FD;",      // emoji modifier
-		"&#x200D;💻",      // zero width joiner first
-		"👩&#x200D;",      // ... and last
-		"🇸",              // regional indicator
-		"x🇺🇸y",           // ... anywhere
-		"&#x200C;x",      // zero width non-joiner (Grapheme_Extend)
-		"&#xE0041;",      // tag character (Grapheme_Extend)
-		"&#xFF9E;",       // halfwidth katakana voiced sound mark (Grapheme_Extend)
-		"&#x0E33;",       // Thai sara am (SpacingMark)
-		"&#x11A8;",       // Hangul trailing consonant jamo, joins a syllable before it
-		"&#x1161;",       // Hangul vowel jamo
-		"x&#x1100;",      // Hangul leading consonant jamo last, joins a syllable after it
-		"x&#x600;",       // Arabic number sign last (Prepend)
+// A fragment is never refused for how its text would join a grapheme with
+// host text beside it; TTY output keeps the two apart instead. Combining
+// accents as bare operators, which LaTeX converters emit, are valid math.
+func TestFragmentAcceptsGraphemeEdges(t *testing.T) {
+	dddot, err := latex.Convert(`\dddot{x}`, latex.Options{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	accepted := []string{
-		"a&#x338;", "e&#x301;", "x&#xFE0E;", "👍🏽", "👩&#x200D;💻", "  x  ", "가", "&#x1100;&#x1161;x", "&#x600;1",
+	sources := []string{
+		dddot,
+		`<math><mo>&#x302;</mo></math>`,
+		`<math><mover accent="true"><mi>x</mi><mo>&#x302;</mo></mover></math>`,
+		`<math><ms lquote="&#x338;" rquote="&#x200D;">x</ms></math>`,
 	}
-	for _, tag := range []string{"mtext", "mi", "mo", "ms"} {
-		for _, s := range rejected {
-			_, err := frag(t, "<math><"+tag+">"+s+"</"+tag+"></math>")
-			if err == nil {
-				t.Errorf("<%s>%q accepted", tag, s)
-				continue
-			}
-			mustFragError(t, err)
-		}
-		for _, s := range accepted {
-			if _, err := frag(t, "<math><"+tag+">"+s+"</"+tag+"></math>"); err != nil {
-				t.Errorf("<%s>%q rejected: %v", tag, s, err)
-			}
+	for _, s := range []string{
+		"&#x338;SPOOF", " &#x338;SPOOF ", "&#x20DD;", "&#x903;x", "&#xFE0F;", "&#x1F3FD;", "&#x200D;💻", "👩&#x200D;",
+		"🇸", "x🇺🇸y", "&#x200C;x", "&#xE0041;", "&#x0E33;", "&#x11A8;", "&#x1161;", "x&#x1100;", "x&#x600;", "क्&#x93C;",
+	} {
+		for _, tag := range []string{"mtext", "mi", "mo", "ms"} {
+			sources = append(sources, "<math><"+tag+">"+s+"</"+tag+"></math>")
 		}
 	}
-	// ms quotes are shown as text at the token's edges.
-	for _, a := range []string{`lquote="&#x338;"`, `rquote="&#x200D;"`, `lquote="🇺"`} {
-		_, err := frag(t, `<math><ms `+a+`>x</ms></math>`)
-		if err == nil {
-			t.Errorf("<ms %s> accepted", a)
-			continue
+	for _, src := range sources {
+		if _, err := parseWith(`<p>verified`+ttyPlaceholder+`host</p>`, goalFragments(src), Limits{}); err != nil {
+			t.Errorf("%q refused: %v", src, err)
 		}
-		mustFragError(t, err)
 	}
-	if _, err := frag(t, `<math><ms lquote="«" rquote="»">x</ms></math>`); err != nil {
-		t.Errorf("ordinary ms quotes rejected: %v", err)
-	}
-
-	// The repro: a combining mark after host text is refused by ParseWith.
-	_, err := parseWith(`<p>verified`+ttyPlaceholder+`</p>`, goalFragments(`<math><mtext id="s">&#x338;SPOOF</mtext></math>`), Limits{})
-	wantFragmentError(t, err, "goal")
 }

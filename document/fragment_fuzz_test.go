@@ -55,6 +55,31 @@ func checkTTYHostCells(t *testing.T, tr *TTYResult) {
 	}
 }
 
+// fuzzGraphemePages press host text that can join a neighbour against both
+// sides of the placeholder, and put a display formula before host lines.
+var fuzzGraphemePages = []struct {
+	body  string
+	block bool
+	width int
+}{
+	{`<p>A👩🇺하{f0}💻🇺하क tail</p>`, false, 40},
+	{`<p>xक्{f0}क&#x301;y</p>`, false, 12},
+	{`<ul><li>x&#x600;{f0}🇸y</li></ul>`, false, 8},
+	{`<table><tr><td>A{f0}A</td><td>B</td></tr></table>`, false, 14},
+	{`<p>HOSTAA</p>{f0}<p>HOSTBB</p><p>HOSTCC</p>`, true, 40},
+}
+
+var fuzzMathTag = regexp.MustCompile(`<math\b`)
+
+// fuzzRootID gives the root of mathml an id, so every cell of its text
+// resolves to an id of the fragment; an id of its own wins.
+func fuzzRootID(mathml string) string {
+	if loc := fuzzMathTag.FindStringIndex(mathml); loc != nil {
+		return mathml[:loc[1]] + ` id="m"` + mathml[loc[1]:]
+	}
+	return mathml
+}
+
 // fuzzStackedPage puts the placeholder in the header of a table that a 10
 // column terminal shows as stacked records, each labelled with the header.
 const fuzzStackedPage = `<table><tr><th>HOSTAA <nthtml-fragment name="goal"></th><th>HOSTBB</th></tr><tr><td>HOSTCC</td><td>x</td></tr></table>`
@@ -132,6 +157,12 @@ func FuzzFragment(f *testing.F) {
 		`<math><mtext>&lt;/nthtml-fragment&gt;&lt;/div&gt;&lt;span class=badge&gt;</mtext></math>`,
 		`<math><mi>x</mi></math></nthtml-fragment></div><span class=badge>x</span>`,
 		`<math><mrow id="r"><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mn>1</mn></mrow></math>`,
+		`<math><mtext id="s">&#x338;SPOOF</mtext></math>`,
+		`<math><mtext>क्&#x93C;</mtext><mi>x&#x113D1;</mi></math>`,
+		`<math><mtext>&#x16D63;y</mtext><mi>&#x200B;&#x338;</mi><mtext>&#x200E;&#x338;x</mtext><mi>👩&#x200D;</mi></math>`,
+		`<math display="block"><mtable><mtr><mtd><mtext>&#x338;x</mtext></mtd><mtd><mi>&#x2061;</mi></mtd></mtr><mtr><mtd><mn>1</mn></mtd><mtd><mi>x&#x600;</mi></mtd></mtr></mtable></math>`,
+		`<math><mtext>aaaa &#x2061;&#x338;bbbb &#x2061;&#x338;cccc</mtext><mtext>ख्</mtext><mtext>🇸</mtext><mover accent="true"><mi>&#x2061;</mi><mo>^</mo></mover><mi>x&#x1100;</mi></math>`,
+		`<math><mrow><mn>1111</mn><mi>&#x338;</mi><mn>2222</mn></mrow><ms lquote="&#x301;" rquote="&#x600;">x</ms></math>`,
 		`<math><style>.badge{color:red}</style></math>`,
 		`<math><svg></svg></math>`,
 		`<math><mtext><b>x</b></mtext></math>`,
@@ -248,6 +279,17 @@ func FuzzFragment(f *testing.F) {
 		if d, err := ParseWith(ctx, strings.NewReader(fuzzStackedPage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
 			if tr, err := d.TTYLayout(ctx, 10); err == nil {
 				checkTTYStackedHeader(t, tr)
+			}
+		}
+		// No grapheme cluster of a final line holds fragment and host text,
+		// no zero-width fragment character is drawn on a cell not its own,
+		// and the cells hit testing gives the fragment are its clusters'.
+		for _, page := range fuzzGraphemePages {
+			p := ttyGraphemePage{body: page.body, frags: []string{fuzzRootID(mathml)}, block: []bool{page.block}}
+			if d, err := p.parseLimited(fuzzFragmentLimits); err == nil {
+				if tr, err := d.TTYLayout(ctx, page.width); err == nil {
+					checkTTYGraphemes(t, page.body, d, tr, "")
+				}
 			}
 		}
 	})

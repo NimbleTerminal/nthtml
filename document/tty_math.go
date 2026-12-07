@@ -506,6 +506,9 @@ func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 }
 
 func (w *ttyInlineMathWriter) emit(text string, st style) error {
+	if w.root.fragment != "" {
+		text = ttyFragmentText(text)
+	}
 	if text == "" {
 		return nil
 	}
@@ -1320,16 +1323,45 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 		default:
 			padLeft = min(2, width-box.width)
 		}
-		prefix := strings.Repeat(" ", padLeft)
-		out := make([]string, len(box.lines))
-		for i, line := range box.lines {
-			out[i] = trimTrailingTTYSpaces(prefix + line)
+		fragOpen, fragEnd := "", ""
+		var edits [][]ttyEdit
+		fits := true
+		if n.fragment != "" {
+			// A formula line starting with a character that combines with
+			// the one before it takes a pad, in the column of its indent:
+			// one more indent column if it has none, or the linear layout
+			// below if the formula fills the line.
+			fragOpen, fragEnd = fragOpenMarker(n.id), fragEndMarker(n.id)
+			edits = make([][]ttyEdit, len(box.lines))
+			padded := false
+			for i, line := range box.lines {
+				edits[i] = guardFragmentEdges(fragOpen + line + fragEnd)
+				padded = padded || insertsPad(edits[i])
+			}
+			if padded && padLeft == 0 {
+				padLeft = 1
+				fits = box.width < width
+			}
 		}
-		joined := strings.Join(out, "\n")
-		if len(joined) > maxTTYBytes {
-			return "", limitError("TTY math output")
+		if fits {
+			prefix := strings.Repeat(" ", padLeft)
+			out := make([]string, len(box.lines))
+			for i, line := range box.lines {
+				indent := prefix
+				if edits != nil {
+					line = applyTTYEdits(fragOpen+line+fragEnd, edits[i])
+					if insertsPad(edits[i]) {
+						indent = prefix[1:]
+					}
+				}
+				out[i] = trimTrailingTTYSpaces(indent + line)
+			}
+			joined := strings.Join(out, "\n")
+			if len(joined) > maxTTYBytes {
+				return "", limitError("TTY math output")
+			}
+			return joined, nil
 		}
-		return joined, nil
 	}
 
 	// Graceful narrow-terminal fallback: single-line Unicode math wrapped to width.
@@ -1341,8 +1373,15 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 	wrapPolicy.whiteSpace = parentSt.whiteSpace
 	sub := &ttyFlow{width: max(2, width-indent), policy: wrapPolicy, styles: styles}
 	sub.pending.policy = wrapPolicy
+	if n.fragment != "" {
+		sub.pending.WriteString(fragOpenMarker(n.id))
+	}
 	if err := d.writeInlineMathTTY(ctx, n, s, parentSt.whiteSpace, &sub.pending); err != nil {
 		return "", err
+	}
+	if n.fragment != "" {
+		sub.pending.policy = wrapPolicy
+		sub.pending.WriteString(fragEndMarker(n.id))
 	}
 	if err := sub.flush(); err != nil {
 		return "", err
@@ -1374,7 +1413,7 @@ func trimTrailingTTYSpaces(line string) string {
 		if strings.HasPrefix(s, "\x1b]") {
 			if end := strings.IndexByte(s, '\x07'); end >= 0 {
 				seq := s[:end+1]
-				isAnc := strings.HasPrefix(seq, "\x1b]1337;nthtml-anchor=") || strings.HasPrefix(seq, "\x1b]1337;nthtml-anchor-end=")
+				isAnc := strings.HasPrefix(seq, "\x1b]1337;nthtml-anchor=") || strings.HasPrefix(seq, "\x1b]1337;nthtml-anchor-end=") || strings.HasPrefix(seq, fragOpenPrefix) || strings.HasPrefix(seq, fragEndPrefix)
 				toks = append(toks, tok{raw: seq, isEsc: true, isAnchor: isAnc})
 				s = s[end+1:]
 				continue
@@ -1451,6 +1490,9 @@ func (m *ttyMathCanvas) blankLine(w int, bg style) string {
 }
 
 func (m *ttyMathCanvas) singleLineBox(text string, st style) mathCellBox {
+	if m.root.fragment != "" {
+		text = ttyFragmentText(text)
+	}
 	if text == "" {
 		return mathCellBox{lines: []string{""}, width: 0, baseline: 0}
 	}

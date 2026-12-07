@@ -1,0 +1,665 @@
+package document
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/clipperhouse/uax29/v2/graphemes"
+)
+
+// The tests here check, on final TTY lines, that fragment text and host text
+// never share a grapheme cluster, independently of how TTY layout tracks
+// ownership. A rune's owner comes from the page source: a rune only one
+// side's text holds is that side's. Runes both hold, and characters TTY layout
+// draws, are told apart by colour: a page colours its host text ttyHostFg and
+// each placeholder, whose formula inherits it, a colour of its own
+// (ttyFragFg), read back from TTYResult.Styles. Spaces nobody coloured (table
+// padding, the blank cells of a two-dimensional formula) have no owner.
+
+var ttyHostFg = color.RGBA{0x11, 0x22, 0x33, 0xff}
+
+// ttyFragFg is the colour of fragment i, named "f<i>" with id prefix "f<i>-".
+func ttyFragFg(i int) color.RGBA { return color.RGBA{0xf0, byte(i >> 8), byte(i), 0xff} }
+
+// ttyGraphemePage is a host page with fragments f0, f1, ... whose roots carry
+// id "m"; {fN} in body is fragment N's placeholder.
+type ttyGraphemePage struct {
+	body  string
+	frags []string // MathML of fragment N
+	block []bool   // fragment N is shown as a display formula
+	css   string   // more host CSS
+	extra string   // host text that CSS generates
+}
+
+func (p ttyGraphemePage) parse(t testing.TB) *Document {
+	t.Helper()
+	d, err := p.parseLimited(Limits{Rules: 4096})
+	if err != nil {
+		t.Fatalf("parse %q: %v", p.body, err)
+	}
+	return d
+}
+
+func (p ttyGraphemePage) parseLimited(l Limits) (*Document, error) {
+	var css strings.Builder
+	css.WriteString(`<style>`)
+	frags := map[string]MathFragment{}
+	body := p.body
+	for i, m := range p.frags {
+		name := fmt.Sprintf("f%d", i)
+		fg := ttyFragFg(i)
+		fmt.Fprintf(&css, `nthtml-fragment[name=%q]{color:#%02x%02x%02x}`, name, fg.R, fg.G, fg.B)
+		f := MathFragment{MathML: m, IDPrefix: name + "-"}
+		if i < len(p.block) && p.block[i] {
+			f.Display = "block"
+		}
+		frags[name] = f
+		body = strings.ReplaceAll(body, "{"+name+"}", `<nthtml-fragment name="`+name+`"></nthtml-fragment>`)
+	}
+	css.WriteString(p.css + `</style><div id="host" style="color:#112233">`)
+	return parseWith(css.String()+body+`</div>`, frags, l)
+}
+
+// ttyOwnerFunc returns the owner of the rune r at byte off of res.Text:
+// "host", a fragment name, or "" when the page does not decide it (an
+// uncoloured space, or an uncoloured zero-width rune both sides' text holds).
+func ttyOwnerFunc(d *Document, res *TTYResult, extraHost string) func(off int, r rune) string {
+	exclusive := map[rune]string{}
+	host := map[rune]bool{}
+	for _, r := range extraHost {
+		host[r] = true
+	}
+	frag := map[rune]map[string]bool{}
+	addFrag := func(name, s string) {
+		for _, r := range s {
+			if frag[r] == nil {
+				frag[r] = map[string]bool{}
+			}
+			frag[r][name] = true
+		}
+	}
+	var visit func(n *node, inStyle bool)
+	visit = func(n *node, inStyle bool) {
+		switch {
+		case n.tag == "" && n.fragment != "":
+			addFrag(n.fragment, n.text)
+		case n.tag == "" && !inStyle:
+			for _, r := range n.text {
+				host[r] = true
+			}
+		case n.fragment != "" && n.tag == "ms":
+			addFrag(n.fragment, n.attrs["lquote"]+n.attrs["rquote"]+`"`)
+		}
+		for _, c := range n.children {
+			visit(c, inStyle || n.tag == "style")
+		}
+	}
+	visit(d.root, false)
+	for r, names := range frag {
+		if len(names) == 1 && !host[r] {
+			for name := range names {
+				exclusive[r] = name
+			}
+		}
+	}
+	for r := range host {
+		if frag[r] == nil {
+			exclusive[r] = "host"
+		}
+	}
+	spans := append([]TTYStyleSpan(nil), res.Styles...)
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	return func(off int, r rune) string {
+		if r != ' ' {
+			if o, ok := exclusive[r]; ok {
+				return o
+			}
+		}
+		i := sort.Search(len(spans), func(i int) bool { return spans[i].End > off })
+		if i < len(spans) && spans[i].Start <= off && spans[i].Style.Foreground.A != 0 {
+			if fg := spans[i].Style.Foreground; fg.R == 0xf0 {
+				return fmt.Sprintf("f%d", int(fg.G)<<8|int(fg.B))
+			}
+			return "host"
+		}
+		if r == ' ' || ansi.StringWidth(string(r)) == 0 {
+			return ""
+		}
+		return "host"
+	}
+}
+
+type ttyCluster struct {
+	text       string
+	start, end int // byte offsets in TTYResult.Text
+	col, width int
+	owner      string // "" when no rune has an owner
+	owners     map[string]bool
+	runeOwners []string
+}
+
+// ttyLineClusters segments each line of res.Text into grapheme clusters with
+// their cells, measured as terminal width of the whole cluster, and owners.
+func ttyLineClusters(res *TTYResult, owner func(off int, r rune) string) [][]ttyCluster {
+	var out [][]ttyCluster
+	offset := 0
+	for _, line := range strings.Split(res.Text, "\n") {
+		var row []ttyCluster
+		col := 0
+		g := graphemes.FromString(line)
+		for g.Next() {
+			c := ttyCluster{text: g.Value(), start: offset + g.Start(), end: offset + g.End(), col: col, owners: map[string]bool{}}
+			c.width = ansi.StringWidth(c.text)
+			for i, r := range c.text {
+				o := owner(c.start+i, r)
+				c.runeOwners = append(c.runeOwners, o)
+				if o != "" {
+					c.owners[o] = true
+					c.owner = o
+				}
+			}
+			row = append(row, c)
+			col += c.width
+		}
+		out = append(out, row)
+		offset += len(line) + 1
+	}
+	return out
+}
+
+// isFragID reports whether id belongs to fragment name.
+func isFragID(id, name string) bool { return strings.HasPrefix(id, name+"-") }
+
+func anyFragID(id string) (string, bool) {
+	if len(id) > 1 && id[0] == 'f' {
+		if i := strings.IndexByte(id, '-'); i > 1 {
+			return id[:i], true
+		}
+	}
+	return "", false
+}
+
+// checkTTYGraphemes asserts, on every final line of res:
+//
+//	I1: no grapheme cluster holds runes of two owners;
+//	I2: a zero-width fragment rune never starts a line and follows a rune of
+//	    its own fragment (or an uncoloured space whose cell is its fragment's);
+//	I3: every cell of a fragment's clusters resolves to an id of that
+//	    fragment, no other cell does except uncoloured spaces next to them,
+//	    and AnchorRanges and single-row AnchorBounds cover only such cells.
+func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, extraHost string) {
+	t.Helper()
+	if strings.ContainsAny(res.Text, "\u00a0\x1b\x07") {
+		t.Errorf("%s: Text holds a no-break space or escape: %q", label, res.Text)
+	}
+	owner := ttyOwnerFunc(d, res, extraHost)
+	lines := ttyLineClusters(res, owner)
+	// Text of a fragment whose root has no id resolves as host text with no
+	// id does; only text of named roots is held to its fragment's cells.
+	named := map[string]bool{}
+	walk(d.root, func(n *node) {
+		if n.fragment != "" && n.parent != nil && n.parent.fragmentHost && anchorName(n) != "" {
+			named[n.fragment] = true
+		}
+	})
+	type cell struct {
+		owner string
+		ok    bool // an uncoloured space next to a run of the fragment
+	}
+	cellOwner := map[image.Point]cell{}
+	fail := func(format string, args ...any) {
+		t.Helper()
+		t.Errorf("%s: "+format+"\nText:\n%s", append(append([]any{label}, args...), res.Text)...)
+	}
+	for y, row := range lines {
+		for i, c := range row {
+			// I1
+			if len(c.owners) > 1 {
+				fail("line %d: cluster %+q at col %d mixes owners %v", y, c.text, c.col, c.owners)
+			}
+			// I3, forwards: a fragment cluster's cells are the fragment's and a
+			// host cluster's cells are no fragment's.
+			for x := c.col; x < c.col+c.width; x++ {
+				p := image.Pt(x, y)
+				id, _ := res.SourceAt(p)
+				cellOwner[p] = cell{owner: c.owner}
+				switch frag, isFrag := anyFragID(id); {
+				case c.owner == "host" && isFrag:
+					fail("line %d: host cluster %+q at col %d resolves to %q", y, c.text, x, id)
+				case c.owner != "" && c.owner != "host" && named[c.owner] && !isFragID(id, c.owner):
+					fail("line %d: cluster %+q of %s at col %d resolves to %q", y, c.text, c.owner, x, id)
+				case c.owner == "" && isFrag:
+					// An uncoloured space may be its fragment's only beside it.
+					ok := false
+					for k := i - 1; k >= 0 && !ok; k-- {
+						if row[k].owner != "" {
+							ok = row[k].owner == frag
+							break
+						}
+					}
+					for k := i + 1; k < len(row) && !ok; k++ {
+						if row[k].owner != "" {
+							ok = row[k].owner == frag
+							break
+						}
+					}
+					if !ok {
+						fail("line %d: space at col %d resolves to %q away from its text", y, x, id)
+					}
+					cellOwner[p] = cell{owner: frag, ok: true}
+				}
+			}
+		}
+	}
+	// I2: a zero-width rune is drawn on the cell before it.
+	for y, row := range lines {
+		prevOwner, prevCell, have := "", image.Point{}, false
+		for _, c := range row {
+			k := 0
+			for _, r := range c.text {
+				o := c.runeOwners[k]
+				k++
+				zw := ansi.StringWidth(string(r)) == 0
+				if zw && o != "" && o != "host" {
+					switch {
+					case !have:
+						fail("line %d: zero-width U+%04X of %s starts the line", y, r, o)
+					case prevOwner == "":
+						if id, _ := res.SourceAt(prevCell); named[o] && !isFragID(id, o) {
+							fail("line %d: zero-width U+%04X of %s in %+q follows a space whose cell %v is %q", y, r, o, c.text, prevCell, id)
+						}
+					case prevOwner != o:
+						fail("line %d: zero-width U+%04X of %s follows text of %s", y, r, o, prevOwner)
+					}
+				}
+				if zw && o == "" {
+					continue // an unowned zero-width rune rides on what precedes it
+				}
+				prevOwner, have = o, true
+				prevCell = image.Pt(c.col+max(0, c.width-1), y)
+			}
+		}
+	}
+	// I3, backwards: what AnchorRanges and AnchorBounds report for a fragment
+	// id is that fragment's.
+	for id := range res.Anchors {
+		frag, ok := anyFragID(id)
+		if !ok {
+			continue
+		}
+		ranges, _ := res.AnchorRanges(id)
+		for _, m := range ranges {
+			for off, r := range res.Text[m.Start:m.End] {
+				if o := owner(m.Start+off, r); o != frag && o != "" {
+					fail("AnchorRanges(%q) covers U+%04X of %s", id, r, o)
+				}
+			}
+		}
+		// An element with no text is bounded by the cell at its anchor, a
+		// position rather than cells it claims.
+		if b, ok := res.AnchorBounds(id); ok && b.Dy() == 1 && len(ranges) > 0 {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				if c := cellOwner[image.Pt(x, b.Min.Y)]; c.owner != frag && !(c.owner == "" && c.ok) {
+					fail("AnchorBounds(%q) = %v covers cell %d of %q", id, b, x, c.owner)
+				}
+			}
+		}
+	}
+}
+
+func ttyGraphemeLayout(t *testing.T, p ttyGraphemePage, width int) (*Document, *TTYResult) {
+	t.Helper()
+	d := p.parse(t)
+	res, err := d.TTYLayout(context.Background(), width)
+	if err != nil {
+		t.Fatalf("TTYLayout %q at %d: %v", p.body, width, err)
+	}
+	return d, res
+}
+
+// checkTTYPage lays p out at width and checks I1-I3.
+func checkTTYPage(t *testing.T, label string, p ttyGraphemePage, width int) *TTYResult {
+	t.Helper()
+	d, res := ttyGraphemeLayout(t, p, width)
+	checkTTYGraphemes(t, label, d, res, p.extra)
+	return res
+}
+
+func frag0(mathml string) []string { return []string{mathml} }
+
+// The finding and every case the earlier attempts missed, each at the widths
+// that broke them and a wide one.
+func TestFragmentTTYGraphemeHistory(t *testing.T) {
+	mrow := `<math id="m"><mrow><mn>1111</mn><mi>&#x338;</mi><mn>2222</mn></mrow></math>`
+	cases := []struct {
+		name   string
+		page   ttyGraphemePage
+		widths []int
+	}{
+		{"finding", ttyGraphemePage{body: `<p>verified{f0}</p>`, frags: frag0(`<math id="m"><mtext id="s">&#x338;SPOOF</mtext></math>`)}, []int{40}},
+		{"finding unnamed", ttyGraphemePage{body: `<p>verified{f0}</p>`, frags: frag0(`<math><mtext id="s">&#x338;SPOOF</mtext></math>`)}, []int{40}},
+		{"virama nukta", ttyGraphemePage{body: `<p>{f0}क tail</p>`, frags: frag0(`<math id="m"><mtext>क्&#x93C;</mtext></math>`)}, []int{40}},
+		{"virama vs1", ttyGraphemePage{body: `<p>{f0}क tail</p>`, frags: frag0(`<math id="m"><mtext>क्&#xFE00;</mtext></math>`)}, []int{40}},
+		{"virama acute", ttyGraphemePage{body: `<p>{f0}क tail</p>`, frags: frag0(`<math id="m"><mtext>क्&#x301;</mtext></math>`)}, []int{40}},
+		{"malayalam", ttyGraphemePage{body: `<p>{f0}ക tail</p>`, frags: frag0(`<math id="m"><mtext>ക്&#x301;</mtext></math>`)}, []int{40}},
+		{"bengali", ttyGraphemePage{body: `<p>{f0}ক tail</p>`, frags: frag0(`<math id="m"><mtext>ক্&#x9BC;</mtext></math>`)}, []int{40}},
+		{"prepend 113D1", ttyGraphemePage{body: `<p>{f0}A tail</p>`, frags: frag0(`<math id="m"><mtext>x&#x113D1;</mtext></math>`)}, []int{40}},
+		{"virama 1193E", ttyGraphemePage{body: `<p>{f0}क tail</p>`, frags: frag0(`<math id="m"><mtext>&#x11910;&#x1193E;</mtext></math>`)}, []int{40}},
+		{"virama 113D0", ttyGraphemePage{body: `<p>{f0}क tail</p>`, frags: frag0(`<math id="m"><mtext>&#x11380;&#x113D0;</mtext></math>`)}, []int{40}},
+		{"kirat rai 16D63", ttyGraphemePage{body: `<p>하{f0} x</p>`, frags: frag0(`<math id="m"><mtext>&#x16D63;y</mtext></math>`)}, []int{40}},
+		{"kirat rai 16D67", ttyGraphemePage{body: `<p>하{f0} x</p>`, frags: frag0(`<math id="m"><mtext>&#x16D67;y</mtext></math>`)}, []int{40}},
+		{"kirat rai 16D6A", ttyGraphemePage{body: `<p>하{f0} x</p>`, frags: frag0(`<math id="m"><mtext>&#x16D6A;y</mtext></math>`)}, []int{40}},
+		{"table mark", ttyGraphemePage{body: `<table><tr><td>host text</td><td>{f0}</td></tr></table>`, frags: frag0(mrow)}, []int{16, 40}},
+		{"list mark", ttyGraphemePage{body: `<ul><li>{f0}</li></ul>`, frags: frag0(mrow)}, []int{6, 40}},
+		{"list format mark", ttyGraphemePage{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mtext>aaaa &#x2061;&#x338;bbbb &#x2061;&#x338;cccc &#x2061;&#x338;dddd &#x2061;&#x338;eeee</mtext></math>`)}, []int{12, 40}},
+		{"table format mark", ttyGraphemePage{body: `<table><tr><td>HOSTA {f0} x</td><td>y</td></tr></table>`, frags: frag0(`<math id="m"><mtext>&#x2061;&#x338;zz</mtext></math>`)}, []int{17, 40}},
+		{"list prepend", ttyGraphemePage{body: `<ul><li>{f0}</li></ul>`, frags: frag0(`<math id="m"><mn>1234&#x600;5678</mn></math>`)}, []int{6, 40}},
+		{"prepend before emoji", ttyGraphemePage{body: `<p>A{f0}💻 host</p>`, frags: frag0(`<math><mi id="s">x&#x600;</mi></math>`)}, []int{40}},
+		{"pre", ttyGraphemePage{body: `<pre>{f0}</pre>`, frags: frag0(`<math id="m"><mtext>aaaaaaaaaa &#x338;bbbbbbbbbbbb</mtext></math>`)}, []int{10, 40}},
+		{"pre-wrap", ttyGraphemePage{body: `<p style="white-space:pre-wrap">{f0}</p>`, frags: frag0(`<math id="m"><mtext>aaaaaaaaaa &#x338;bbbbbbbbbbbb</mtext></math>`)}, []int{10, 40}},
+		// Host text that would join anything written beside it gets a space
+		// of its own: a mark right after the placeholder, a prepended mark
+		// right before it.
+		{"host mark after", ttyGraphemePage{body: `<p>x{f0}&#x301;y</p>`, frags: frag0(`<math id="m"><mi>Ω</mi></math>`)}, []int{6, 40}},
+		{"host prepend before", ttyGraphemePage{body: `<p>x&#x600;{f0}y</p>`, frags: frag0(`<math id="m"><mi>Ω</mi></math>`)}, []int{6, 40}},
+		{"two fragments", ttyGraphemePage{body: `<p>A{f0}{f1}A</p>`, frags: []string{`<math id="m"><mi>Ω👩&#x200D;</mi></math>`, `<math id="m"><mi>&#x338;💻</mi></math>`}}, []int{6, 40}},
+		// A display formula line that starts with a mark takes a pad in its
+		// indent; with no indent it gets one, or is laid out linearly when it
+		// fills the line.
+		{"display fills line", ttyGraphemePage{body: `<ul><li>A</li></ul>{f0}<p>A</p>`, frags: frag0(`<math id="m"><mfrac><mi>&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}}, []int{4, 5, 6, 40}},
+		{"display centred", ttyGraphemePage{body: `<div style="text-align:center">{f0}</div>`, frags: frag0(`<math id="m"><mfrac><mi>&#x338;ΩΩΩΩ</mi><mi>β</mi></mfrac></math>`), block: []bool{true}}, []int{5, 6, 40}},
+	}
+	for _, c := range cases {
+		for _, w := range c.widths {
+			label := fmt.Sprintf("%s/%d", c.name, w)
+			checkTTYPage(t, label, c.page, w)
+		}
+	}
+}
+
+// ttyJoinableHosts are host characters a fragment's first or last character
+// can join: a Latin letter, a Hangul syllable, an Indic consonant, an emoji
+// and a regional indicator.
+var ttyJoinableHosts = []string{"A", "하", "क", "💻", "🇺"}
+
+// ttyEdgeFragments start or end with characters that join a neighbour, and a
+// few ordinary formulas.
+var ttyEdgeFragments = []string{
+	`<mtext>&#x338;ΩΩ</mtext>`,
+	`<mtext>&#x200D;Ω</mtext>`,
+	`<mtext>&#xFE0F;Ω</mtext>`,
+	`<mtext>&#x1161;Ω</mtext>`,
+	`<mtext>&#x11A8;Ω</mtext>`,
+	`<mtext>🇸Ω</mtext>`,
+	`<mtext>&#x1F3FD;Ω</mtext>`,
+	`<mtext>&#x2061;&#x338;Ω</mtext>`,
+	`<mtext>&#x93F;Ω</mtext>`,
+	`<mtext>Ω&#x600;</mtext>`,
+	`<mtext>Ω&#xD4E;</mtext>`,
+	`<mtext>Ωख्</mtext>`,
+	`<mtext>Ω👩&#x200D;</mtext>`,
+	`<mtext>Ω&#x1100;</mtext>`,
+	`<mtext>Ω🇸</mtext>`,
+	`<mrow><mi>&#x338;</mi><mn>2222</mn><mi>&#x2062;</mi></mrow>`,
+	`<mover accent="true"><mi>Ω</mi><mo>^</mo></mover>`,
+	`<mi>Ω</mi><mo>+</mo><mn>1</mn>`,
+}
+
+// ttyGraphemeContexts are places a placeholder sits; {L} and {R} are host
+// text pressed against it, {f} (and {g}) its placeholder.
+var ttyGraphemeContexts = []struct {
+	name, body string
+	block      bool
+}{
+	{"inline tight", `<p>{L}{f}{R} tail</p>`, false},
+	{"inline spaced", `<p>{L} {f} {R}</p>`, false},
+	{"table2 first", `<table><tr><td>{L}{f}{R}</td><td>hb</td></tr></table>`, false},
+	{"table2 second", `<table><tr><td>ha</td><td>{L}{f}{R}</td></tr></table>`, false},
+	{"table3 first", `<table><tr><td>{L}{f}{R}</td><td>hb</td><td>hc</td></tr></table>`, false},
+	{"table3 middle", `<table><tr><td>ha</td><td>{L}{f}{R}</td><td>hc</td></tr></table>`, false},
+	{"table3 last", `<table><tr><td>ha</td><td>hb</td><td>{L}{f}{R}</td></tr></table>`, false},
+	{"stacked th", `<table><tr><th>{L}{f}{R}</th><th>hb</th></tr><tr><td>hc</td><td>hd</td></tr></table>`, false},
+	{"list", `<ul><li>{L}{f}{R}</li></ul>`, false},
+	{"heading", `<h2>{L}{f}{R}</h2>`, false},
+	{"link", `<p><a href="#x">{L}{f}{R}</a></p>`, false},
+	{"pre", `<pre>{L}{f}{R}</pre>`, false},
+	{"pre-wrap", `<p style="white-space:pre-wrap">{L}{f}{R} tail</p>`, false},
+	{"pseudo", `<p>{f}</p>`, false},
+	{"adjacent", `<p>{L}{f}{g}{R}</p>`, false},
+	{"display after paragraph", `<p>{L}</p>{f}<p>{R}</p>`, true},
+	{"display in list", `<ul><li>{L}{f}{R}</li></ul>`, true},
+}
+
+var ttyGraphemeWidths = []int{6, 8, 12, 14, 16, 17, 40, 80}
+
+// ttyContextPage puts mathml in context with host text h pressed against
+// both sides. A second placeholder ({g}) gets an ordinary formula, before or
+// after it as first says, so the runes of each fragment are its own.
+func ttyContextPage(body string, block bool, mathml, h string, first bool) ttyGraphemePage {
+	p := ttyGraphemePage{body: strings.ReplaceAll(strings.ReplaceAll(body, "{L}", h), "{R}", h)}
+	edge, other := `<math id="m">`+mathml+`</math>`, `<math id="m"><mi>Ж</mi><mo>=</mo><mi>Ж</mi></math>`
+	p.frags, p.block = []string{edge}, []bool{block}
+	p.body = strings.Replace(p.body, "{f}", "{f0}", 1)
+	if strings.Contains(p.body, "{g}") {
+		p.frags, p.block = append(p.frags, other), append(p.block, block)
+		p.body = strings.Replace(p.body, "{g}", "{f1}", 1)
+		if !first {
+			p.frags[0], p.frags[1] = p.frags[1], p.frags[0]
+		}
+	}
+	if body == `<p>{f}</p>` {
+		p.css = fmt.Sprintf(`nthtml-fragment::before{content:%q}nthtml-fragment::after{content:%q}`, h, h)
+		p.extra = h
+	}
+	return p
+}
+
+// Fragment text never shares a grapheme cluster with host text, or another
+// fragment's, in any place a placeholder sits, at any width.
+func TestFragmentTTYGraphemeContexts(t *testing.T) {
+	for _, c := range ttyGraphemeContexts {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			for _, m := range ttyEdgeFragments {
+				for _, h := range ttyJoinableHosts {
+					for _, first := range []bool{true, false} {
+						if !first && !strings.Contains(c.body, "{g}") {
+							continue
+						}
+						p := ttyContextPage(c.body, c.block, m, h, first)
+						for _, w := range ttyGraphemeWidths {
+							checkTTYPage(t, fmt.Sprintf("%s %s host %s/%d", c.name, m, h, w), p, w)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// ttySweepRunes is a broad sample of characters that join a neighbour: every
+// combining and spacing mark (Mn, Me, Mc) and format character (Cf), the
+// Hangul jamo, regional indicators and emoji modifiers, and listed Prepend
+// characters, viramas and Kirat Rai vowel signs, some of them newer than Go's
+// tables.
+func ttySweepRunes() []rune {
+	seen := map[rune]bool{}
+	var out []rune
+	add := func(r rune) {
+		if !seen[r] && r != 0xfeff && r != 0x200b && !rejectedFragmentRune(r) {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	for _, tab := range []*unicode.RangeTable{unicode.Mn, unicode.Me, unicode.Mc, unicode.Cf} {
+		for _, rg := range tab.R16 {
+			for r := rune(rg.Lo); r <= rune(rg.Hi); r += rune(rg.Stride) {
+				add(r)
+			}
+		}
+		for _, rg := range tab.R32 {
+			for r := rune(rg.Lo); r <= rune(rg.Hi); r += rune(rg.Stride) {
+				add(r)
+			}
+		}
+	}
+	for _, rg := range [][2]rune{{0x1100, 0x11ff}, {0xa960, 0xa97f}, {0xd7b0, 0xd7ff}, {0x1f1e6, 0x1f1ff}, {0x1f3fb, 0x1f3ff}, {0x16d63, 0x16d6a}, {0x113b8, 0x113d2}, {0xe0020, 0xe007f}} {
+		for r := rg[0]; r <= rg[1]; r++ {
+			add(r)
+		}
+	}
+	for _, r := range []rune{
+		// Prepend
+		0x600, 0x601, 0x602, 0x603, 0x604, 0x605, 0x6dd, 0x70f, 0x890, 0x891, 0x8e2, 0xd4e, 0x110bd, 0x110cd,
+		0x111c2, 0x111c3, 0x1193f, 0x11941, 0x11a3a, 0x11a84, 0x11a85, 0x11a86, 0x11a87, 0x11a88, 0x11a89, 0x11d46, 0x11f02, 0x113d1,
+		// viramas
+		0x94d, 0x9cd, 0xa4d, 0xacd, 0xb4d, 0xbcd, 0xc4d, 0xccd, 0xd4d, 0xdca, 0x1039, 0x17d2, 0x1a60, 0x1b44, 0x1bab, 0xa806, 0xa8c4,
+		0xa953, 0xabed, 0x11046, 0x110b9, 0x11133, 0x111c0, 0x11235, 0x1134d, 0x11442, 0x114c2, 0x115bf, 0x1163f, 0x116b6, 0x1172b,
+		0x11839, 0x1193d, 0x1193e, 0x119e0, 0x11a34, 0x11a47, 0x11a99, 0x11c3f, 0x11d44, 0x11d45, 0x11d97, 0x113ce, 0x113cf, 0x113d0, 0x11f41, 0x11f42,
+		// joiners and variation selectors
+		0x200c, 0x200d, 0x34f, 0xfe00, 0xfe0e, 0xfe0f, 0xe0100, 0xe01ef, 0x1160, 0x115f, 0x3164, 0xffa0,
+	} {
+		add(r)
+	}
+	return out
+}
+
+// Every sampled character, first or last in a fragment, against every
+// joinable host character on both sides of the placeholder, inline and in a
+// narrow list.
+func TestFragmentTTYGraphemeSweep(t *testing.T) {
+	runes := ttySweepRunes()
+	const batch = 50
+	for _, ctx := range []struct {
+		name, open, close string
+		width             int
+	}{{"inline", "<p>", "</p>", 80}, {"list", "<ul><li>", "</li></ul>", 8}} {
+		for _, last := range []bool{false, true} {
+			for _, h := range ttyJoinableHosts {
+				for lo := 0; lo < len(runes); lo += batch {
+					ctx, last, h, lo := ctx, last, h, lo
+					t.Run(fmt.Sprintf("%s last=%v %s %d", ctx.name, last, h, lo), func(t *testing.T) {
+						var p ttyGraphemePage
+						var body strings.Builder
+						for i, r := range runes[lo:min(len(runes), lo+batch)] {
+							text := fmt.Sprintf("&#x%X;Ω", r)
+							if last {
+								text = fmt.Sprintf("ख&#x%X;", r)
+							}
+							p.frags = append(p.frags, `<math id="m"><mtext>`+text+`</mtext></math>`)
+							fmt.Fprintf(&body, "%s%s{f%d}%s%s", ctx.open, h, i, h, ctx.close)
+						}
+						p.body = body.String()
+						checkTTYPage(t, t.Name(), p, ctx.width)
+					})
+				}
+			}
+		}
+	}
+}
+
+// Ordinary fragments, whose text starts and ends with characters that join
+// nothing, and pages without fragments are shown exactly as before fragment
+// text was kept out of host grapheme clusters: testdata/tty_82ebd3e.json holds
+// Text and a hash of ANSI() from commit 82ebd3e.
+func TestTTYMatchesOutputBeforeGraphemeGuard(t *testing.T) {
+	raw, err := os.ReadFile("testdata/tty_82ebd3e.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Page   string `json:"page"`
+		MathML string `json:"mathml"`
+		Width  int    `json:"width"`
+		Text   string `json:"text"`
+		ANSI   string `json:"ansi_sha256"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) < 200 {
+		t.Fatalf("%d cases", len(cases))
+	}
+	for _, c := range cases {
+		var frags map[string]MathFragment
+		if c.MathML != "" {
+			frags = goalFragments(c.MathML)
+		}
+		d, err := parseWith(c.Page, frags, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := d.TTYLayout(context.Background(), c.Width)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Text != c.Text {
+			t.Errorf("%s (fragment %q) at %d:\ngot  %q\nwant %q", c.Page, c.MathML, c.Width, res.Text, c.Text)
+		} else if got := fmt.Sprintf("%x", sha256.Sum256([]byte(res.ANSI()))); got != c.ANSI {
+			t.Errorf("%s (fragment %q) at %d: ANSI() differs: %q", c.Page, c.MathML, c.Width, res.ANSI())
+		}
+	}
+}
+
+// A display formula in a list item before many host lines is laid out in
+// time and space linear in the page, as the same MathML written in the host
+// page is, and host lines after it stay the host's.
+func TestFragmentTTYDisplayFormulaInListStaysLinear(t *testing.T) {
+	var rows strings.Builder
+	for i := range 60 {
+		fmt.Fprintf(&rows, `<mtr><mtd><mi>x</mi></mtd><mtd><mn>%d</mn></mtd></mtr>`, i)
+	}
+	mathml := `<math id="t" display="block"><mtable>` + rows.String() + `</mtable></math>`
+	page := `<ul><li>%s` + strings.Repeat(`<p>host line</p>`, 1000) + `</li></ul>`
+	ctx := context.Background()
+	render := func(d *Document) (string, *TTYResult) {
+		t.Helper()
+		raw, err := d.tty(ctx, 80, &ttyStyles{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := d.TTYLayout(ctx, 80)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw, res
+	}
+	fd, err := parseWith(fmt.Sprintf(page, ttyPlaceholder), goalFragments(mathml), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hd, err := parseWith(fmt.Sprintf(page, strings.Replace(mathml, `id="t"`, `id="g1-t"`, 1)), nil, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fraw, fres := render(fd)
+	hraw, hres := render(hd)
+	if fres.Text != hres.Text {
+		t.Fatalf("fragment and host math differ")
+	}
+	t.Logf("raw TTY output: fragment %d bytes, host math %d bytes", len(fraw), len(hraw))
+	if len(fraw) > 2*len(hraw) {
+		t.Errorf("raw TTY output is %d bytes, %d for the same MathML written as host math", len(fraw), len(hraw))
+	}
+	b, ok := fres.AnchorBounds("g1-t")
+	if !ok || b.Dy() != 60 {
+		t.Errorf("AnchorBounds(g1-t) = %v %v, want the formula's 60 rows", b, ok)
+	}
+	for y, line := range strings.Split(fres.Text, "\n") {
+		if x := strings.Index(line, "host line"); x >= 0 {
+			if id, _ := fres.SourceAt(image.Pt(x, y)); strings.HasPrefix(id, "g1-") {
+				t.Fatalf("host line %d resolves to %q", y, id)
+			}
+		}
+	}
+}
