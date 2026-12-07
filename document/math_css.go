@@ -192,15 +192,11 @@ func mathChildIndexMatters(parentTag string) bool {
 	return false
 }
 
+// mathElementChildIndex1 is n's 1-based position among its element siblings
+// and whether an mprescripts precedes it, recorded when siblings are linked.
+// A node never linked is the first, as it has no previous sibling.
 func mathElementChildIndex1(n *node) (idx int, afterPrescripts bool) {
-	idx = 1
-	for p := n.prevSib; p != nil; p = p.prevSib {
-		idx++
-		if p.mathNS && p.tag == "mprescripts" {
-			afterPrescripts = true
-		}
-	}
-	return idx, afterPrescripts
+	return max(1, n.elemIndex), n.afterPrescripts
 }
 
 // applyMathMLUARules applies all normative rules from MathML Core Appendix A.
@@ -283,8 +279,7 @@ func applyMathMLUARules(n *node, parent style, s *style, rawBW *[4]int, uaFontSi
 	}
 
 	if n.parent != nil && n.parent.mathNS && mathChildIndexMatters(n.parent.tag) {
-		// Counting earlier siblings costs their number, so only for the
-		// parents whose rules depend on the child's position.
+		// Only the parents whose rules depend on the child's position.
 		childIdx, afterPrescripts := mathElementChildIndex1(n)
 		switch n.parent.tag {
 		case "semantics", "maction":

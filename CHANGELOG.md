@@ -113,6 +113,13 @@
   parse-wide counter that fragment nodes advance): focus stays on the link at
   the same position if its `Href` is unchanged, whatever its new ID, and is
   cleared otherwise. `SetResultKeepView` is unchanged.
+- Speed up styling of MathML elements with many children whose UA style
+  depends on their position (`mmultiscripts`, `msub`, `mfrac`, `semantics` and
+  the like): each child's position and whether it follows `mprescripts` are
+  recorded once when siblings are linked instead of counted per child. An
+  `mmultiscripts` with 9,900 children took about 0.4 s in `TTYLayout` and
+  0.6-0.8 s in `Render` and now takes about 0.1 s for both. Output is
+  unchanged.
 
 ## v0.8.0 (2026-12-01)
 

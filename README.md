@@ -483,7 +483,8 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   render: past `max(500000, Limits.Nodes*50)` element stylings (realistic
   formulas take about 8 per element) `Render` fails with a `FragmentError`
   naming the fragment and wrapping `ErrLimit`. Nesting no longer costs time
-  cubic in its depth, nor a long row of operators time quadratic in its length
+  cubic in its depth, nor a long row of operators, or a script, fraction or
+  `semantics` element with thousands of children, time quadratic in its length
   (for host MathML too): a 1 KB fragment nested 58 deep lays out in about
   20 ms. The budget bounds what remains, pathological input such as thousands
   of elements in chains nested 60 deep.

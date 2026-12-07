@@ -137,14 +137,19 @@ type node struct {
 	parent        *node
 	prevSib       *node
 	nextSib       *node
-	pseudo        string
-	svg           string
-	fragment      string
-	fragmentHost  bool
-	id            int
-	tag, text     string
-	attrs         map[string]string
-	children      []*node
+	// elemIndex is the 1-based position among the element siblings that
+	// prevSib links, and afterPrescripts whether an mprescripts precedes it;
+	// both are set with prevSib, 0 and false before.
+	elemIndex       int
+	afterPrescripts bool
+	pseudo          string
+	svg             string
+	fragment        string
+	fragmentHost    bool
+	id              int
+	tag, text       string
+	attrs           map[string]string
+	children        []*node
 }
 
 // Document is immutable and can be rendered concurrently.
@@ -488,9 +493,15 @@ func ParseWith(ctx context.Context, r io.Reader, o ParseOptions) (*Document, err
 
 func linkSiblings(n *node) {
 	var prev *node
+	idx, prescripts := 0, false
 	for _, c := range n.children {
 		if c.tag != "" && c.pseudo == "" {
+			idx++
 			c.prevSib = prev
+			c.elemIndex, c.afterPrescripts = idx, prescripts
+			if c.mathNS && c.tag == "mprescripts" {
+				prescripts = true
+			}
 			if prev != nil {
 				prev.nextSib = c
 			}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -300,5 +301,43 @@ func TestHorizontalStretchyAccentAliasingAndAssembly(t *testing.T) {
 	}
 	if moBoxes[2].Bounds.Dy() > 6 {
 		t.Errorf("expected horizontal overline assembly ink box height <= 6px (preserving negative ink descent), got %dpx", moBoxes[2].Bounds.Dy())
+	}
+}
+
+// A math element whose UA style depends on its position among its siblings
+// (in mmultiscripts, semantics, msub, mfrac and the like) finds that position
+// in constant time: a wide element costs time linear in its children, in
+// pixel and TTY layout alike.
+func TestMathWideScriptedElementsStyleInLinearTime(t *testing.T) {
+	const n = 9900
+	half := strings.Repeat(`<mrow></mrow>`, n/2)
+	cases := map[string]string{
+		"mmultiscripts": `<math><mmultiscripts><mi>B</mi>` + half + `<mprescripts/>` + half + `</mmultiscripts></math>`,
+		"semantics":     `<math><semantics><mi>B</mi>` + half + half + `</semantics></math>`,
+		"msub":          `<math><msub><mi>B</mi>` + half + half + `</msub></math>`,
+		"mfrac":         `<math><mfrac><mi>B</mi>` + half + half + `</mfrac></math>`,
+	}
+	bound := 300 * time.Millisecond * raceSlowdown
+	for name, page := range cases {
+		t.Run(name, func(t *testing.T) {
+			d, err := Parse(context.Background(), strings.NewReader(page), Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			if _, err := d.TTYLayout(context.Background(), 80); err != nil {
+				t.Fatal(err)
+			}
+			if elapsed := time.Since(start); elapsed > bound {
+				t.Errorf("TTY layout took %v (bound %v)", elapsed, bound)
+			}
+			start = time.Now()
+			if _, err := d.Render(context.Background(), Options{Width: 400}); err != nil {
+				t.Fatal(err)
+			}
+			if elapsed := time.Since(start); elapsed > bound {
+				t.Errorf("render took %v (bound %v)", elapsed, bound)
+			}
+		})
 	}
 }
