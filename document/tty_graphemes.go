@@ -2,7 +2,7 @@ package document
 
 import (
 	"strings"
-	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -268,16 +268,20 @@ const (
 	ttyRunePrefix
 )
 
-var ttyRuneKinds sync.Map // rune -> ttyRuneKind
+// ttyRuneKinds caches recent classifications in a fixed table indexed by
+// the low bits of the rune: an entry holds the rune, its kind and a valid
+// bit, so memory stays the same whatever text a process shows.
+var ttyRuneKinds [4096]atomic.Uint32
 
-// ttyKind classifies r by how UAX #29 segments it between two letters and by
-// its terminal width.
+// ttyKind classifies r by how UAX #29 segments it next to a letter and a mark
+// and by its terminal width.
 func ttyKind(r rune) ttyRuneKind {
 	if r >= 0x20 && r < 0x7f {
 		return ttyRuneCell
 	}
-	if k, ok := ttyRuneKinds.Load(r); ok {
-		return k.(ttyRuneKind)
+	slot := &ttyRuneKinds[uint32(r)%uint32(len(ttyRuneKinds))]
+	if v := slot.Load(); v&1 != 0 && rune(v>>3) == r {
+		return ttyRuneKind(v >> 1 & 3)
 	}
 	k := ttyRuneCell
 	switch s := string(r); {
@@ -291,7 +295,7 @@ func ttyKind(r rune) ttyRuneKind {
 	default:
 		k = ttyRuneAlone
 	}
-	ttyRuneKinds.Store(r, k)
+	slot.Store(uint32(r)<<3 | uint32(k)<<1 | 1)
 	return k
 }
 

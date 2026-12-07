@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -861,5 +862,23 @@ func TestFragmentEdgeGuardIsLinear(t *testing.T) {
 	t.Logf("20 fragments: %v, 2000 fragments: %v", few, many)
 	if many > 5*few+20*time.Millisecond {
 		t.Errorf("2000 fragments took %v, 20 took %v", many, few)
+	}
+}
+
+// Classifying characters for fragment text keeps no memory per character
+// seen: memory stays bounded whatever text a process shows.
+func TestTTYRuneKindsUseBoundedMemory(t *testing.T) {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for r := rune(0x80); r <= unicode.MaxRune; r += 7 {
+		if r < 0xd800 || r > 0xdfff {
+			ttyKind(r)
+		}
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if grown := int64(after.HeapAlloc) - int64(before.HeapAlloc); grown > 2<<20 {
+		t.Errorf("classifying 160,000 characters kept %d bytes", grown)
 	}
 }
