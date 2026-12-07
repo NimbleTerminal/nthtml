@@ -408,7 +408,10 @@ a fragment ID only on the cells of that element's own text, wherever it sits on
 the line, and host text on the same line resolves to host elements. That holds
 in a table, where a line is made of every cell's line side by side, too: a
 fragment element that wraps inside its cell owns no cell of another column
-and none of the rules between them.
+and none of the rules between them. A table too narrow for its columns is
+shown as stacked records, each data cell labelled with its column's header; a
+fragment in a header is shown once, in the header, and the labels carry only
+the header's host text.
 `TTYResult.AnchorBounds` of a fragment ID bounds those cells,
 `TTYResult.AnchorRanges` returns their byte ranges in `Text`, and TTY focus
 (`Model.FocusSource`, `ShowFocusSource`) highlights only them.

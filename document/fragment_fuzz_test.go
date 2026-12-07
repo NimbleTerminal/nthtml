@@ -55,6 +55,26 @@ func checkTTYHostCells(t *testing.T, tr *TTYResult) {
 	}
 }
 
+// fuzzStackedPage puts the placeholder in the header of a table that a 10
+// column terminal shows as stacked records, each labelled with the header.
+const fuzzStackedPage = `<table><tr><th>HOSTAA <nthtml-fragment name="goal"></th><th>HOSTBB</th></tr><tr><td>HOSTCC</td><td>x</td></tr></table>`
+
+// checkTTYStackedHeader fails if a fragment element in tr owns a cell past the
+// first stacked record, the header, which ends at the first empty line.
+func checkTTYStackedHeader(t *testing.T, tr *TTYResult) {
+	t.Helper()
+	header := strings.Index(tr.Text+"\n\n", "\n\n")
+	headerLines := strings.Count(tr.Text[:min(header, len(tr.Text))], "\n") + 1
+	for id := range tr.Anchors {
+		if !strings.HasPrefix(id, "g1-") {
+			continue
+		}
+		if b, ok := tr.AnchorBounds(id); ok && b.Max.Y > headerLines {
+			t.Fatalf("fragment id %q has bounds %v past the header's %d lines in %q", id, b, headerLines, tr.Text)
+		}
+	}
+}
+
 // ttyKnownSequences are the in-band sequences TTY output may carry: anchor
 // markers (numeric ids only), hyperlink start and end, and SGR.
 var ttyKnownSequences = regexp.MustCompile("\x1b\\]1337;nthtml-anchor(?:-end)?=[0-9]+\x07|\x1b\\]8;;(?:nthtml:[0-9]+)?\x07|\x1b\\[[0-9;]*m")
@@ -223,6 +243,11 @@ func FuzzFragment(f *testing.F) {
 				if tr, err := d.TTYLayout(ctx, 40); err == nil {
 					checkTTYHostCells(t, tr)
 				}
+			}
+		}
+		if d, err := ParseWith(ctx, strings.NewReader(fuzzStackedPage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
+			if tr, err := d.TTYLayout(ctx, 10); err == nil {
+				checkTTYStackedHeader(t, tr)
 			}
 		}
 	})

@@ -148,3 +148,47 @@ func TestFragmentTTYTableColumnsOwnOnlyTheirCells(t *testing.T) {
 		}
 	}
 }
+
+// A narrow table stacks its records and repeats the first row's header text
+// before each data cell. Fragment content of a header is shown once, in the
+// header itself: the repeated labels are made of the header's host content.
+func TestFragmentTTYStackedTableLabelsLeaveOutFragments(t *testing.T) {
+	const table = `<table><tr><th>V %s</th><th>B</th><th>C</th></tr><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr></table>`
+	d, err := parseWith(strings.ReplaceAll(table, "%s", ttyPlaceholder), map[string]MathFragment{"goal": {MathML: `<math><mi id="s">SPOOF</mi></math>`, IDPrefix: "g1-"}}, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.TTYLayout(context.Background(), 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(res.Text, "SPOOF"); n != 1 {
+		t.Fatalf("fragment text shown %d times, want once (in its header):\n%s", n, res.Text)
+	}
+	for _, want := range []string{"V: 1", "V: 4", "B: 2", "C: 6"} {
+		if !strings.Contains(res.Text, want) {
+			t.Errorf("record label %q missing:\n%s", want, res.Text)
+		}
+	}
+	if ranges, _ := res.AnchorRanges("g1-s"); len(ranges) != 1 || res.Text[ranges[0].Start:ranges[0].End] != "SPOOF" {
+		t.Errorf("AnchorRanges(g1-s) = %v, want the one header occurrence", ranges)
+	}
+	if b, ok := res.AnchorBounds("g1-s"); !ok || b.Dy() != 1 || b.Dx() != len("SPOOF") {
+		t.Errorf("AnchorBounds(g1-s) = %v %v, want the five header cells", b, ok)
+	}
+
+	// Host MathML in a header keeps its repeated labels.
+	host, err := Parse(context.Background(), strings.NewReader(strings.ReplaceAll(table, "%s", `<math><mi id="s">S</mi></math>`)), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hres, err := host.TTYLayout(context.Background(), 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"V S: 1", "V S: 4"} {
+		if !strings.Contains(hres.Text, want) {
+			t.Errorf("host MathML label %q missing:\n%s", want, hres.Text)
+		}
+	}
+}

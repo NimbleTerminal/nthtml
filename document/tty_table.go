@@ -15,7 +15,9 @@ type ttyCell struct {
 	lines       []string
 }
 
-func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width int, cellText func(*node, style) (string, error)) (string, error) {
+// ttyTable lays out table n. cellText is a cell's text; hostText is that text
+// with placeholder content left out.
+func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width int, cellText, hostText func(*node, style) (string, error)) (string, error) {
 	work := 0
 	rows, columns, err := d.collectTable(n, parent, func() bool { work++; return ctx.Err() == nil && work <= 100000 })
 	if ctx.Err() != nil {
@@ -65,6 +67,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 		return strings.TrimRight(out.String(), "\n"), nil
 	}
 	var cells []ttyCell
+	var nodes []*node // the source node of each cell
 	owners := make([][]int, len(rows))
 	for r := range owners {
 		owners[r] = make([]int, columns)
@@ -94,6 +97,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			sp := row.spans[i]
 			id := len(cells)
 			cells = append(cells, ttyCell{text: text, align: row.styles[i].align, header: cell.tag == "th", row: r, span: sp})
+			nodes = append(nodes, cell)
 			for rr := r; rr < r+sp.rows; rr++ {
 				for c := sp.col; c < sp.col+sp.cols; c++ {
 					owners[rr][c] = id
@@ -104,10 +108,20 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 	// Narrow terminals use each source cell once, with logical-column headers.
 	if width < 5*columns+1 {
 		headers := make([]string, columns)
-		for _, c := range cells {
+		for i, c := range cells {
 			if c.row == 0 && c.header {
+				label := c.text
+				if containsPlaceholder(nodes[i]) {
+					// A fragment is shown once, in its own header: the label
+					// repeated before each record is the header's host text.
+					text, err := hostText(nodes[i], rows[0].style)
+					if err != nil {
+						return "", err
+					}
+					label = text
+				}
 				for col := c.span.col; col < c.span.col+c.span.cols; col++ {
-					headers[col] = strings.Join(strings.Fields(c.text), " ")
+					headers[col] = strings.Join(strings.Fields(label), " ")
 				}
 			}
 		}
@@ -324,4 +338,17 @@ func fragmentAnchorIDs(n *node) map[int]bool {
 	}
 	walk(n)
 	return ids
+}
+
+// containsPlaceholder reports whether a fragment placeholder is n or under n.
+func containsPlaceholder(n *node) bool {
+	if n.fragmentHost {
+		return true
+	}
+	for _, c := range n.children {
+		if containsPlaceholder(c) {
+			return true
+		}
+	}
+	return false
 }

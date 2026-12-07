@@ -104,6 +104,9 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 		return "", nil
 	}
 	f := &ttyFlow{width: max(2, min(1000, width)), styles: styles}
+	// hostOnly leaves placeholder content out, for text that repeats a host
+	// cell's content elsewhere (a stacked table's record labels).
+	hostOnly := false
 	var walk func(*node, style, *ttyFlow, bool) error
 	walk = func(n *node, parent style, f *ttyFlow, inCell bool) error {
 		if err := ctx.Err(); err != nil {
@@ -157,6 +160,9 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			return f.append(marker + styles.mark(ansi.Hardwrap(cleanText(source), f.width, true), s) + endMarker)
 		}
 		if n.fragmentHost {
+			if hostOnly {
+				return nil
+			}
 			// A placeholder is transparent in the terminal: no cells, lines or
 			// spacing of its own, whatever host CSS gives it. Its formula is laid
 			// out as if written at this position.
@@ -323,7 +329,12 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 				}
 				return cell.joined(), nil
 			}
-			text, err := d.ttyTable(ctx, n, s, f.width, cellText)
+			hostText := func(c *node, st style) (string, error) {
+				hostOnly = true
+				defer func() { hostOnly = false }()
+				return cellText(c, st)
+			}
+			text, err := d.ttyTable(ctx, n, s, f.width, cellText, hostText)
 			if err != nil {
 				return err
 			}

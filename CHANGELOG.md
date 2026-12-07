@@ -79,6 +79,10 @@
   the TTY `TextIndex`, `AnchorBounds`, `AnchorRanges` and TTY focus resolve it
   only on its own cells, with the fragment in any column and with fragments
   side by side.
+- A narrow TTY table shown as stacked records no longer repeats a header's
+  fragment in every record label: the labels carry the header's host text and
+  the formula appears once, in the header. Host MathML headers keep their
+  labels.
 
 ## v0.8.0 (2026-12-01)
 
