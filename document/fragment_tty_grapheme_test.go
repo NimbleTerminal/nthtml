@@ -183,6 +183,23 @@ func ttyLineClusters(res *TTYResult, owner func(off int, r rune) string) [][]tty
 	return out
 }
 
+// ttyPadOfItsFragment reports whether the cluster c, whose cell resolves to
+// the fragment element id, is a pad of that fragment carrying zero-width
+// runes: a space followed only by zero-width runes, inside that element's own
+// AnchorRanges.
+func ttyPadOfItsFragment(res *TTYResult, c ttyCluster, id string) bool {
+	if !ttyPadWithZeroWidth(c.text) {
+		return false
+	}
+	ranges, _ := res.AnchorRanges(id)
+	for _, m := range ranges {
+		if m.Start <= c.start && c.end <= m.End {
+			return true
+		}
+	}
+	return false
+}
+
 // ttyPadWithZeroWidth reports whether the cluster c is a space followed by
 // zero-width runes only, at least one.
 func ttyPadWithZeroWidth(c string) bool {
@@ -267,7 +284,7 @@ func checkTTYGraphemes(t *testing.T, label string, d *Document, res *TTYResult, 
 					// text (ttyStyles.mark), so a fragment mark on its pad is
 					// uncoloured, and when the host's text holds the same mark
 					// the page source cannot tell whose it is.
-					ok := ttyPadWithZeroWidth(c.text)
+					ok := ttyPadOfItsFragment(res, c, id)
 					for k := i - 1; k >= 0 && !ok; k-- {
 						if row[k].owner != "" {
 							ok = row[k].owner == frag
@@ -1316,5 +1333,34 @@ func TestFragmentCellLessTextAloneInItsBlockIsKept(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The oracle accepts a space carrying zero-width runes that resolves to a
+// fragment only inside that fragment's own ranges: such a cluster of host
+// text does not pass, though a fragment id is on the page.
+func TestTTYOracleAcceptsAPadOnlyInItsFragment(t *testing.T) {
+	p := ttyGraphemePage{body: `<p>x &#x301;y {f0}</p>`, frags: frag0(`<math id="m"><mtext id="t">&#x301;z</mtext></math>`)}
+	_, res := ttyGraphemeLayout(t, p, 40)
+	var host, pad *ttyCluster
+	for _, row := range ttyLineClusters(res, func(int, rune) string { return "" }) {
+		for i := range row {
+			if row[i].text == " \u0301" {
+				if host == nil {
+					host = &row[i]
+				} else {
+					pad = &row[i]
+				}
+			}
+		}
+	}
+	if host == nil || pad == nil {
+		t.Fatalf("precondition: no host and fragment space-with-mark clusters in %q", res.Text)
+	}
+	if ttyPadOfItsFragment(res, *host, "f0-t") {
+		t.Errorf("the host cluster at %d is accepted as f0-t's pad", host.start)
+	}
+	if !ttyPadOfItsFragment(res, *pad, "f0-t") {
+		t.Errorf("the fragment's pad at %d is not accepted", pad.start)
 	}
 }
