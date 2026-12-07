@@ -28,10 +28,13 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 		return "", limitError("TTY table grid")
 	}
 	var out strings.Builder
+	counted := 0 // out's length less fragment extent markers
 	write := func(s string) error {
-		if out.Len()+len(s) > maxTTYBytes {
+		n := len(s) - ttyMarkerBytes(s)
+		if counted+n > maxTTYBytes {
 			return limitError("TTY table output")
 		}
+		counted += n
 		out.WriteString(s)
 		return nil
 	}
@@ -88,7 +91,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 					text = anchorMarker(id) + text
 				}
 			}
-			textBytes += len(text)
+			textBytes += len(text) - ttyMarkerBytes(text)
 			if textBytes > maxTTYBytes {
 				return "", limitError("TTY table text")
 			}

@@ -25,8 +25,10 @@ func (f *ttyFlow) append(s string) error {
 	if s == "" {
 		return nil
 	}
+	// Fragment extent markers are internal and not counted.
+	n := len(s) - ttyMarkerBytes(s)
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") {
-		if f.bytes+len(s) > maxTTYBytes {
+		if f.bytes+n > maxTTYBytes {
 			return limitError("TTY output")
 		}
 		if len(f.parts) > 0 && !strings.Contains(s, "nthtml-anchor=") {
@@ -34,7 +36,7 @@ func (f *ttyFlow) append(s string) error {
 		} else {
 			f.anchorPrefix += s
 		}
-		f.bytes += len(s)
+		f.bytes += n
 		return nil
 	}
 	if f.anchorPrefix != "" {
@@ -45,11 +47,11 @@ func (f *ttyFlow) append(s string) error {
 	if len(f.parts) > 0 {
 		overhead = 2
 	}
-	if f.bytes+len(s)+overhead > maxTTYBytes {
+	if f.bytes+n+overhead > maxTTYBytes {
 		return limitError("TTY output")
 	}
 	f.parts = append(f.parts, s)
-	f.bytes += len(s) + overhead
+	f.bytes += n + overhead
 	return nil
 }
 
@@ -303,7 +305,7 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 					formatted = append(formatted, styles.mark(prefix, cs)+line)
 				}
 				itemText := strings.Join(formatted, "\n")
-				listBytes += len(itemText) + 1
+				listBytes += len(itemText) - ttyMarkerBytes(itemText) + 1
 				if listBytes > maxTTYBytes {
 					return limitError("TTY list output")
 				}

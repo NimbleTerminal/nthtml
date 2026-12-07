@@ -882,3 +882,29 @@ func TestTTYRuneKindsUseBoundedMemory(t *testing.T) {
 		t.Errorf("classifying 160,000 characters kept %d bytes", grown)
 	}
 }
+
+// The markers TTY layout keeps internally around fragment text do not count
+// against the output limit: a page whose text fits renders as it did before
+// they were added.
+func TestFragmentTTYMarkersDoNotCountAgainstOutputLimit(t *testing.T) {
+	frags := map[string]MathFragment{}
+	var b strings.Builder
+	b.WriteString("<p>")
+	for i := range 5000 {
+		b.WriteString(strings.Repeat("漢", 260))
+		fmt.Fprintf(&b, `<nthtml-fragment name="f%d"></nthtml-fragment>`, i)
+		frags[fmt.Sprintf("f%d", i)] = MathFragment{MathML: `<math><mi>x</mi></math>`, IDPrefix: fmt.Sprintf("f%d-", i)}
+	}
+	b.WriteString("</p>")
+	d, err := parseWith(b.String(), frags, Limits{Bytes: 16 << 20, Nodes: 200000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.TTYLayout(context.Background(), 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Text) != 3937624 {
+		t.Errorf("Text is %d bytes, 3937624 before fragment markers", len(res.Text))
+	}
+}

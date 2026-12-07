@@ -20,6 +20,27 @@ const (
 	fragEndPrefix  = "\x1b]1337;nthtml-frag-end="
 )
 
+// fragMarkerPrefix starts both extent markers.
+const fragMarkerPrefix = "\x1b]1337;nthtml-frag"
+
+// ttyMarkerBytes returns the bytes of s taken by extent markers. They are
+// internal, like nothing a page shows, so TTY output limits do not count them.
+func ttyMarkerBytes(s string) int {
+	n := 0
+	for {
+		i := strings.Index(s, fragMarkerPrefix)
+		if i < 0 {
+			return n
+		}
+		end := strings.IndexByte(s[i:], '\x07')
+		if end < 0 {
+			return n
+		}
+		n += end + 1
+		s = s[i+end+1:]
+	}
+}
+
 func fragOpenMarker(id int) string { return fragOpenPrefix + strconv.Itoa(id) + "\x07" }
 func fragEndMarker(id int) string  { return fragEndPrefix + strconv.Itoa(id) + "\x07" }
 

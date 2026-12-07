@@ -15,20 +15,29 @@ type ttyBuilder struct {
 	policy  style
 	runs    []ttyRun
 	special bool
+	// markers is the length of the fragment extent markers written, which
+	// output limits leave out (ttyMarkerBytes).
+	markers int
 }
 
 func (b *ttyBuilder) WriteString(text string) (int, error) {
 	if text != "" {
 		b.runs = append(b.runs, ttyRun{text, b.policy, false})
 		b.special = b.special || b.policy.whiteSpace != "" || b.policy.overflowWrap != ""
+		if strings.HasPrefix(text, fragMarkerPrefix) {
+			b.markers += ttyMarkerBytes(text)
+		}
 	}
 	return b.Builder.WriteString(text)
 }
+
+// counted is the length of the text written, less fragment extent markers.
+func (b *ttyBuilder) counted() int { return b.Len() - b.markers }
 func (b *ttyBuilder) WriteByte(c byte) error {
 	b.runs = append(b.runs, ttyRun{string(c), b.policy, true})
 	return b.Builder.WriteByte(c)
 }
-func (b *ttyBuilder) Reset() { b.Builder.Reset(); b.runs = nil; b.special = false }
+func (b *ttyBuilder) Reset() { b.Builder.Reset(); b.runs = nil; b.special = false; b.markers = 0 }
 
 // Styled TTY runs keep inline whitespace overrides scoped to their own text.
 // ANSI link/anchor markers occupy zero cells and survive all line breaks.

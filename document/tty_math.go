@@ -495,7 +495,7 @@ func (w *ttyInlineMathWriter) capture(fn func() error) ([]ttyRun, string, bool, 
 
 func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 	for _, r := range runs {
-		if w.b.Len()+len(r.text) > maxTTYBytes {
+		if w.b.counted()+len(r.text) > maxTTYBytes {
 			return limitError("TTY math output")
 		}
 		w.b.runs = append(w.b.runs, r)
@@ -512,7 +512,7 @@ func (w *ttyInlineMathWriter) emit(text string, st style) error {
 	if text == "" {
 		return nil
 	}
-	if w.b.Len()+len(text) > maxTTYBytes {
+	if w.b.counted()+len(text) > maxTTYBytes {
 		return limitError("TTY math output")
 	}
 	st.whiteSpace = w.wrapWS
@@ -1372,7 +1372,7 @@ func (d *Document) ttyBlockMath(ctx context.Context, n *node, parentSt, s style,
 				out[i] = trimTrailingTTYSpaces(indent + line)
 			}
 			joined := strings.Join(out, "\n")
-			if len(joined) > maxTTYBytes {
+			if len(joined)-ttyMarkerBytes(joined) > maxTTYBytes {
 				return "", limitError("TTY math output")
 			}
 			return joined, nil
