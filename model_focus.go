@@ -12,6 +12,10 @@ import (
 // FocusSource highlights the element whose Anchor or SourceID is id and scrolls
 // it into view only when it is not fully visible. An empty id clears focus. An unknown id returns false without
 // changing the view. SetResult and SetResultKeepView clear source focus.
+// Whether id can take focus, what is highlighted and where the view scrolls
+// come from the active layout's result alone: the TTY layout in TTY mode, the
+// rendered Result otherwise. Switching layout mode keeps source focus only
+// when the element is a focus target in the new mode.
 // In TTY mode, mapped source text runs use reverse video; elements without TTY
 // text have no visible highlight. Source focus does not activate links.
 func (m *Model) FocusSource(id string) (tea.Cmd, bool) {
@@ -31,17 +35,11 @@ func (m *Model) setSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
 		m.clearSourceFocus()
 		return m.refreshHighlights(), true
 	}
+	if m.mode == LayoutTTY {
+		return m.setTTYSourceFocus(id, scroll)
+	}
 	if m.result == nil {
 		return nil, false
-	}
-	// In the terminal an element inside a MathFragment that owns no cell is
-	// no focus target.
-	if m.mode == LayoutTTY && m.ttyResult != nil {
-		if _, frag := m.ttyResult.AnchorRanges(id); frag {
-			if _, ok := m.ttyResult.AnchorBounds(id); !ok {
-				return nil, false
-			}
-		}
 	}
 	var bounds image.Rectangle
 	for _, b := range m.result.Boxes {
@@ -80,17 +78,48 @@ func (m *Model) setSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
 	if !scroll {
 		return m.refreshHighlights(), true
 	}
-	if m.mode == LayoutTTY {
-		if r, ok := m.ttyResult.AnchorBounds(id); ok && !r.In(image.Rect(0, m.ttyTop, m.cols, m.ttyTop+m.rows)) {
-			m.ttyTop = r.Min.Y
-			m.scrollTTY(0)
-		}
-		return m.refreshHighlights(), true
-	}
 	if viewport, ok := m.DocumentViewport(); ok && bounds.In(viewport) {
 		return m.refreshHighlights(), true
 	}
 	return m.scrollTo(bounds.Min), true
+}
+
+// setTTYSourceFocus is setSourceFocus in TTY mode: id is a focus target when
+// the TTY layout places it (an element inside a MathFragment only on cells of
+// its own), its highlight is its TTY text (sourceFocusMatches), and the view
+// scrolls to its TTY bounds. The pixel result is not consulted.
+func (m *Model) setTTYSourceFocus(id string, scroll bool) (tea.Cmd, bool) {
+	if m.ttyResult == nil || strings.HasPrefix(id, "#") {
+		return nil, false
+	}
+	cells, ok := m.ttyResult.AnchorBounds(id)
+	if !ok {
+		return nil, false
+	}
+	m.focusID = 0
+	m.pressedLink = 0
+	if scroll {
+		m.clearSelection()
+	}
+	m.focusSourceID = id
+	m.sourceFocusBounds = image.Rectangle{}
+	m.sourceFocusInward = false
+	if scroll && !cells.In(image.Rect(0, m.ttyTop, m.cols, m.ttyTop+m.rows)) {
+		m.ttyTop = cells.Min.Y
+		m.scrollTTY(0)
+	}
+	return m.refreshHighlights(), true
+}
+
+// refocusSource applies source focus again in the layout mode just entered,
+// from that mode's result, and clears it when the element is no focus target
+// there.
+func (m *Model) refocusSource() {
+	if id := m.focusSourceID; id != "" {
+		if _, ok := m.setSourceFocus(id, false); !ok {
+			m.clearSourceFocus()
+		}
+	}
 }
 
 func (m *Model) clearSourceFocus() {

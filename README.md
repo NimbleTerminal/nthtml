@@ -433,7 +433,12 @@ not find it, `Anchors` and `AnchorRects` leave it out, and in TTY mode
 `NavigateSource`, `NavigateFragment`, `FocusSource` and `ShowFocusSource`
 return false and move nothing. (In pixel layout such an element is placed
 only inside its placeholder's clip, so its one-pixel `AnchorBounds` never
-reaches a host pixel.) That holds in a
+reaches a host pixel.) In TTY mode, whether an element can take source focus,
+what is highlighted and where the view scrolls come from the TTY layout
+alone, and in Typeset mode from the pixel layout alone: a formula whose
+placeholder host CSS shrinks to nothing in pixels still takes focus on its
+own cells in the terminal. Switching layout mode keeps source focus only on
+an element the new mode can focus. That holds in a
 table too, where a line is made of every cell's line side by side: a fragment
 element that wraps inside its cell owns no cell of another column and none of
 the rules between them. `TTYResult.AnchorRects` keeps its meaning, the

@@ -169,6 +169,14 @@
   return false and move nothing. Host elements keep their positions. In pixel
   layout such an element was already placed only inside its placeholder's
   clip.
+- Viewer source focus (`FocusSource`, `ShowFocusSource`) in TTY mode is
+  decided, highlighted and scrolled from the TTY layout alone, and in Typeset
+  mode from the pixel layout alone. TTY mode consulted pixel bounds first, so
+  a fragment whose placeholder host CSS sized to nothing
+  (`nthtml-fragment{width:0;height:0;padding:0}`) could not take focus on the
+  cells TTY layout showed and attributed to it, and a host element hidden
+  only in pixels was refused in the terminal. Switching layout mode now keeps
+  source focus only on an element the new mode can focus.
 - A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
   relative selectors, so fragment content cannot make a host element (or the
   placeholder) match, nor use up the selector's 64-step allowance before later

@@ -402,6 +402,7 @@ func (m *Model) SetLayoutMode(mode LayoutMode) tea.Cmd {
 		m.cancelPaint()
 		m.reflowTTY()
 	}
+	m.refocusSource()
 	if mode == LayoutTypeset {
 		m.resetTextLayout()
 		if m.hostPaint != nil && m.source != nil {

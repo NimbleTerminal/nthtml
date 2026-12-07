@@ -341,3 +341,95 @@ func TestFragmentTTYCellLessElementIsNoTarget(t *testing.T) {
 		m.Close()
 	}
 }
+
+// In TTY mode focus is decided, highlighted and scrolled to from the TTY
+// result alone; in Typeset mode from the pixel result alone. A placeholder
+// host CSS shrinks to nothing in pixels still shows its formula in the
+// terminal, so its element takes focus there, on its own cells; a host
+// element hidden at the terminal's width but shown in pixels takes focus in
+// Typeset mode only, and the reverse.
+func TestFocusSourceUsesTheActiveLayoutsResult(t *testing.T) {
+	ctx := context.Background()
+	page := `<style>nthtml-fragment{width:0;height:0;padding:0}
+@media (max-width: 500px) { #wide { display: none } }
+@media (min-width: 501px) { #narrow { display: none } }</style>` +
+		strings.Repeat("<p>host line</p>", 30) +
+		`<p>A<nthtml-fragment name="goal">B</p><p id="wide">wide only</p><p id="narrow">narrow only</p><p id="host">both</p>` +
+		strings.Repeat("<p>host line</p>", 30)
+	d, err := document.ParseWith(ctx, strings.NewReader(page), document.ParseOptions{
+		Fragments: map[string]document.MathFragment{"goal": {MathML: `<math><mi id="t">x</mi></math>`, IDPrefix: "g1-"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.Render(ctx, document.Options{Width: 800})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(r)
+	defer m.Close()
+	m.SetSize(40, 6)
+	m.SetLayoutMode(LayoutTTY)
+	ranges, _ := m.ttyResult.AnchorRanges("g1-t")
+	if len(ranges) != 1 || m.ttyResult.Text[ranges[0].Start:ranges[0].End] != "x" {
+		t.Fatalf("TTY ranges of g1-t: %v in %q", ranges, m.ttyResult.Text)
+	}
+	cell, _ := m.ttyResult.AnchorBounds("g1-t")
+	for _, show := range []bool{true, false} {
+		m.FocusSource("")
+		m.ttyTop = 0
+		m.scrollTTY(0)
+		var ok bool
+		if show {
+			_, ok = m.ShowFocusSource("g1-t")
+		} else {
+			_, ok = m.FocusSource("g1-t")
+		}
+		if !ok {
+			t.Fatalf("show=%v: focus on g1-t refused in TTY mode, whose cell %v it owns", show, cell)
+		}
+		if got, want := strings.Join(m.ttyLines, "\n"), m.ttyResult.ANSIHighlights(ranges); !show && got != want {
+			t.Errorf("FocusSource highlights\n%q\nwant\n%q", got, want)
+		}
+		if !show && (cell.Min.Y < m.ttyTop || cell.Min.Y >= m.ttyTop+6) {
+			t.Errorf("FocusSource left the view at %d, the cell at row %d", m.ttyTop, cell.Min.Y)
+		}
+	}
+	for id, inTTY := range map[string]bool{"narrow": true, "wide": false} {
+		if _, ok := m.FocusSource(id); ok != inTTY {
+			t.Errorf("TTY mode: FocusSource(%q) = %v", id, ok)
+		}
+	}
+	m.SetLayoutMode(LayoutTypeset)
+	for id, inPixels := range map[string]bool{"narrow": false, "wide": true, "g1-t": false} {
+		m.FocusSource("")
+		if _, ok := m.FocusSource(id); ok != inPixels {
+			t.Errorf("Typeset mode: FocusSource(%q) = %v", id, ok)
+		}
+	}
+	// Switching mode keeps focus only on an element the new mode can focus.
+	for _, c := range []struct {
+		id         string
+		from, to   LayoutMode
+		keep, ring bool
+	}{
+		{"g1-t", LayoutTTY, LayoutTypeset, false, false},
+		{"narrow", LayoutTTY, LayoutTypeset, false, false},
+		{"wide", LayoutTypeset, LayoutTTY, false, false},
+		{"host", LayoutTTY, LayoutTypeset, true, true},
+		{"host", LayoutTypeset, LayoutTTY, true, false},
+	} {
+		m.SetLayoutMode(c.from)
+		m.FocusSource("")
+		if _, ok := m.FocusSource(c.id); !ok {
+			t.Fatalf("%v: FocusSource(%q) refused", c.from, c.id)
+		}
+		m.SetLayoutMode(c.to)
+		if got := m.focusSourceID == c.id; got != c.keep {
+			t.Errorf("%v to %v: focus on %q kept = %v", c.from, c.to, c.id, got)
+		}
+		if got := !m.sourceFocusBounds.Empty(); got != c.ring {
+			t.Errorf("%v to %v: focus on %q has pixel bounds %v", c.from, c.to, c.id, m.sourceFocusBounds)
+		}
+	}
+}
