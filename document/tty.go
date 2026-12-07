@@ -157,7 +157,7 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			if err := f.flush(); err != nil {
 				return err
 			}
-			return f.append(marker + styles.mark(ansi.Hardwrap(cleanText(source), f.width, true), s) + endMarker)
+			return f.append(marker + styles.mark(ttyHardwrap(cleanText(source), f.width, true), s) + endMarker)
 		}
 		if n.fragmentHost {
 			if hostOnly {
@@ -515,10 +515,10 @@ func wrapTTYLine(text string, width int, s style) string {
 		return text
 	}
 	if s.pre {
-		return ansi.Hardwrap(text, width, true)
+		return ttyHardwrap(text, width, true)
 	}
 	if s.overflowWrap == "normal" {
-		return ansi.Wordwrap(text, width, "")
+		return ttyWordwrap(text, width, "")
 	}
-	return ansi.Wrap(text, width, "")
+	return ttyWrap(text, width, "")
 }

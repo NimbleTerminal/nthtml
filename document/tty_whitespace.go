@@ -100,6 +100,15 @@ func wrapTTYRuns(runs []ttyRun, width int, styles *ttyStyles) string {
 		word = word[:0]
 		wordWidth = 0
 	}
+	// Characters are grapheme clusters of the text of all runs together: a
+	// mark in a run of its own belongs to the character before it, and a
+	// space it follows is that character, not a break.
+	var all strings.Builder
+	for _, run := range runs {
+		all.WriteString(run.text)
+	}
+	clusters := newTTYClusterIndex(all.String())
+	pos := 0
 	for _, run := range runs {
 		s := run.policy
 		styleID := styles.id(s)
@@ -110,6 +119,13 @@ func wrapTTYRuns(runs []ttyRun, width int, styles *ttyStyles) string {
 				break
 			}
 			text = text[n:]
+			at := pos
+			pos += n
+			cont := false
+			if seq[0] != 0x1b && seq != "\n" {
+				w = clusters.widthIn(at, at+n)
+				cont = !clusters.startsAt(at)
+			}
 			if seq == "\n" {
 				flushWord()
 				pendingSpace = false
@@ -121,7 +137,7 @@ func wrapTTYRuns(runs []ttyRun, width int, styles *ttyStyles) string {
 				}
 				continue
 			}
-			space := len(seq) == 1 && cssSpace(rune(seq[0]))
+			space := len(seq) == 1 && cssSpace(rune(seq[0])) && !cont && clusters.endOf(at) == at+1
 			if space && !s.pre {
 				if noWrap {
 					// A collapsed space inside nowrap is part of its unbreakable run.
@@ -149,7 +165,7 @@ func wrapTTYRuns(runs []ttyRun, width int, styles *ttyStyles) string {
 			}
 			// normal overflow-wrap wraps words, but not their interior. Preserve that
 			// distinction by flushing the word at whitespace and handling it below.
-			canBreak := !noWrap && s.overflowWrap != "normal"
+			canBreak := !noWrap && s.overflowWrap != "normal" && !cont
 			word = append(word, unit{seq, w, styleID, canBreak, !noWrap})
 			wordWidth += w
 		}

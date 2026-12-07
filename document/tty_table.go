@@ -47,7 +47,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			if err != nil {
 				return "", err
 			}
-			if err = write(ansi.Wrap(text, width, "") + "\n"); err != nil {
+			if err = write(ttyWrap(text, width, "") + "\n"); err != nil {
 				return "", err
 			}
 		}
@@ -59,7 +59,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 				if err != nil {
 					return "", err
 				}
-				if err = write(ansi.Wrap(text, width, "") + "\n"); err != nil {
+				if err = write(ttyWrap(text, width, "") + "\n"); err != nil {
 					return "", err
 				}
 			}
@@ -137,7 +137,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			if c.row > 0 && headers[c.span.col] != "" {
 				text = headers[c.span.col] + ": " + text
 			}
-			if err := write(ansi.Wrap(text, width, "") + "\n"); err != nil {
+			if err := write(ttyWrap(text, width, "") + "\n"); err != nil {
 				return "", err
 			}
 		}
@@ -186,7 +186,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 	paused := fragmentAnchorIDs(n)
 	for i := range cells {
 		c := &cells[i]
-		c.lines = boxLines(ansi.Wrap(c.text, cellWidth(c.span), ""), paused)
+		c.lines = boxLines(ttyWrap(c.text, cellWidth(c.span), ""), paused)
 		if c.span.rows == 1 {
 			heights[c.row] = max(heights[c.row], len(c.lines))
 		}
@@ -312,7 +312,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			if err != nil {
 				return "", err
 			}
-			if err = write(ansi.Wrap(text, width, "") + "\n"); err != nil {
+			if err = write(ttyWrap(text, width, "") + "\n"); err != nil {
 				return "", err
 			}
 		}
