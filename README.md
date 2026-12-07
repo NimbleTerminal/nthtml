@@ -190,8 +190,12 @@ see [Untrusted MathML fragments](#untrusted-mathml-fragments).
 
 When a render is installed or fails, the model emits
 `nthtml.RenderedMsg{Owner, Err}`; on failure `Err()` is set and the previous
-Result stays displayed. Cancelled and superseded renders emit nothing. Source
-focus is cleared on install, so reapply `ShowFocusSource` on this message.
+Result stays displayed. In TTY mode the replacement's TTY layout is part of the
+render: a page whose TTY layout fails (a resource limit, say) is not installed
+and fails the same way. A resize whose TTY layout fails keeps the previous
+lines on screen and sets `Err()`. Cancelled and superseded renders emit
+nothing. Source focus is cleared on install, so reapply `ShowFocusSource` on
+this message.
 
 While the model holds `SetHTML` content, a change in pixel width (resize, or
 the terminal's cell size becoming known) re-renders the parsed document in the
@@ -427,7 +431,7 @@ empty map leaves placeholders inert, as `SetHTML` does. Background reflow on a
 width change reuses the parsed document, so fragments are not parsed again. A
 rejected fragment arrives like any render failure: `RenderedMsg.Err` and
 `Err()` hold a `*document.FragmentError`, and the previous result stays
-displayed.
+displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
 
 ### For hosts
 

@@ -15,9 +15,10 @@ import (
 
 // RenderedMsg reports that a background render started by SetHTML,
 // SetHTMLKeepView, SetHTMLSource, or a width change of that content has been installed
-// (Err nil) or has failed (the previous result stays displayed). Superseded and
-// cancelled renders emit nothing. Source focus is cleared on install; hosts
-// reapply ShowFocusSource here.
+// (Err nil) or has failed (the previous result stays displayed). In LayoutTTY
+// a render whose TTY layout fails has failed. Superseded and cancelled renders
+// emit nothing. Source focus is cleared on install; hosts reapply
+// ShowFocusSource here.
 type RenderedMsg struct {
 	Owner *Model
 	Err   error
@@ -142,6 +143,13 @@ func (m *Model) applyHTML(msg htmlRenderedMsg) tea.Cmd {
 	if msg.source {
 		h.replacing = false
 	}
+	// In the terminal the TTY layout is what is shown: a replacement whose
+	// layout fails is not installed, so the previous page stays and the
+	// failure is reported like a failed render.
+	var tty *document.TTYResult
+	if msg.err == nil && m.mode == LayoutTTY {
+		tty, msg.err = msg.result.TTYLayout(context.Background(), m.cols)
+	}
 	rendered := func() tea.Msg { return RenderedMsg{Owner: m, Err: msg.err} }
 	if msg.err != nil {
 		m.err = msg.err
@@ -152,7 +160,7 @@ func (m *Model) applyHTML(msg htmlRenderedMsg) tea.Cmd {
 	m.err = nil
 	h.doc = msg.doc
 	h.width, h.installed = msg.width, msg.width
-	install := m.setResult(msg.result, msg.keepView)
+	install := m.installResult(msg.result, msg.keepView, tty)
 	return tea.Batch(install, rendered, m.reflowHTML())
 }
 

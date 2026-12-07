@@ -121,6 +121,7 @@ type Model struct {
 	typesetFit                    TypesetFit
 	ttyLines                      []string
 	ttyResult                     *document.TTYResult
+	ttyFor                        *document.Result // the result ttyResult was laid out from
 	focusID                       int
 	hoverID                       int
 	focusSourceID                 string
@@ -269,6 +270,13 @@ func (m *Model) SetResultKeepView(result *document.Result) tea.Cmd {
 }
 
 func (m *Model) setResult(result *document.Result, keepView bool) tea.Cmd {
+	return m.installResult(result, keepView, nil)
+}
+
+// installResult is setResult; a non-nil tty is result's TTY layout at the
+// current width, already prepared by the caller, used in LayoutTTY in place of
+// laying it out again.
+func (m *Model) installResult(result *document.Result, keepView bool, tty *document.TTYResult) tea.Cmd {
 	if m.hostPaint != nil {
 		m.err = fmt.Errorf("nthtml: use SetPaintedResult in host-painted mode")
 		return nil
@@ -313,7 +321,12 @@ func (m *Model) setResult(result *document.Result, keepView bool) tea.Cmd {
 		}
 	}
 	if m.mode == LayoutTTY {
-		m.reflowTTY()
+		if tty != nil {
+			m.err = nil
+			m.installTTY(result, tty)
+		} else {
+			m.reflowTTY()
+		}
 		if _, ok := m.FocusedLink(); !ok {
 			m.focusID = 0
 		}
@@ -445,10 +458,24 @@ func (m *Model) ToggleLayout() tea.Cmd {
 	}
 	return m.SetLayoutMode(LayoutTypeset)
 }
+
+// reflowTTY lays out the displayed result for the terminal at the current
+// width. If that fails for a result whose lines are already shown (a resize,
+// say), those lines stay visible and Err reports the failure, rather than an
+// empty view.
 func (m *Model) reflowTTY() {
 	result, err := m.result.TTYLayout(context.Background(), m.cols)
 	m.err = err
-	m.ttyResult = result
+	if err != nil && m.ttyResult != nil && m.ttyFor == m.result {
+		m.scrollTTY(0)
+		return
+	}
+	m.installTTY(m.result, result)
+}
+
+// installTTY shows result, the TTY layout of from.
+func (m *Model) installTTY(from *document.Result, result *document.TTYResult) {
+	m.ttyResult, m.ttyFor = result, from
 	text := ""
 	if result != nil {
 		text = result.ANSI()

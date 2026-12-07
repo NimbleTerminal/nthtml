@@ -65,6 +65,11 @@
   `columnspan` cell overlapping a cell carried down by `rowspan`. The TTY
   placer now checks the whole span before placing a cell, as pixel layout
   does, and the table renders.
+- In TTY mode, a `SetHTML`/`SetHTMLSource` page whose TTY layout fails (a
+  resource limit, for example) is no longer installed as an empty view with a
+  successful `RenderedMsg`: the previous page stays and the error is in both
+  `RenderedMsg.Err` and `Err()`. A resize whose TTY layout fails keeps the
+  previous lines visible and sets `Err()`.
 
 ## v0.8.0 (2026-12-01)
 
