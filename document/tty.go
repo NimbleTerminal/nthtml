@@ -450,7 +450,7 @@ func collapseTTYSpaces(line string) string {
 					line = line[end+1:]
 					continue
 				}
-				isEnd := seq == linkEnd || seq == ttyStyleEnd || seq == fragmentCloseMarker || strings.HasPrefix(seq, "\x1b]1337;nthtml-anchor-end=")
+				isEnd := seq == linkEnd || seq == ttyStyleEnd || strings.HasPrefix(seq, "\x1b]1337;nthtml-anchor-end=")
 				if !isEnd && state == statePendingSpace {
 					out.WriteByte(' ')
 					out.WriteString(deferredStyleEnd)

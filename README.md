@@ -281,8 +281,7 @@ result, err := doc.Render(ctx, document.Options{Width: 800})
   change the mathematics.
 - It cannot paint, or be hit, outside its placeholder (see Clipping below).
 - It cannot put terminal control sequences or text-reordering controls into
-  output, and in the terminal its text never forms one grapheme cluster with
-  text outside it (see TTY below).
+  output, or join its text into one grapheme with host text beside it.
 
 The rules, all enforced by `ParseWith`:
 
@@ -308,6 +307,18 @@ The rules, all enforced by `ParseWith`:
   The invisible operators U+2061-U+2064 and the directional marks U+200E, U+200F
   and U+061C are ordinary content, and `dir` is allowed, so a fragment can order
   its own text but not text outside itself.
+- **Grapheme edges.** A text node, less leading and trailing whitespace, may
+  not start with a character that joins the character before it: a combining
+  or spacing mark (Unicode Mn, Me, Mc, which include the variation selectors),
+  another grapheme-extending character such as U+200C or a tag character, an
+  emoji modifier U+1F3FB-U+1F3FF, U+200D, or a Hangul vowel or trailing
+  consonant jamo. It may not end with U+200D, a Prepend character (U+0600-U+0605
+  and a few others) or a Hangul leading consonant jamo, and no text may hold a
+  regional indicator U+1F1E6-U+1F1FF, which pairs into a flag with one beside
+  it. The `ms` attributes `lquote` and `rquote`, shown as text, follow the same
+  rule. Otherwise fragment text could form one grapheme with host text beside
+  it, which a terminal draws across the boundary. Within its own text a
+  fragment combines as usual: `a&#x338;` and `👩&#x200D;💻` are accepted.
 - **IDs.** A local `id` must match `[A-Za-z0-9_.:-]{1,128}` and becomes
   `IDPrefix + id`; any other value is an error, because dropping it would make
   the host's highlight and hover on that sub-expression fail with no signal.
@@ -417,38 +428,6 @@ fragment text wraps with the surrounding line as TTY math does. Inherited host
 CSS set on the placeholder (colour, font weight) still reaches the formula.
 Fragment text cannot forge the in-band link and anchor sequences that TTY output
 carries, because control characters are rejected when the fragment is parsed.
-
-A fragment's text never forms one grapheme cluster with text outside it: a
-combining mark it starts with is not drawn on the host character before it,
-and a joiner it ends with does not merge the host emoji after it. Nothing is
-refused for this. TTY layout looks at the text the fragment actually writes,
-after zero-width characters are dropped and token text is trimmed. Where that
-text meets anything outside the fragment (host text, a table cell's padding or
-rule, an indent, another fragment, the host line before a display formula), the
-fragment gets one ordinary space cell of its own between them, because a real
-space cell is the boundary every terminal honours:
-
-- before its first character that is not a space, when that character can
-  attach backwards or takes no cell: a combining or spacing mark (variation
-  selectors included), a format character such as U+200D, U+200C, U+200E or
-  U+2061, a tag character, an emoji modifier, a regional indicator, a Thai or
-  Lao sara am, a Hangul vowel or trailing consonant jamo, or any other
-  zero-width character;
-- after its last character that is not a space, when that character can attach
-  forwards: a format character, a virama, a Hangul leading consonant or vowel
-  jamo, a Prepend character such as U+0600, or a regional indicator that does
-  not complete a pair.
-
-A formula that writes only zero-width text still takes that one cell, so a
-display formula is never glued onto the host line before it. A display formula
-whose lines would start with such a character moves one column right, keeping
-its alignment. Inside the formula nothing changes: combining marks, joiner
-sequences and flags combine as written. A mark after one of the formula's own
-spaces keeps that space, which becomes a no-break space, so no wrapped line of
-the fragment starts with the mark next to a table rule or an indent. A formula
-that starts and ends with ordinary characters, or ends with a combining accent
-or a Hangul syllable, gets no extra cell. The cells belong to the fragment in
-hit testing like the rest of its text.
 
 Hit testing and focus in the terminal are by cell for fragment elements, not by
 line as for host elements. `TTYResult.SourceAt` and `Model.SourceAtCell` return

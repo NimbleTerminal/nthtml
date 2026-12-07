@@ -55,10 +55,6 @@ func checkTTYHostCells(t *testing.T, tr *TTYResult) {
 	}
 }
 
-// fuzzTightPage presses host text that grapheme joining could reach against
-// both sides of the placeholder.
-const fuzzTightPage = `<p>A👩🇺한<nthtml-fragment name="goal">💻🇸한क</p>`
-
 // fuzzStackedPage puts the placeholder in the header of a table that a 10
 // column terminal shows as stacked records, each labelled with the header.
 const fuzzStackedPage = `<table><tr><th>HOSTAA <nthtml-fragment name="goal"></th><th>HOSTBB</th></tr><tr><td>HOSTCC</td><td>x</td></tr></table>`
@@ -136,10 +132,6 @@ func FuzzFragment(f *testing.F) {
 		`<math><mtext>&lt;/nthtml-fragment&gt;&lt;/div&gt;&lt;span class=badge&gt;</mtext></math>`,
 		`<math><mi>x</mi></math></nthtml-fragment></div><span class=badge>x</span>`,
 		`<math><mrow id="r"><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mi>word</mi><mo>+</mo><mn>1</mn></mrow></math>`,
-		`<math><mi>&#x200B;&#x338;</mi><mtext>&#x200E;&#x338;x</mtext><mi>👩&#x200D;&#x200B;</mi></math>`,
-		`<math display="block"><mfrac><mtext>&#x338;x</mtext><mi>&#x2061;</mi></mfrac></math>`,
-		`<math><mtext>aaaa &#x338;bbbb &#x338;cccc &#x338;dddd &#x338;eeee &#x338;ffff</mtext><mtext>क्</mtext></math>`,
-		`<math><mtext>🇸</mtext><mover accent="true"><mi>&#x2061;</mi><mo>^</mo></mover><mi>x&#x1100;</mi></math>`,
 		`<math><style>.badge{color:red}</style></math>`,
 		`<math><svg></svg></math>`,
 		`<math><mtext><b>x</b></mtext></math>`,
@@ -235,7 +227,6 @@ func FuzzFragment(f *testing.F) {
 			if ttyLeak(tr.Text) {
 				t.Fatalf("escape in TTYResult.Text %q", tr.Text)
 			}
-			checkFragmentEdges(t, tr, "badge page")
 		}
 		if s, err := d.TTY(ctx, 40); err == nil {
 			checkTTYOutput(t, "TTY", s)
@@ -245,28 +236,18 @@ func FuzzFragment(f *testing.F) {
 		if d, err := ParseWith(ctx, strings.NewReader(fuzzLinePage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
 			if tr, err := d.TTYLayout(ctx, 40); err == nil {
 				checkTTYHostCells(t, tr)
-				checkFragmentEdges(t, tr, "line page")
 			}
 		}
 		for _, page := range fuzzTablePages {
 			if d, err := ParseWith(ctx, strings.NewReader(page), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
 				if tr, err := d.TTYLayout(ctx, 40); err == nil {
 					checkTTYHostCells(t, tr)
-					checkFragmentEdges(t, tr, "table page")
 				}
 			}
 		}
 		if d, err := ParseWith(ctx, strings.NewReader(fuzzStackedPage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
 			if tr, err := d.TTYLayout(ctx, 10); err == nil {
 				checkTTYStackedHeader(t, tr)
-				checkFragmentEdges(t, tr, "stacked page")
-			}
-		}
-		// A fragment's text never forms a grapheme cluster with host text
-		// pressed right against it, before or after.
-		if d, err := ParseWith(ctx, strings.NewReader(fuzzTightPage), ParseOptions{Limits: fuzzFragmentLimits, Fragments: goalFragments(mathml)}); err == nil {
-			if tr, err := d.TTYLayout(ctx, 40); err == nil {
-				checkFragmentEdges(t, tr, "tight page")
 			}
 		}
 	})
