@@ -209,12 +209,15 @@
   rendered at 300 pixels changed 106 pixels outside the clip). Whether the
   focused element is a fragment's is now read from the rendered result's own
   boxes (`Box.Fragment`), not from the parsed document's cascade.
-- A TTY limit that trips on a fragment's text now fails with a
-  `FragmentError` naming the fragment and wrapping `ErrLimit`, whichever
-  limit it is: list output (a 300,000-word formula in a styled link in a
-  4-column list item), table output, style, link and fragment spans,
-  math output and the output limit itself. They had become, or had always
-  been, a plain `ErrLimit`. A limit that trips on host text stays plain.
+- A TTY limit now fails with a `FragmentError` naming a fragment, wrapping
+  `ErrLimit`, when that fragment's own content (its text and the lines it
+  spans) is more than half of what the limit counted, whichever limit it is:
+  list output (a 300,000-word formula in a styled link in a 4-column list
+  item), table output, style, link and fragment spans, math output, the
+  marker bound and the output limit itself. They had become, or had always
+  been, a plain `ErrLimit`. A limit that host content mostly filled stays
+  plain, a small formula in it included, and so does one two fragments
+  share.
 - Source focus follows a resize or reflow: the ring or TTY highlight is taken
   from the new layout, and focus on an element the new layout no longer
   places is dropped. A Typeset reflow left the ring at the old bounds while a

@@ -472,10 +472,14 @@ type ttyInlineMathWriter struct {
 	b      *ttyBuilder
 	wrapWS string
 	nodes  int
+	// outer is the builder the formula is written into, which may hold
+	// host text before it, and start and startMarkers what it held then.
+	outer               *ttyBuilder
+	start, startMarkers int
 }
 
 func (d *Document) writeInlineMathTTY(ctx context.Context, n *node, s style, wrapWS string, b *ttyBuilder) error {
-	w := &ttyInlineMathWriter{ctx: ctx, d: d, root: n, b: b, wrapWS: wrapWS}
+	w := &ttyInlineMathWriter{ctx: ctx, d: d, root: n, b: b, wrapWS: wrapWS, outer: b, start: b.counted(), startMarkers: b.markers}
 	return w.walk(n, s, s, 0, "")
 }
 
@@ -496,11 +500,11 @@ func (w *ttyInlineMathWriter) capture(fn func() error) ([]ttyRun, string, bool, 
 func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 	for _, r := range runs {
 		if w.b.counted()+len(r.text) > maxTTYBytes {
-			return w.limit("TTY math output")
+			return w.limit("TTY math output", w.b.counted()+len(r.text), w.start)
 		}
 		m := ttyMarkerBytes(r.text)
 		if w.b.markers+m > maxTTYMarkerBytes {
-			return w.limit("TTY output")
+			return w.limit("TTY output", w.b.markers+m, w.startMarkers)
 		}
 		w.b.markers += m
 		w.b.runs = append(w.b.runs, r)
@@ -519,10 +523,16 @@ func fragmentLimit(n *node, what string) error {
 	return limitError(what)
 }
 
-// limit is the error for TTY limit what tripping while writing w's formula:
-// a fragment's names the fragment.
-func (w *ttyInlineMathWriter) limit(what string) error {
-	if w.root.fragment != "" {
+// limit is the error for TTY limit what tripping while writing w's formula,
+// with total taken in the builder, of which before was there when the formula
+// began (when it is the outer builder; a captured one holds the formula's
+// alone): a fragment's formula is named when it took more than half.
+func (w *ttyInlineMathWriter) limit(what string, total, before int) error {
+	own := total
+	if w.b == w.outer {
+		own -= before
+	}
+	if w.root.fragment != "" && 2*own > total {
 		return &ttyLimitError{root: w.root.id, what: what}
 	}
 	return limitError(what)
@@ -536,10 +546,10 @@ func (w *ttyInlineMathWriter) emit(text string, st style) error {
 		return nil
 	}
 	if w.b.counted()+len(text) > maxTTYBytes {
-		return w.limit("TTY math output")
+		return w.limit("TTY math output", w.b.counted()+len(text), w.start)
 	}
-	if w.b.markers+ttyMarkerBytes(text) > maxTTYMarkerBytes {
-		return w.limit("TTY output")
+	if m := ttyMarkerBytes(text); w.b.markers+m > maxTTYMarkerBytes {
+		return w.limit("TTY output", w.b.markers+m, w.startMarkers)
 	}
 	st.whiteSpace = w.wrapWS
 	w.b.policy = st

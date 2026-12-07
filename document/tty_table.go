@@ -29,14 +29,16 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 	}
 	var out strings.Builder
 	counted, markers := 0, 0 // out's length less fragment extent markers, and those markers
+	var outBudget, textBudget ttyBudget
 	write := func(s string) error {
 		m := ttyMarkerBytes(s)
 		n := len(s) - m
+		outBudget.add(s)
 		if counted+n > maxTTYBytes {
-			return ttyLineLimitAt("TTY table output", s, maxTTYBytes-counted)
+			return outBudget.limit("TTY table output")
 		}
 		if markers+m > maxTTYMarkerBytes {
-			return markerLimit(s)
+			return outBudget.markerLimit()
 		}
 		counted += n
 		markers += m
@@ -97,12 +99,13 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 				}
 			}
 			m := ttyMarkerBytes(text)
+			textBudget.add(text)
 			if textBytes+len(text)-m > maxTTYBytes {
-				return "", ttyLimitAt("TTY table text", text, maxTTYBytes-textBytes)
+				return "", textBudget.limit("TTY table text")
 			}
 			textBytes += len(text) - m
 			if textMarkers += m; textMarkers > maxTTYMarkerBytes {
-				return "", markerLimit(text)
+				return "", textBudget.markerLimit()
 			}
 			sp := row.spans[i]
 			id := len(cells)

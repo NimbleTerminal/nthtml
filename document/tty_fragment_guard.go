@@ -62,93 +62,89 @@ type ttyLimitError struct {
 func (e *ttyLimitError) Error() string { return limitError(e.what).Error() }
 func (e *ttyLimitError) Unwrap() error { return ErrLimit }
 
-// ttyLimitAt is the error for limit what tripping in s once n of its counted
-// bytes (all but extent markers) were taken: a ttyLimitError naming the
-// fragment whose text s holds there (ttyExtentAt), or a plain limit error.
-func ttyLimitAt(what, s string, n int) error {
-	if root := ttyExtentAt(s, n); root != 0 {
-		return &ttyLimitError{root: root, what: what}
-	}
-	return limitError(what)
+// ttyBudget counts what a TTY output budget has taken, by owner. A
+// fragment's own content is the text of its extents and what lies between
+// an extent's close and its own reopening: a box closes an extent at each
+// line break and reopens it on its next line (boxLines), so the bytes
+// composition puts between (the next line's indentation, a table row's
+// padding, rules and other cells, style and link markers) are within the
+// lines the fragment's text spans. Everything else is the host's. Extent
+// markers are counted apart, each the fragment's it belongs to.
+type ttyBudget struct {
+	bytes, markers      int
+	owned, ownedMarkers map[int]int
+	// ext is the extent open; closed the one closed since the last extent
+	// marker, whose reopening would make pending bytes its own.
+	ext, closed, pending int
 }
 
-// ttyExtentAt returns the root id of the fragment whose text s holds at the
-// point where n of its counted bytes (all but extent markers) have been read:
-// the one whose extent is open there, or the one whose extent was closed
-// before that point and is reopened, by the next extent marker, after it. A
-// box closes an extent at each line break and reopens it on its next line
-// (boxLines), so the bytes composition puts between (the next line's
-// indentation, cell padding and rules, style and link markers, and the other
-// cells of a table row) lie within the lines the fragment's text spans. It
-// returns 0 for host text.
-func ttyExtentAt(s string, n int) int {
-	ext, closed, counted, i := 0, 0, 0, 0
-	for i < len(s) {
-		if id, open, ok := fragMarker(s[i:]); ok {
-			if open {
-				ext, closed = id, 0
-			} else {
-				closed, ext = ext, 0
+// add counts s, text written to the budget's output in order.
+func (b *ttyBudget) add(s string) {
+	if b.owned == nil {
+		b.owned, b.ownedMarkers = map[int]int{}, map[int]int{}
+	}
+	for i := 0; i < len(s); {
+		if strings.HasPrefix(s[i:], fragMarkerPrefix) {
+			if id, open, ok := fragMarker(s[i:]); ok {
+				k := strings.IndexByte(s[i:], '\x07') + 1
+				b.markers += k
+				if open {
+					if id == b.closed {
+						b.owned[id] += b.pending
+					}
+					b.ext, b.closed, b.pending = id, 0, 0
+					b.ownedMarkers[id] += k
+				} else {
+					if b.ext != 0 {
+						b.ownedMarkers[b.ext] += k
+					}
+					b.closed, b.ext, b.pending = b.ext, 0, 0
+				}
+				i += k
+				continue
 			}
-			i += strings.IndexByte(s[i:], '\x07') + 1
-			continue
 		}
-		if counted >= n {
-			break
+		j := strings.Index(s[i+1:], fragMarkerPrefix)
+		if j < 0 {
+			j = len(s) - i
+		} else {
+			j++
 		}
-		step := max(1, ttyEscapeLen(s[i:]))
-		counted += step
-		i += step
+		b.bytes += j
+		if b.ext != 0 {
+			b.owned[b.ext] += j
+		} else if b.closed != 0 {
+			b.pending += j
+		}
+		i += j
 	}
-	if ext != 0 || closed == 0 {
-		return ext
-	}
-	if j := strings.Index(s[i:], fragMarkerPrefix); j >= 0 {
-		if id, open, ok := fragMarker(s[i+j:]); ok && open && id == closed {
-			return closed
+}
+
+// majority returns the owner of more than half of total in owned, else 0.
+func majority(owned map[int]int, total int) int {
+	for id, n := range owned {
+		if 2*n > total {
+			return id
 		}
 	}
 	return 0
 }
 
-// markerLimit is the error for text s whose markers took the output over
-// maxTTYMarkerBytes, naming the fragment whose extents it holds if it holds
-// one fragment's only.
-func markerLimit(s string) error {
-	return &ttyLimitError{root: soleFragment(s), what: "TTY output"}
-}
-
-// soleFragment returns the root id of the fragment whose extents s holds, if
-// it holds one fragment's only, else 0.
-func soleFragment(s string) int {
-	root := 0
-	for i := strings.Index(s, fragOpenPrefix); i >= 0; {
-		id, _, _ := fragMarker(s[i:])
-		if root != 0 && id != root {
-			return 0
-		}
-		root = id
-		next := strings.Index(s[i+1:], fragOpenPrefix)
-		if next < 0 {
-			break
-		}
-		i += 1 + next
-	}
-	return root
-}
-
-// ttyLineLimitAt is ttyLimitAt for s, composed output written a line at a
-// time (a table's): a limit tripping anywhere on a single line that holds one
-// fragment's text names that fragment.
-func ttyLineLimitAt(what, s string, n int) error {
-	root := ttyExtentAt(s, n)
-	if root == 0 && !strings.Contains(strings.TrimSuffix(s, "\n"), "\n") {
-		root = soleFragment(s)
-	}
-	if root != 0 {
+// limit is the error for limit what, over the budget's bytes, tripping: a
+// ttyLimitError naming the fragment whose own content is more than half of
+// what the budget took, or a plain limit error.
+func (b *ttyBudget) limit(what string) error {
+	if root := majority(b.owned, b.bytes); root != 0 {
 		return &ttyLimitError{root: root, what: what}
 	}
 	return limitError(what)
+}
+
+// markerLimit is the error for the budget's extent markers passing
+// maxTTYMarkerBytes: one naming the fragment more than half of them are, or a
+// plain limit error.
+func (b *ttyBudget) markerLimit() error {
+	return &ttyLimitError{root: majority(b.ownedMarkers, b.markers), what: "TTY output"}
 }
 
 // fragEndMarker ends the extent of root id, which the marker need not name.

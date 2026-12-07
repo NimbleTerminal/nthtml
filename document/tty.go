@@ -17,8 +17,9 @@ type ttyFlow struct {
 	pending      ttyBuilder
 	parts        []string
 	anchorPrefix string
-	bytes        int // output, less fragment extent markers
-	markers      int // fragment extent markers in output
+	bytes        int       // output, less fragment extent markers
+	markers      int       // fragment extent markers in output
+	budget       ttyBudget // the output by owner, to name a fragment in a limit error
 	width        int
 	preColumn    int
 }
@@ -31,8 +32,9 @@ func (f *ttyFlow) append(s string) error {
 	// maxTTYMarkerBytes bounds them.
 	m := ttyMarkerBytes(s)
 	n := len(s) - m
+	f.budget.add(s)
 	if f.markers+m > maxTTYMarkerBytes {
-		return markerLimit(s)
+		return f.budget.markerLimit()
 	}
 	f.markers += m
 	frag := false
@@ -50,7 +52,7 @@ func (f *ttyFlow) append(s string) error {
 	}
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") && !frag {
 		if f.bytes+n > maxTTYBytes {
-			return ttyLimitAt("TTY output", s, maxTTYBytes-f.bytes)
+			return f.budget.limit("TTY output")
 		}
 		if len(f.parts) > 0 && !strings.Contains(s, "nthtml-anchor=") {
 			f.parts[len(f.parts)-1] += s
@@ -69,7 +71,7 @@ func (f *ttyFlow) append(s string) error {
 		overhead = 2
 	}
 	if f.bytes+n+overhead > maxTTYBytes {
-		return ttyLimitAt("TTY output", s, maxTTYBytes-f.bytes-overhead)
+		return f.budget.limit("TTY output")
 	}
 	f.parts = append(f.parts, s)
 	f.bytes += n + overhead
@@ -341,6 +343,7 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 			step := listStep(n)
 			var items []string
 			listBytes, listMarkers := 0, 0
+			var listBudget ttyBudget
 			for _, child := range displayedChildren(n) {
 				if child.tag != "li" {
 					continue
@@ -386,12 +389,13 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 				}
 				itemText := strings.Join(formatted, "\n")
 				m := ttyMarkerBytes(itemText)
+				listBudget.add(itemText)
 				if listBytes+len(itemText)-m+1 > maxTTYBytes {
-					return ttyLimitAt("TTY list output", itemText, maxTTYBytes-listBytes)
+					return listBudget.limit("TTY list output")
 				}
 				listBytes += len(itemText) - m + 1
 				if listMarkers += m; listMarkers > maxTTYMarkerBytes {
-					return markerLimit(itemText)
+					return listBudget.markerLimit()
 				}
 				items = append(items, itemText)
 			}

@@ -128,3 +128,33 @@ func TestFragmentTTYLimitsNameTheFragment(t *testing.T) {
 		}
 	}
 }
+
+// A TTY limit names a fragment only when that fragment's own content (its
+// text and the lines it spans) is more than half of what the budget took: a
+// small formula in a page of host text that trips a limit is not blamed for
+// it, and a table line of two fragments' text names neither.
+func TestFragmentTTYLimitBlameNeedsAMajority(t *testing.T) {
+	host := strings.Repeat("aaaa ", 100000)
+	for _, c := range []struct {
+		name, page string
+		frags      map[string]MathFragment
+		width      int
+	}{
+		{"host-heavy paragraph", `<p style="color:#c00">` + host + ttyPlaceholder + host + `</p>`, goalFragments(`<math><mtext>` + strings.Repeat("w ", 200) + `</mtext></math>`), 6},
+		{"host-heavy list", `<ul><li><b>` + host + ttyPlaceholder + host + `</b></li></ul>`, goalFragments(`<math><mtext>` + strings.Repeat("w ", 200) + `</mtext></math>`), 6},
+		{"two fragments in a table line", `<table><tr><td><nthtml-fragment name="f1"></nthtml-fragment></td><td><nthtml-fragment name="f2"></nthtml-fragment></td></tr></table>`, map[string]MathFragment{
+			"f1": {MathML: `<math><mtext>` + strings.Repeat("word ", 300000) + `</mtext></math>`, IDPrefix: "f1-"},
+			"f2": {MathML: `<math><mtext>` + strings.Repeat("word ", 300000) + `</mtext></math>`, IDPrefix: "f2-"},
+		}, 40},
+	} {
+		d, err := parseWith(c.page, c.frags, Limits{Bytes: 16 << 20, Nodes: 200000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = d.TTYLayout(context.Background(), c.width)
+		var fe *FragmentError
+		if !errors.Is(err, ErrLimit) || errors.As(err, &fe) {
+			t.Errorf("%s: %v, want a plain ErrLimit", c.name, err)
+		}
+	}
+}
