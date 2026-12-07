@@ -144,14 +144,16 @@
   hyphen, or the space before one, past the end of a full line; let a hyphen
   carried to the next line make a word longer than the line, which it then
   never broke and preceded with an empty line per character
-  (`<p>-aa-aaaaaaaaaaaaaaa</p>` at 3 columns gave 15 empty lines and an
+  (`<p>-aa-aaaaaaaaaaaaaaa</p>` at 3 columns gave 14 empty lines and an
   18-cell line); and wrote an empty line before a cluster wider than the line
   and before a run of spaces at the very start. A table cell holding `a-b-c`
   in a 3-cell column no longer pushes its divider and the next column two
-  cells right: it wraps as `a-` / `b-c`. A word longer than the line is now
-  broken between its clusters, and a fragment separator that a line break
-  parts from its cluster is dropped together with the line it was alone on.
-  Output that kept within the width and wrote no such empty line is unchanged.
+  cells right: it wraps as `a-` / `b-c`. A word a held hyphen made longer than
+  the line is now broken between its clusters (outside `overflow-wrap:
+  normal`, which keeps words whole), and a fragment separator that a line
+  break parts from its cluster is dropped together with the line it was alone
+  on. Output that kept within the width and wrote no such empty line is
+  unchanged.
 - TTY selection, search highlights and copy map text to cells by whole
   grapheme cluster, as TTY layout does, for host and fragment text: they
   counted runes, so in `A🇨🇦xB` a click on the cell of `x` selected the
