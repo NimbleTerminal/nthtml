@@ -508,14 +508,20 @@ func (w *blockExtractor) inlineSpansWithIDs(n *node, parent style) ([]Span, []st
 		if s.display == "none" {
 			return
 		}
-		if id := anchorName(cur); id != "" {
+		// A fragment's text joins the host block's text, but its ids never
+		// name the host block or a section on it.
+		if id := anchorName(cur); id != "" && cur.fragment == "" {
 			ids = append(ids, id)
 		}
 		if s.hidden {
 			return
 		}
 		if cur.mathNS && cur.tag == "math" {
-			w.appendInlineMathSpans(cur, p, &out, &ids)
+			mathIDs := &ids
+			if cur.fragment != "" {
+				mathIDs = new([]string)
+			}
+			w.appendInlineMathSpans(cur, p, &out, mathIDs)
 			return
 		}
 		if cur.tag == "img" {

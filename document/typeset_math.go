@@ -106,7 +106,9 @@ func (w *blockExtractor) extractMathBlock(n *node, parentSt, s style, indent, av
 	}
 
 	if img == nil && len(labelSpans) == 0 {
-		if id != "" {
+		// An empty formula's id would attach to the next block; a fragment's
+		// must not, as that block is the host's.
+		if id != "" && n.fragment == "" {
 			w.pendingIDs = append(w.pendingIDs, pendingID{id: id, parentID: parentID})
 		}
 		return nil

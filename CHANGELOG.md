@@ -102,6 +102,12 @@
   `TTYResult.Links`) no longer includes fragment text: the label walk stops at
   a placeholder, and a link holding only a formula is labelled with its
   `Href`.
+- Typeset extraction (`ExtractTypeset`, `Blocks`) no longer names a host block
+  or section after a fragment element: an inline formula's text still joins
+  the host heading, paragraph, list item or cell, but its IDs never become
+  that block's `SourceID` or a section on it, and an empty formula's ID no
+  longer attaches to the next host block. A display formula's own block keeps
+  the fragment's IDs.
 
 ## v0.8.0 (2026-12-01)
 

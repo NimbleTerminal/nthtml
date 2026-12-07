@@ -165,6 +165,25 @@ func TestFragmentTextNeverTaintsHostText(t *testing.T) {
 					t.Errorf("TTY link %q text %q carries fragment text", link.Href, link.Text)
 				}
 			}
+
+			// Typeset extraction never names a host block or section after a
+			// fragment element; a display formula's own block is the fragment's.
+			for _, noImage := range []bool{false, true} {
+				td, err := d.ExtractTypeset(ctx, Options{Width: 400, NoImage: noImage})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, b := range td.Blocks {
+					if b.Kind != BlockImage && (b.SourceID == "g1-s" || b.SectionID == "g1-s") {
+						t.Errorf("typeset %v block (NoImage %v) is named after fragment element g1-s", b.Kind, noImage)
+					}
+				}
+				for _, s := range td.Sections {
+					if s.SourceID == "g1-s" || s.ParentID == "g1-s" {
+						t.Errorf("typeset section %d-%d (NoImage %v) is named after fragment element g1-s", s.Start, s.End, noImage)
+					}
+				}
+			}
 		})
 	}
 	if refused == 0 || shown == 0 {

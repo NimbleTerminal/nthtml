@@ -501,9 +501,12 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
 - Typeset extraction carries none of the clipping, hit-testing or focus
   protections. `Document.ExtractTypeset` and `Document.Blocks` on a `ParseWith`
   document treat fragment math like host-written MathML, already sanitized and
-  with namespaced IDs: a display formula becomes its own block, inline fragment
-  text joins the text of the surrounding paragraph, and a block's source ID may
-  be a fragment ID. `<pre>` code blocks leave fragment text and IDs out.
+  with namespaced IDs: a display formula becomes its own block, which may carry
+  the fragment's IDs, and inline fragment text joins the text of the
+  surrounding host block. A fragment ID never becomes the `SourceID` of a host
+  block (a heading, paragraph, list item or table cell) or of a section on one,
+  nor attaches to the next host block when a formula is empty. `<pre>` code
+  blocks leave fragment text and IDs out.
 - The result does not report that a host `max-width` or `max-height` cut a
   formula.
 
