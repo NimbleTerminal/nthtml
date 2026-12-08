@@ -541,7 +541,12 @@ func (d *Document) blameLimit(ctx context.Context, width int, err error, names m
 		return plain
 	}
 	frags := d.fragmentsByText()
-	if len(frags) == 0 || d.ttyFailsWithoutFragments(ctx, width) {
+	if len(frags) == 0 {
+		return plain
+	}
+	if fails, rerr := d.ttyFailsWithoutFragments(ctx, width); rerr != nil {
+		return rerr
+	} else if fails {
 		return plain
 	}
 	name := ""
@@ -580,10 +585,20 @@ func (d *Document) fragmentsByText() []string {
 }
 
 // ttyFailsWithoutFragments reports whether TTY layout of d at width fails a
-// limit with every placeholder laid out as the one-letter formula x.
-func (d *Document) ttyFailsWithoutFragments(ctx context.Context, width int) bool {
+// limit with every placeholder laid out as the one-letter formula x. Any
+// other error that layout ends with is returned: the context's own error
+// when it is done, so a deadline is never taken for "renders".
+func (d *Document) ttyFailsWithoutFragments(ctx context.Context, width int) (bool, error) {
 	_, err := d.ttyLayout(ctx, width, true)
-	return errors.Is(err, ErrLimit)
+	switch {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, ErrLimit):
+		return true, nil
+	case ctx.Err() != nil:
+		return false, ctx.Err()
+	}
+	return false, err
 }
 func normalizeTTY(text string) string {
 	var lines []string

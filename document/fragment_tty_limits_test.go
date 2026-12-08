@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -352,5 +353,47 @@ func TestFragmentTTYLimitBlameWhenAFormulaReshapesHostContent(t *testing.T) {
 		if !errors.As(err, &fe) || fe.Name != "goal" || !errors.Is(err, ErrLimit) {
 			t.Errorf("%s: %v, want a FragmentError for goal wrapping ErrLimit", c.name, err)
 		}
+	}
+}
+
+// flipContext reports no error for its first n Err calls and
+// context.DeadlineExceeded after.
+type flipContext struct {
+	context.Context
+	calls *atomic.Int64
+	n     int64
+}
+
+func (c flipContext) Err() error {
+	if c.calls.Add(1) > c.n {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// A deadline reached while TTY layout re-lays the page out without its
+// fragments, to decide a limit's blame, is the error TTY layout returns: it
+// never turns into a FragmentError.
+func TestFragmentTTYLimitBlameKeepsACancellationInTheRelayout(t *testing.T) {
+	page := `<table><tr>` + strings.Repeat(`<td>`+strings.Repeat("aaaa ", 80000)+`</td>`, 9) + `<td>` + ttyPlaceholder + `</td></tr></table>`
+	d, err := parseWith(page, goalFragments(`<math><mtext>`+strings.Repeat("a ", 200000)+`</mtext></math>`), Limits{Bytes: 16 << 20, Nodes: 200000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(fn func(ctx context.Context)) int64 {
+		var calls atomic.Int64
+		fn(flipContext{Context: context.Background(), calls: &calls, n: 1 << 62})
+		return calls.Load()
+	}
+	total := count(func(ctx context.Context) { d.TTYLayout(ctx, 200) })
+	relayout := count(func(ctx context.Context) { d.ttyLayout(ctx, 200, true) })
+	if relayout == 0 || total <= relayout {
+		t.Fatalf("precondition: %d context checks in all, %d in the re-layout", total, relayout)
+	}
+	var calls atomic.Int64
+	_, err = d.TTYLayout(flipContext{Context: context.Background(), calls: &calls, n: total - relayout/2}, 200)
+	var fe *FragmentError
+	if errors.As(err, &fe) || err != context.DeadlineExceeded {
+		t.Errorf("a deadline in the re-layout gave %v, want context.DeadlineExceeded", err)
 	}
 }
