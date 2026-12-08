@@ -121,6 +121,12 @@ func (r *TTYResult) AnchorRanges(idOrHref string) ([]Match, bool) {
 // TTYLayout returns plain text plus link and CSS style spans, without escape codes.
 // @media width queries are evaluated at columns * 10 CSS pixels (80 cols = 800 px).
 func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error) {
+	return d.ttyLayout(ctx, width, false)
+}
+
+// ttyLayout is TTYLayout; with noFragments every placeholder is laid out as
+// the one-letter formula x (ttyText).
+func (d *Document) ttyLayout(ctx context.Context, width int, noFragments bool) (*TTYResult, error) {
 	clampedW := max(2, min(1000, width))
 	if d != nil && d.root != nil {
 		var err error
@@ -130,7 +136,7 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		}
 	}
 	styles := &ttyStyles{}
-	raw, e := d.tty(ctx, clampedW, styles)
+	raw, e := d.ttyText(ctx, clampedW, styles, noFragments)
 	if e != nil {
 		return nil, e
 	}
@@ -191,13 +197,25 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 		return cols[min(i, len(cols)-1)]
 	}
 	// fragSpansBy, stylesBy and linksBy count each kind of span by owner:
-	// the root id of the fragment extent its text is in, 0 for host text.
+	// the root id of the fragment extent its text is in, 0 for host text;
+	// spanOrder holds the fragments in the order first met.
 	fragSpansBy, stylesBy, linksBy := map[int]int{}, map[int]int{}, map[int]int{}
-	// spanLimit is the error for a span limit tripping: a FragmentError when
-	// one fragment's text made more than half of those spans.
-	spanLimit := func(what string, by map[int]int, total int) error {
-		if root := majority(by, total); root != 0 && fragRoots[root] != "" {
-			return &FragmentError{Name: fragRoots[root], Err: limitError(what)}
+	var spanOrder []int
+	countSpan := func(by map[int]int) {
+		if extent != 0 && fragSpansBy[extent]+stylesBy[extent]+linksBy[extent] == 0 && !slices.Contains(spanOrder, extent) {
+			spanOrder = append(spanOrder, extent)
+		}
+		by[extent]++
+	}
+	// spanLimit is the error for a span limit tripping: plain when the
+	// host's own spans have reached the limit, or when the page fails a limit
+	// without its fragments; otherwise a FragmentError naming the fragment
+	// with the most spans of that kind.
+	spanLimit := func(what string, by map[int]int, limit int) error {
+		if by[0] < limit && !noFragments {
+			if root := largestOwner(by, spanOrder); root != 0 && fragRoots[root] != "" && !d.ttyFailsWithoutFragments(ctx, clampedW) {
+				return &FragmentError{Name: fragRoots[root], Err: limitError(what)}
+			}
 		}
 		return limitError(what)
 	}
@@ -373,9 +391,9 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 				prev.cells.Max.X = cells.Max.X
 			} else {
 				if len(result.fragSpans) >= 100000 {
-					return nil, spanLimit("TTY fragment spans", fragSpansBy, len(result.fragSpans))
+					return nil, spanLimit("TTY fragment spans", fragSpansBy, 100000)
 				}
-				fragSpansBy[extent]++
+				countSpan(fragSpansBy)
 				var ids []string
 				for _, name := range active[:inner+1] {
 					if fragIDs[name] {
@@ -393,23 +411,23 @@ func (d *Document) TTYLayout(ctx context.Context, width int) (*TTYResult, error)
 				result.Styles[last].Bounds.Max.X = span.Bounds.Max.X
 			} else {
 				if len(result.Styles) >= 100000 {
-					return nil, spanLimit("TTY style spans", stylesBy, len(result.Styles))
+					return nil, spanLimit("TTY style spans", stylesBy, 100000)
 				}
-				stylesBy[extent]++
+				countSpan(stylesBy)
 				result.Styles = append(result.Styles, span)
 			}
 		}
 		if i, ok := byID[current]; ok && w > 0 {
 			b := image.Rect(x, y, x+w, y+1)
 			if len(result.Spans) >= 100000 {
-				return nil, spanLimit("TTY link spans", linksBy, len(result.Spans))
+				return nil, spanLimit("TTY link spans", linksBy, 100000)
 			}
 			last := len(result.Spans) - 1
 			if last >= 0 && result.Spans[last].End == start && result.Spans[last].LinkID == current && result.Spans[last].Bounds.Min.Y == y {
 				result.Spans[last].End = text.Len()
 				result.Spans[last].Bounds.Max.X = b.Max.X
 			} else {
-				linksBy[extent]++
+				countSpan(linksBy)
 				result.Spans = append(result.Spans, TextSpan{start, text.Len(), current, b})
 			}
 			appendLinkRegion(&links[i], b)
@@ -475,10 +493,14 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 	frag := 0      // root id of the fragment extent open, 0 for none
 	markers := 0   // bytes of fragment extent markers written
 	markersBy := map[int]int{}
+	var markerOrder []int // fragments in the order first met
 	for len(text) > 0 {
 		if id, opens, ok := fragMarker(text); ok {
 			stop := strings.IndexByte(text, '\x07')
 			if opens {
+				if _, seen := markersBy[id]; !seen {
+					markerOrder = append(markerOrder, id)
+				}
 				markersBy[id] += stop + 1
 			} else if frag != 0 {
 				markersBy[frag] += stop + 1
@@ -547,7 +569,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 				markers += k
 				markersBy[frag] += k
 				if markers > maxTTYMarkerBytes {
-					return nil, &ttyLimitError{root: majority(markersBy, markers), what: "TTY output"}
+					return nil, &ttyLimitError{root: largestOwner(markersBy, markerOrder), what: "TTY output"}
 				}
 			}
 			for i := len(open) - 1; i >= 0; i-- {
@@ -595,7 +617,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 		line.WriteString(ttyStyleEnd)
 	}
 	if markers > maxTTYMarkerBytes {
-		return nil, &ttyLimitError{root: majority(markersBy, markers), what: "TTY output"}
+		return nil, &ttyLimitError{root: largestOwner(markersBy, markerOrder), what: "TTY output"}
 	}
 	lines = append(lines, line.String())
 	return lines, nil

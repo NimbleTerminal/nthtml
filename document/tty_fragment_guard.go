@@ -62,89 +62,184 @@ type ttyLimitError struct {
 func (e *ttyLimitError) Error() string { return limitError(e.what).Error() }
 func (e *ttyLimitError) Unwrap() error { return ErrLimit }
 
-// ttyBudget counts what a TTY output budget has taken, by owner. A
-// fragment's own content is the text of its extents and what lies between
-// an extent's close and its own reopening: a box closes an extent at each
-// line break and reopens it on its next line (boxLines), so the bytes
-// composition puts between (the next line's indentation, a table row's
-// padding, rules and other cells, style and link markers) are within the
-// lines the fragment's text spans. Everything else is the host's. Extent
-// markers are counted apart, each the fragment's it belongs to.
+// ttyBudget counts what a TTY output budget has taken, by who wrote it, to
+// decide whom a limit error blames. A fragment owns the text of its extents
+// (pads included), any escape sequence inside them, and its extent markers.
+// Composition on an output line outside extents (indentation, list markers,
+// borders, padding, the line break, style and link markers reopened at a
+// line start) is the host's when the line holds host text (anything but
+// spaces and box-drawing rules), and otherwise the fragment's with the most
+// text on that line, which caused the line.
 type ttyBudget struct {
-	bytes, markers      int
-	owned, ownedMarkers map[int]int
-	// ext is the extent open; closed the one closed since the last extent
-	// marker, whose reopening would make pending bytes its own.
-	ext, closed, pending int
+	host            int         // bytes the host owns
+	own, ownMarkers map[int]int // bytes and extent marker bytes by fragment root id
+	order           []int       // fragments in the order first met
+	ext             int         // the extent open
+	lineRest        int         // the current line's bytes outside extents
+	lineHost        bool        // the current line holds host text
+	lineOwn         map[int]int // the current line's text by fragment
 }
+
+func (b *ttyBudget) meet(id int) {
+	if b.own == nil {
+		b.own, b.ownMarkers, b.lineOwn = map[int]int{}, map[int]int{}, map[int]int{}
+	}
+	if _, ok := b.own[id]; !ok {
+		b.own[id] = 0
+		b.order = append(b.order, id)
+	}
+}
+
+// addHost counts n bytes the host owns (separators between parts).
+func (b *ttyBudget) addHost(n int) { b.host += n }
 
 // add counts s, text written to the budget's output in order.
 func (b *ttyBudget) add(s string) {
-	if b.owned == nil {
-		b.owned, b.ownedMarkers = map[int]int{}, map[int]int{}
-	}
 	for i := 0; i < len(s); {
-		if strings.HasPrefix(s[i:], fragMarkerPrefix) {
-			if id, open, ok := fragMarker(s[i:]); ok {
-				k := strings.IndexByte(s[i:], '\x07') + 1
-				b.markers += k
+		switch s[i] {
+		case 0x1b:
+			k := max(1, ttyEscapeLen(s[i:]))
+			if id, open, ok := fragMarker(s[i : i+k]); ok {
 				if open {
-					if id == b.closed {
-						b.owned[id] += b.pending
-					}
-					b.ext, b.closed, b.pending = id, 0, 0
-					b.ownedMarkers[id] += k
+					b.meet(id)
+					b.ownMarkers[id] += k
+					b.ext = id
 				} else {
 					if b.ext != 0 {
-						b.ownedMarkers[b.ext] += k
+						b.ownMarkers[b.ext] += k
 					}
-					b.closed, b.ext, b.pending = b.ext, 0, 0
+					b.ext = 0
 				}
-				i += k
-				continue
+			} else if b.ext != 0 {
+				b.own[b.ext] += k
+				b.lineOwn[b.ext] += k
+			} else {
+				b.lineRest += k
 			}
+			i += k
+		case '\n':
+			b.lineRest++
+			b.endLine()
+			i++
+		default:
+			j := strings.IndexAny(s[i:], "\x1b\n")
+			if j < 0 {
+				j = len(s) - i
+			}
+			if b.ext != 0 {
+				b.own[b.ext] += j
+				b.lineOwn[b.ext] += j
+			} else {
+				b.lineRest += j
+				if !b.lineHost {
+					b.lineHost = ttyHostText(s[i : i+j])
+				}
+			}
+			i += j
 		}
-		j := strings.Index(s[i+1:], fragMarkerPrefix)
-		if j < 0 {
-			j = len(s) - i
-		} else {
-			j++
-		}
-		b.bytes += j
-		if b.ext != 0 {
-			b.owned[b.ext] += j
-		} else if b.closed != 0 {
-			b.pending += j
-		}
-		i += j
 	}
 }
 
-// majority returns the owner of more than half of total in owned, else 0.
-func majority(owned map[int]int, total int) int {
-	for id, n := range owned {
-		if 2*n > total {
-			return id
+// ttyHostText reports whether s, text outside fragment extents, holds host
+// text: anything but spaces and box-drawing rules.
+func ttyHostText(s string) bool {
+	for _, r := range s {
+		if r != ' ' && r != ttyPad && !(r >= 0x2500 && r <= 0x257f) {
+			return true
 		}
 	}
-	return 0
+	return false
 }
 
-// limit is the error for limit what, over the budget's bytes, tripping: a
-// ttyLimitError naming the fragment whose own content is more than half of
-// what the budget took, or a plain limit error.
-func (b *ttyBudget) limit(what string) error {
-	if root := majority(b.owned, b.bytes); root != 0 {
+// lineOwner is the owner of the current line's composition: 0 for the host,
+// else a fragment root id.
+func (b *ttyBudget) lineOwner() int {
+	if b.lineHost || len(b.lineOwn) == 0 {
+		return 0
+	}
+	best := 0
+	for _, id := range b.order {
+		if n, ok := b.lineOwn[id]; ok && (best == 0 || n > b.lineOwn[best]) {
+			best = id
+		}
+	}
+	return best
+}
+
+func (b *ttyBudget) endLine() {
+	if owner := b.lineOwner(); owner == 0 {
+		b.host += b.lineRest
+	} else {
+		b.own[owner] += b.lineRest
+	}
+	b.lineRest, b.lineHost = 0, false
+	for id := range b.lineOwn {
+		delete(b.lineOwn, id)
+	}
+}
+
+// blame returns whom a limit of limit bytes tripping blames, the current
+// line counted as it stands and pending more bytes counted for owner (a
+// fragment root id, 0 for the host): 0 when the host's own bytes have reached
+// the limit, as they would without any fragment, else the fragment owning
+// the most (the first met of equals).
+func (b *ttyBudget) blame(limit, owner, pending int) int {
+	host := b.host
+	line := b.lineOwner()
+	if line == 0 {
+		host += b.lineRest
+	}
+	if owner == 0 {
+		host += pending
+	} else {
+		b.meet(owner)
+	}
+	if host >= limit {
+		return 0
+	}
+	best, bestN := 0, 0
+	for _, id := range b.order {
+		n := b.own[id]
+		if id == line {
+			n += b.lineRest
+		}
+		if id == owner {
+			n += pending
+		}
+		if n > bestN {
+			best, bestN = id, n
+		}
+	}
+	return best
+}
+
+// limit is the error for limit what tripping at limit bytes: plain when the
+// host's own bytes have reached the limit; otherwise a ttyLimitError naming
+// the fragment owning the most (blame).
+func (b *ttyBudget) limit(what string, limit int) error {
+	if root := b.blame(limit, 0, 0); root != 0 {
 		return &ttyLimitError{root: root, what: what}
 	}
 	return limitError(what)
 }
 
 // markerLimit is the error for the budget's extent markers passing
-// maxTTYMarkerBytes: one naming the fragment more than half of them are, or a
-// plain limit error.
+// maxTTYMarkerBytes. Markers are the fragments' alone: it names the fragment
+// with the most.
 func (b *ttyBudget) markerLimit() error {
-	return &ttyLimitError{root: majority(b.ownedMarkers, b.markers), what: "TTY output"}
+	return &ttyLimitError{root: largestOwner(b.ownMarkers, b.order), what: "TTY output"}
+}
+
+// largestOwner returns the id in order with the largest positive count in
+// by, the first of equals, or 0.
+func largestOwner(by map[int]int, order []int) int {
+	best, bestN := 0, 0
+	for _, id := range order {
+		if n := by[id]; n > bestN {
+			best, bestN = id, n
+		}
+	}
+	return best
 }
 
 // fragEndMarker ends the extent of root id, which the marker need not name.

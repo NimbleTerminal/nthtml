@@ -3,6 +3,8 @@ package document
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -129,32 +131,201 @@ func TestFragmentTTYLimitsNameTheFragment(t *testing.T) {
 	}
 }
 
-// A TTY limit names a fragment only when that fragment's own content (its
-// text and the lines it spans) is more than half of what the budget took: a
-// small formula in a page of host text that trips a limit is not blamed for
-// it, and a table line of two fragments' text names neither.
-func TestFragmentTTYLimitBlameNeedsAMajority(t *testing.T) {
-	host := strings.Repeat("aaaa ", 100000)
-	for _, c := range []struct {
+// ttyLimitLayout lays page out with frags at width.
+func ttyLimitLayout(t *testing.T, page string, frags map[string]MathFragment, width int) error {
+	t.Helper()
+	d, err := parseWith(page, frags, Limits{Bytes: 16 << 20, Nodes: 200000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.TTYLayout(context.Background(), width)
+	return err
+}
+
+// ttyWithout returns frags with the named fragments (all when names is nil)
+// replaced by a one-letter formula.
+func ttyWithout(frags map[string]MathFragment, names ...string) map[string]MathFragment {
+	out := map[string]MathFragment{}
+	for name, f := range frags {
+		out[name] = f
+		if names == nil || slices.Contains(names, name) {
+			out[name] = MathFragment{MathML: `<math><mi>x</mi></math>`, IDPrefix: f.IDPrefix}
+		}
+	}
+	return out
+}
+
+// checkTTYLimitBlame lays page out and checks the blame of a TTY limit
+// error counterfactually: (a) when it names a fragment, the page with that
+// fragment replaced by a one-letter formula renders, names another fragment,
+// or fails plainly with every fragment replaced too; (b) when it is plain,
+// the page with every fragment replaced fails too. It returns the error.
+func checkTTYLimitBlame(t *testing.T, label, page string, frags map[string]MathFragment, width int) error {
+	t.Helper()
+	err := ttyLimitLayout(t, page, frags, width)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, ErrLimit) {
+		t.Fatalf("%s: %v", label, err)
+	}
+	var fe *FragmentError
+	if errors.As(err, &fe) {
+		err2 := ttyLimitLayout(t, page, ttyWithout(frags, fe.Name), width)
+		var fe2 *FragmentError
+		switch {
+		case err2 == nil:
+		case errors.As(err2, &fe2) && fe2.Name != fe.Name:
+		case errors.As(err2, &fe2):
+			t.Errorf("%s: names %q, and still does with it replaced: %v", label, fe.Name, err2)
+		case ttyLimitLayout(t, page, ttyWithout(frags), width) == nil:
+			t.Errorf("%s: names %q; with it replaced the page fails plainly (%v) but renders with every fragment replaced", label, fe.Name, err2)
+		}
+		return err
+	}
+	if ttyLimitLayout(t, page, ttyWithout(frags), width) == nil {
+		t.Errorf("%s: plain %v, but the page renders with every fragment replaced", label, err)
+	}
+	return err
+}
+
+// A TTY limit error names a fragment exactly when the page would not have
+// failed without fragments: when the host's own content alone has reached
+// the limit, the error is plain; otherwise it names the fragment that took
+// most of that limit (the first, on a tie). Composition on a line (its
+// indentation, borders, padding, line break, style and link reopens) is the
+// host's when the line holds host text, else that of the fragment with most
+// text on it, which caused the line.
+func TestFragmentTTYLimitBlameIsCounterfactual(t *testing.T) {
+	words := func(w string, n int) string { return strings.Repeat(w, n) }
+	mtext := func(n int) string { return `<math><mtext>` + words("a ", n) + `</mtext></math>` }
+	named := func(names ...string) map[string]MathFragment {
+		out := map[string]MathFragment{}
+		for i, name := range names {
+			out[name] = MathFragment{MathML: `<math><mi>x</mi></math>`, IDPrefix: fmt.Sprintf("p%d-", i)}
+		}
+		return out
+	}
+	set := func(m map[string]MathFragment, name, mathml string) map[string]MathFragment {
+		f := m[name]
+		f.MathML = mathml
+		m[name] = f
+		return m
+	}
+	ph := func(name string) string { return `<nthtml-fragment name="` + name + `"></nthtml-fragment>` }
+	hostCols := strings.Repeat(`<td>`+words("aaaa ", 80000)+`</td>`, 9)
+	five := func(sizes ...int) (string, map[string]MathFragment) {
+		page, frags := `<ul>`, named("f1", "f2", "f3", "f4", "f5")
+		for i, n := range sizes {
+			name := fmt.Sprintf("f%d", i+1)
+			page += `<li>` + ph(name) + `</li>`
+			set(frags, name, mtext(n))
+		}
+		return page + `</ul>`, frags
+	}
+	fivePage, fiveFrags := five(90000, 90000, 95000, 90000, 90000)
+	tiePage, tieFrags := five(90000, 90000, 90000, 90000, 90000)
+	cases := []struct {
 		name, page string
 		frags      map[string]MathFragment
 		width      int
+		want       string // the fragment named, "" for a plain error
 	}{
-		{"host-heavy paragraph", `<p style="color:#c00">` + host + ttyPlaceholder + host + `</p>`, goalFragments(`<math><mtext>` + strings.Repeat("w ", 200) + `</mtext></math>`), 6},
-		{"host-heavy list", `<ul><li><b>` + host + ttyPlaceholder + host + `</b></li></ul>`, goalFragments(`<math><mtext>` + strings.Repeat("w ", 200) + `</mtext></math>`), 6},
-		{"two fragments in a table line", `<table><tr><td><nthtml-fragment name="f1"></nthtml-fragment></td><td><nthtml-fragment name="f2"></nthtml-fragment></td></tr></table>`, map[string]MathFragment{
-			"f1": {MathML: `<math><mtext>` + strings.Repeat("word ", 300000) + `</mtext></math>`, IDPrefix: "f1-"},
-			"f2": {MathML: `<math><mtext>` + strings.Repeat("word ", 300000) + `</mtext></math>`, IDPrefix: "f2-"},
-		}, 40},
-	} {
-		d, err := parseWith(c.page, c.frags, Limits{Bytes: 16 << 20, Nodes: 200000})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = d.TTYLayout(context.Background(), c.width)
+		// Host cells alone are past the 4 MiB table output: plain.
+		{"host-heavy table", `<table><tr>` + hostCols + `<td>` + ph("goal") + `</td></tr></table>`, set(named("goal"), "goal", mtext(200000)), 200, ""},
+		{"fragment beside a 3.1 MB host column", `<table><tr><td>` + words("aaaa ", 620000) + `</td><td>` + ph("goal") + `</td></tr></table>`, set(named("goal"), "goal", mtext(450000)), 80, ""},
+		// 2.6 MB of host text renders alone, 1.8 MB of formula alone too;
+		// together they pass the limit: the formula made the difference.
+		{"host text and a large formula", `<p>` + words("host ", 520000) + `</p><p>` + ph("goal") + `</p>`, set(named("goal"), "goal", mtext(900000)), 80, "goal"},
+		// Markers are the fragments' alone: the largest is named, the first
+		// of equals. Of five equal formulas, f3, f4 and f5 have two-digit
+		// root ids, so their markers are a byte longer than f1's and f2's:
+		// f3 is the first of the equal largest.
+		{"five list fragments", fivePage, fiveFrags, 4, "f3"},
+		{"five equal list fragments", tiePage, tieFrags, 4, "f3"},
+		// 200,000 lines of styled host text are 200,000 style spans, past
+		// the 100,000 span limit without the formula: plain.
+		{"host style lines past the span limit", `<p style="color:#c00">` + words("aaaa ", 100000) + ph("goal") + words("aaaa ", 100000) + `</p>`, set(named("goal"), "goal", mtext(200)), 6, ""},
+		// 50,000 host style lines are under it; the formula's 60,000 lines
+		// take the page past it: the formula is named.
+		{"host style lines under the span limit", `<p style="color:#c00">` + words("aaaa ", 50000) + ph("goal") + `</p>`, set(named("goal"), "goal", mtext(180000)), 6, "goal"},
+		// A table line of two fragments' text: the larger is named.
+		{"two fragments in a table line", `<table><tr><td>` + ph("f1") + `</td><td>` + ph("f2") + `</td></tr></table>`,
+			set(set(named("f1", "f2"), "f1", `<math><mtext>`+words("word ", 300000)+`</mtext></math>`), "f2", `<math><mtext>`+words("word ", 250000)+`</mtext></math>`), 40, "f1"},
+	}
+	for _, c := range cases {
+		err := checkTTYLimitBlame(t, c.name, c.page, c.frags, c.width)
 		var fe *FragmentError
-		if !errors.Is(err, ErrLimit) || errors.As(err, &fe) {
+		switch {
+		case err == nil:
+			t.Errorf("%s: no limit error", c.name)
+		case c.want == "" && errors.As(err, &fe):
 			t.Errorf("%s: %v, want a plain ErrLimit", c.name, err)
+		case c.want != "" && (!errors.As(err, &fe) || fe.Name != c.want):
+			t.Errorf("%s: %v, want a FragmentError for %s", c.name, err, c.want)
 		}
+	}
+}
+
+// Generated pages that fail with a TTY limit, each blamed counterfactually:
+// host text of several sizes beside formulas of several sizes, in a
+// paragraph, a list and a table.
+func TestFragmentTTYLimitBlamePropertyOnGeneratedPages(t *testing.T) {
+	ph := func(name string) string { return `<nthtml-fragment name="` + name + `"></nthtml-fragment>` }
+	frag := func(n int) MathFragment {
+		return MathFragment{MathML: `<math><mtext>` + strings.Repeat("ab ", n) + `</mtext></math>`}
+	}
+	failed := 0
+	for _, hostWords := range []int{0, 300000, 900000} {
+		for _, fragWords := range []int{150000, 600000} {
+			host := strings.Repeat("host ", hostWords)
+			for _, tpl := range []struct {
+				name, page string
+				width      int
+			}{
+				{"paragraph", `<p style="color:#c00">` + host + ph("g1") + `</p><p>` + ph("g2") + `</p>`, 40},
+				{"list", `<ul><li><b>` + host + `</b></li><li>` + ph("g1") + `</li><li>` + ph("g2") + `</li></ul>`, 12},
+				{"table", `<table><tr><td>` + host + `</td><td>` + ph("g1") + `</td><td>` + ph("g2") + `</td></tr></table>`, 60},
+			} {
+				g1, g2 := frag(fragWords), frag(fragWords/3)
+				g1.IDPrefix, g2.IDPrefix = "g1-", "g2-"
+				label := fmt.Sprintf("%s, %d host words, formulas of %d and %d words", tpl.name, hostWords, fragWords, fragWords/3)
+				if checkTTYLimitBlame(t, label, tpl.page, map[string]MathFragment{"g1": g1, "g2": g2}, tpl.width) != nil {
+					failed++
+				}
+			}
+		}
+	}
+	t.Logf("%d of 18 pages failed with a TTY limit", failed)
+	if failed < 6 {
+		t.Errorf("only %d generated pages failed with a TTY limit", failed)
+	}
+}
+
+// A budget blames the fragment that took the most of it, the first met of
+// equals, unless the host's own content has reached the limit; composition
+// on a line goes to the host when the line holds host text, else to the
+// fragment with the most text on it.
+func TestTTYBudgetBlame(t *testing.T) {
+	line := func(id int, text string) string { return fragOpenMarker(id) + text + fragEndMarker(id) }
+	var b ttyBudget
+	b.add("│ " + line(7, "aaaa") + " │\n") // borders only: the line is 7's
+	b.add("│ " + line(9, "bbbb") + " │\n") // 9's, as much as 7
+	b.add("host " + line(9, "cc") + "\n")  // host text: the rest is the host's
+	if got := b.blame(100, 0, 0); got != 9 {
+		t.Errorf("blame = %d, want 9 (most bytes)", got)
+	}
+	var tie ttyBudget
+	tie.add(line(7, "aaaa") + "\n" + line(9, "bbbb") + "\n")
+	if got := tie.blame(100, 0, 0); got != 7 {
+		t.Errorf("blame of equals = %d, want 7 (first met)", got)
+	}
+	if got := tie.blame(100, 9, 1); got != 9 {
+		t.Errorf("blame with a pending byte of 9 = %d, want 9", got)
+	}
+	var host ttyBudget
+	host.add("host text " + line(7, "aaaaaaaaaaaaaaaaaaaa") + "\n")
+	if got := host.blame(10, 0, 0); got != 0 {
+		t.Errorf("blame with host bytes at the limit = %d, want none", got)
 	}
 }

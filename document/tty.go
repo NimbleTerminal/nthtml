@@ -52,7 +52,7 @@ func (f *ttyFlow) append(s string) error {
 	}
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") && !frag {
 		if f.bytes+n > maxTTYBytes {
-			return f.budget.limit("TTY output")
+			return f.budget.limit("TTY output", maxTTYBytes)
 		}
 		if len(f.parts) > 0 && !strings.Contains(s, "nthtml-anchor=") {
 			f.parts[len(f.parts)-1] += s
@@ -70,8 +70,9 @@ func (f *ttyFlow) append(s string) error {
 	if len(f.parts) > 0 {
 		overhead = 2
 	}
+	f.budget.addHost(overhead)
 	if f.bytes+n+overhead > maxTTYBytes {
-		return f.budget.limit("TTY output")
+		return f.budget.limit("TTY output", maxTTYBytes)
 	}
 	f.parts = append(f.parts, s)
 	f.bytes += n + overhead
@@ -184,6 +185,13 @@ func (d *Document) TTY(ctx context.Context, width int) (string, error) {
 	return result.Text, nil
 }
 func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (string, error) {
+	return d.ttyText(ctx, width, styles, false)
+}
+
+// ttyText is tty; with noFragments every placeholder is laid out as the
+// one-letter formula x instead of its fragment, to tell whether the page
+// fails a TTY limit without its fragments (blameLimit).
+func (d *Document) ttyText(ctx context.Context, width int, styles *ttyStyles, noFragments bool) (string, error) {
 	if d == nil || d.root == nil {
 		return "", nil
 	}
@@ -248,6 +256,10 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 		}
 		if n.fragmentHost {
 			if hostOnly {
+				return nil
+			}
+			if noFragments {
+				b.WriteString(marker + "x" + endMarker)
 				return nil
 			}
 			// A placeholder is transparent in the terminal: no cells, lines or
@@ -390,8 +402,9 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 				itemText := strings.Join(formatted, "\n")
 				m := ttyMarkerBytes(itemText)
 				listBudget.add(itemText)
+				listBudget.addHost(1)
 				if listBytes+len(itemText)-m+1 > maxTTYBytes {
-					return listBudget.limit("TTY list output")
+					return listBudget.limit("TTY list output", maxTTYBytes)
 				}
 				listBytes += len(itemText) - m + 1
 				if listMarkers += m; listMarkers > maxTTYMarkerBytes {
@@ -490,33 +503,45 @@ func (d *Document) tty(ctx context.Context, width int, styles *ttyStyles) (strin
 		return nil
 	}
 	if err := walk(d.root, style{size: 16, line: 22}, f, false); err != nil {
-		return "", fragLimit(err, fragNames)
+		return "", d.blameLimit(ctx, width, err, fragNames, noFragments)
 	}
 	if err := f.flush(); err != nil {
-		return "", fragLimit(err, fragNames)
+		return "", d.blameLimit(ctx, width, err, fragNames, noFragments)
 	}
 	if styles.err != nil {
 		return "", styles.err
 	}
 	lines, err := linkedLines(f.joined())
 	if err != nil {
-		return "", fragLimit(err, fragNames)
+		return "", d.blameLimit(ctx, width, err, fragNames, noFragments)
 	}
 	return strings.Join(lines, "\n"), ctx.Err()
 }
 
-// fragLimit turns a ttyLimitError into the limit error TTY layout returns: a
-// FragmentError naming the fragment whose text tripped it, from names (root
-// node id to fragment name), or a plain limit error.
-func fragLimit(err error, names map[int]string) error {
+// blameLimit turns a ttyLimitError into the limit error TTY layout returns.
+// It names the fragment the budget blamed (root node id to fragment name in
+// names) only when the page would not have failed without its fragments:
+// when the budget's host content alone has reached the limit the budget
+// blames none, and otherwise the page is laid out again with every fragment
+// replaced by a one-letter formula, and a limit it trips then makes the
+// error plain.
+func (d *Document) blameLimit(ctx context.Context, width int, err error, names map[int]string, noFragments bool) error {
 	var le *ttyLimitError
 	if !errors.As(err, &le) {
 		return err
 	}
-	if name := names[le.root]; name != "" {
-		return &FragmentError{Name: name, Err: limitError(le.what)}
+	name := names[le.root]
+	if name == "" || noFragments || d.ttyFailsWithoutFragments(ctx, width) {
+		return limitError(le.what)
 	}
-	return limitError(le.what)
+	return &FragmentError{Name: name, Err: limitError(le.what)}
+}
+
+// ttyFailsWithoutFragments reports whether TTY layout of d at width fails a
+// limit with every placeholder laid out as the one-letter formula x.
+func (d *Document) ttyFailsWithoutFragments(ctx context.Context, width int) bool {
+	_, err := d.ttyLayout(ctx, width, true)
+	return errors.Is(err, ErrLimit)
 }
 func normalizeTTY(text string) string {
 	var lines []string

@@ -473,13 +473,12 @@ type ttyInlineMathWriter struct {
 	wrapWS string
 	nodes  int
 	// outer is the builder the formula is written into, which may hold
-	// host text before it, and start and startMarkers what it held then.
-	outer               *ttyBuilder
-	start, startMarkers int
+	// host and other fragments' text before it.
+	outer *ttyBuilder
 }
 
 func (d *Document) writeInlineMathTTY(ctx context.Context, n *node, s style, wrapWS string, b *ttyBuilder) error {
-	w := &ttyInlineMathWriter{ctx: ctx, d: d, root: n, b: b, wrapWS: wrapWS, outer: b, start: b.counted(), startMarkers: b.markers}
+	w := &ttyInlineMathWriter{ctx: ctx, d: d, root: n, b: b, wrapWS: wrapWS, outer: b}
 	return w.walk(n, s, s, 0, "")
 }
 
@@ -500,13 +499,14 @@ func (w *ttyInlineMathWriter) capture(fn func() error) ([]ttyRun, string, bool, 
 func (w *ttyInlineMathWriter) appendRuns(runs []ttyRun) error {
 	for _, r := range runs {
 		if w.b.counted()+len(r.text) > maxTTYBytes {
-			return w.limit("TTY math output", w.b.counted()+len(r.text), w.start)
+			return w.limit("TTY math output", len(r.text))
 		}
 		m := ttyMarkerBytes(r.text)
 		if w.b.markers+m > maxTTYMarkerBytes {
-			return w.limit("TTY output", w.b.markers+m, w.startMarkers)
+			return w.b.budget.markerLimit()
 		}
 		w.b.markers += m
+		w.b.budget.add(r.text)
 		w.b.runs = append(w.b.runs, r)
 		w.b.special = w.b.special || r.policy.whiteSpace != "" || r.policy.overflowWrap != ""
 		w.b.Builder.WriteString(r.text)
@@ -523,17 +523,23 @@ func fragmentLimit(n *node, what string) error {
 	return limitError(what)
 }
 
-// limit is the error for TTY limit what tripping while writing w's formula,
-// with total taken in the builder, of which before was there when the formula
-// began (when it is the outer builder; a captured one holds the formula's
-// alone): a fragment's formula is named when it took more than half.
-func (w *ttyInlineMathWriter) limit(what string, total, before int) error {
-	own := total
-	if w.b == w.outer {
-		own -= before
+// limit is the error for TTY limit what tripping as pending more bytes of
+// w's formula are written: blamed by the builder's budget, the pending bytes
+// counted for the formula's fragment (or the host). A captured builder holds
+// the formula's text alone.
+func (w *ttyInlineMathWriter) limit(what string, pending int) error {
+	owner := 0
+	if w.root.fragment != "" {
+		owner = w.root.id
 	}
-	if w.root.fragment != "" && 2*own > total {
-		return &ttyLimitError{root: w.root.id, what: what}
+	if w.b != w.outer {
+		if owner != 0 {
+			return &ttyLimitError{root: owner, what: what}
+		}
+		return limitError(what)
+	}
+	if root := w.b.budget.blame(maxTTYBytes, owner, pending); root != 0 {
+		return &ttyLimitError{root: root, what: what}
 	}
 	return limitError(what)
 }
@@ -546,10 +552,10 @@ func (w *ttyInlineMathWriter) emit(text string, st style) error {
 		return nil
 	}
 	if w.b.counted()+len(text) > maxTTYBytes {
-		return w.limit("TTY math output", w.b.counted()+len(text), w.start)
+		return w.limit("TTY math output", len(text))
 	}
 	if m := ttyMarkerBytes(text); w.b.markers+m > maxTTYMarkerBytes {
-		return w.limit("TTY output", w.b.markers+m, w.startMarkers)
+		return w.b.budget.markerLimit()
 	}
 	st.whiteSpace = w.wrapWS
 	w.b.policy = st

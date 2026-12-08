@@ -627,11 +627,15 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   keeps the previous page and reports the error.
 - TTY layout's other limits (the 4 MiB output limit and its list, table and
   math counterparts, the 4 MiB bound on internal markers, and the 100,000
-  style, link and fragment spans of `TTYLayout`) fail with a `FragmentError`
-  naming a fragment, wrapping `ErrLimit`, only when that fragment's own
-  content (its text and the lines it spans: the next line's indentation, a
-  table row's padding, rules and other cells) is more than half of what the
-  limit counted; otherwise with a plain `ErrLimit`.
+  style, link and fragment spans of `TTYLayout`) fail with a plain `ErrLimit`
+  when the page would fail without its fragments (the host's own content
+  counted toward the limit has reached it, or the page laid out with every
+  fragment replaced by a one-letter formula trips a limit too), and otherwise
+  with a `FragmentError` wrapping `ErrLimit` that names the fragment owning
+  the most of what the limit counted (the first of equals). A fragment owns
+  its text and markers, and the composition of output lines holding its text
+  and no host text (their indentation, rules, padding, line breaks and style
+  reopens).
 - Fragments are not wrapped in pixel layout (inline math is one unbreakable
   box), so bound wide ones with `max-width`.
 - Only MathML is accepted: no general HTML or SVG fragments, no per-fragment
