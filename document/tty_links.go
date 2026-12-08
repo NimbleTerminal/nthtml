@@ -207,17 +207,11 @@ func (d *Document) ttyLayout(ctx context.Context, width int, noFragments bool) (
 		}
 		by[extent]++
 	}
-	// spanLimit is the error for a span limit tripping: plain when the
-	// host's own spans have reached the limit, or when the page fails a limit
-	// without its fragments; otherwise a FragmentError naming the fragment
-	// with the most spans of that kind.
+	// spanLimit is the error for a span limit tripping, blamed as every TTY
+	// limit is (blameLimit): on the fragment with the most spans of that kind
+	// unless the page fails without its fragments.
 	spanLimit := func(what string, by map[int]int, limit int) error {
-		if by[0] < limit && !noFragments {
-			if root := largestOwner(by, spanOrder); root != 0 && fragRoots[root] != "" && !d.ttyFailsWithoutFragments(ctx, clampedW) {
-				return &FragmentError{Name: fragRoots[root], Err: limitError(what)}
-			}
-		}
-		return limitError(what)
+		return d.blameLimit(ctx, clampedW, &ttyLimitError{root: largestOwner(by, spanOrder), what: what}, fragRoots, noFragments)
 	}
 	for len(raw) > 0 {
 		if e := ctx.Err(); e != nil {

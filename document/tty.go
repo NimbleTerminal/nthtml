@@ -3,6 +3,7 @@ package document
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -52,7 +53,7 @@ func (f *ttyFlow) append(s string) error {
 	}
 	if ansi.StringWidth(s) == 0 && !strings.Contains(s, "\n") && !frag {
 		if f.bytes+n > maxTTYBytes {
-			return f.budget.limit("TTY output", maxTTYBytes)
+			return f.budget.limit("TTY output")
 		}
 		if len(f.parts) > 0 && !strings.Contains(s, "nthtml-anchor=") {
 			f.parts[len(f.parts)-1] += s
@@ -72,7 +73,7 @@ func (f *ttyFlow) append(s string) error {
 	}
 	f.budget.addHost(overhead)
 	if f.bytes+n+overhead > maxTTYBytes {
-		return f.budget.limit("TTY output", maxTTYBytes)
+		return f.budget.limit("TTY output")
 	}
 	f.parts = append(f.parts, s)
 	f.bytes += n + overhead
@@ -404,7 +405,7 @@ func (d *Document) ttyText(ctx context.Context, width int, styles *ttyStyles, no
 				listBudget.add(itemText)
 				listBudget.addHost(1)
 				if listBytes+len(itemText)-m+1 > maxTTYBytes {
-					return listBudget.limit("TTY list output", maxTTYBytes)
+					return listBudget.limit("TTY list output")
 				}
 				listBytes += len(itemText) - m + 1
 				if listMarkers += m; listMarkers > maxTTYMarkerBytes {
@@ -518,23 +519,64 @@ func (d *Document) ttyText(ctx context.Context, width int, styles *ttyStyles, no
 	return strings.Join(lines, "\n"), ctx.Err()
 }
 
-// blameLimit turns a ttyLimitError into the limit error TTY layout returns.
-// It names the fragment the budget blamed (root node id to fragment name in
-// names) only when the page would not have failed without its fragments:
-// when the budget's host content alone has reached the limit the budget
-// blames none, and otherwise the page is laid out again with every fragment
-// replaced by a one-letter formula, and a limit it trips then makes the
-// error plain.
+// blameLimit turns a TTY limit error into the one TTY layout returns. When
+// the document has fragments, the page is laid out once more with every
+// placeholder as the one-letter formula x: a limit tripped there too makes
+// the error plain, as the page fails without its fragments; otherwise it is
+// a FragmentError naming the fragment the tripped budget blamed (root node id
+// to name in names), or, when that budget held no fragment's text, the
+// fragment with the most text in the document. An error a formula's own TTY
+// math limits made a FragmentError stays as it is.
 func (d *Document) blameLimit(ctx context.Context, width int, err error, names map[int]string, noFragments bool) error {
-	var le *ttyLimitError
-	if !errors.As(err, &le) {
+	var fe *FragmentError
+	if !errors.Is(err, ErrLimit) || errors.As(err, &fe) {
 		return err
 	}
-	name := names[le.root]
-	if name == "" || noFragments || d.ttyFailsWithoutFragments(ctx, width) {
-		return limitError(le.what)
+	plain := err
+	var le *ttyLimitError
+	if errors.As(err, &le) {
+		plain = limitError(le.what)
 	}
-	return &FragmentError{Name: name, Err: limitError(le.what)}
+	if noFragments {
+		return plain
+	}
+	frags := d.fragmentsByText()
+	if len(frags) == 0 || d.ttyFailsWithoutFragments(ctx, width) {
+		return plain
+	}
+	name := ""
+	if le != nil {
+		name = names[le.root]
+	}
+	if name == "" {
+		name = frags[0]
+	}
+	return &FragmentError{Name: name, Err: plain}
+}
+
+// fragmentsByText returns the names of d's fragments, those with the most
+// text first, equals in document order.
+func (d *Document) fragmentsByText() []string {
+	text := map[string]int{}
+	var names []string
+	var visit func(*node)
+	visit = func(n *node) {
+		if n.fragment != "" {
+			if _, seen := text[n.fragment]; !seen {
+				text[n.fragment] = 0
+				names = append(names, n.fragment)
+			}
+			if n.tag == "" {
+				text[n.fragment] += len(n.text)
+			}
+		}
+		for _, c := range n.children {
+			visit(c)
+		}
+	}
+	visit(d.root)
+	sort.SliceStable(names, func(i, j int) bool { return text[names[i]] > text[names[j]] })
+	return names
 }
 
 // ttyFailsWithoutFragments reports whether TTY layout of d at width fails a

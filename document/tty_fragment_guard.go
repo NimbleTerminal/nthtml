@@ -178,24 +178,15 @@ func (b *ttyBudget) endLine() {
 	}
 }
 
-// blame returns whom a limit of limit bytes tripping blames, the current
-// line counted as it stands and pending more bytes counted for owner (a
-// fragment root id, 0 for the host): 0 when the host's own bytes have reached
-// the limit, as they would without any fragment, else the fragment owning
-// the most (the first met of equals).
-func (b *ttyBudget) blame(limit, owner, pending int) int {
-	host := b.host
+// blame returns the fragment a limit tripping would name, if the page does
+// not fail without its fragments (blameLimit decides that): the one owning
+// the most of the budget (the first met of equals), the current line counted
+// as it stands and pending more bytes counted for owner (a fragment root id,
+// 0 for the host); 0 when no fragment owns any.
+func (b *ttyBudget) blame(owner, pending int) int {
 	line := b.lineOwner()
-	if line == 0 {
-		host += b.lineRest
-	}
-	if owner == 0 {
-		host += pending
-	} else {
+	if owner != 0 {
 		b.meet(owner)
-	}
-	if host >= limit {
-		return 0
 	}
 	best, bestN := 0, 0
 	for _, id := range b.order {
@@ -213,14 +204,11 @@ func (b *ttyBudget) blame(limit, owner, pending int) int {
 	return best
 }
 
-// limit is the error for limit what tripping at limit bytes: plain when the
-// host's own bytes have reached the limit; otherwise a ttyLimitError naming
-// the fragment owning the most (blame).
-func (b *ttyBudget) limit(what string, limit int) error {
-	if root := b.blame(limit, 0, 0); root != 0 {
-		return &ttyLimitError{root: root, what: what}
-	}
-	return limitError(what)
+// limit is the error for limit what tripping: a ttyLimitError carrying the
+// fragment it would name (blame), which blameLimit names only when the page
+// does not fail without its fragments.
+func (b *ttyBudget) limit(what string) error {
+	return &ttyLimitError{root: b.blame(0, 0), what: what}
 }
 
 // markerLimit is the error for the budget's extent markers passing

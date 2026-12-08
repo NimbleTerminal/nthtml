@@ -215,9 +215,9 @@
   limit it is: list output (a 300,000-word formula in a styled link in a
   4-column list item), table output, style, link and fragment spans, math
   output, the marker bound and the output limit itself. They had become, or
-  had always been, a plain `ErrLimit`. When the host's own content has
-  reached the limit, or the page laid out with every fragment replaced by a
-  one-letter formula trips a limit too, the error stays plain.
+  had always been, a plain `ErrLimit`. When the page laid out with every
+  fragment replaced by a one-letter formula trips a limit too, the error
+  stays plain.
 - Source focus follows a resize or reflow: the ring or TTY highlight is taken
   from the new layout, and focus on an element the new layout no longer
   places is dropped. A Typeset reflow left the ring at the old bounds while a

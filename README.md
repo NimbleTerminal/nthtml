@@ -627,12 +627,13 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   keeps the previous page and reports the error.
 - TTY layout's other limits (the 4 MiB output limit and its list, table and
   math counterparts, the 4 MiB bound on internal markers, and the 100,000
-  style, link and fragment spans of `TTYLayout`) fail with a plain `ErrLimit`
-  when the page would fail without its fragments (the host's own content
-  counted toward the limit has reached it, or the page laid out with every
-  fragment replaced by a one-letter formula trips a limit too), and otherwise
-  with a `FragmentError` wrapping `ErrLimit` that names the fragment owning
-  the most of what the limit counted (the first of equals). A fragment owns
+  style, link and fragment spans of `TTYLayout`) are blamed by what the page
+  does without its fragments: when a document with fragments trips one, TTY
+  layout lays the page out once more with every placeholder as the
+  one-letter formula `x`, and if that trips a limit too the error is a plain
+  `ErrLimit`; otherwise it is a `FragmentError` wrapping `ErrLimit` that
+  names the fragment owning the most of what the limit counted (the first of
+  equals), or the fragment with the most text when that limit counted none. A fragment owns
   its text and markers, and the composition of output lines holding its text
   and no host text (their indentation, rules, padding, line breaks and style
   reopens).

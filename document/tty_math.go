@@ -533,15 +533,9 @@ func (w *ttyInlineMathWriter) limit(what string, pending int) error {
 		owner = w.root.id
 	}
 	if w.b != w.outer {
-		if owner != 0 {
-			return &ttyLimitError{root: owner, what: what}
-		}
-		return limitError(what)
+		return &ttyLimitError{root: owner, what: what}
 	}
-	if root := w.b.budget.blame(maxTTYBytes, owner, pending); root != 0 {
-		return &ttyLimitError{root: root, what: what}
-	}
-	return limitError(what)
+	return &ttyLimitError{root: w.b.budget.blame(owner, pending), what: what}
 }
 
 func (w *ttyInlineMathWriter) emit(text string, st style) error {

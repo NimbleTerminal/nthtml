@@ -303,29 +303,54 @@ func TestFragmentTTYLimitBlamePropertyOnGeneratedPages(t *testing.T) {
 }
 
 // A budget blames the fragment that took the most of it, the first met of
-// equals, unless the host's own content has reached the limit; composition
-// on a line goes to the host when the line holds host text, else to the
-// fragment with the most text on it.
+// equals, however much the host's own content took (whether the page fails
+// without its fragments is for blameLimit); composition on a line goes to
+// the host when the line holds host text, else to the fragment with the most
+// text on it.
 func TestTTYBudgetBlame(t *testing.T) {
 	line := func(id int, text string) string { return fragOpenMarker(id) + text + fragEndMarker(id) }
 	var b ttyBudget
 	b.add("│ " + line(7, "aaaa") + " │\n") // borders only: the line is 7's
 	b.add("│ " + line(9, "bbbb") + " │\n") // 9's, as much as 7
 	b.add("host " + line(9, "cc") + "\n")  // host text: the rest is the host's
-	if got := b.blame(100, 0, 0); got != 9 {
+	if got := b.blame(0, 0); got != 9 {
 		t.Errorf("blame = %d, want 9 (most bytes)", got)
 	}
 	var tie ttyBudget
 	tie.add(line(7, "aaaa") + "\n" + line(9, "bbbb") + "\n")
-	if got := tie.blame(100, 0, 0); got != 7 {
+	if got := tie.blame(0, 0); got != 7 {
 		t.Errorf("blame of equals = %d, want 7 (first met)", got)
 	}
-	if got := tie.blame(100, 9, 1); got != 9 {
+	if got := tie.blame(9, 1); got != 9 {
 		t.Errorf("blame with a pending byte of 9 = %d, want 9", got)
 	}
 	var host ttyBudget
-	host.add("host text " + line(7, "aaaaaaaaaaaaaaaaaaaa") + "\n")
-	if got := host.blame(10, 0, 0); got != 0 {
-		t.Errorf("blame with host bytes at the limit = %d, want none", got)
+	host.add("host text " + strings.Repeat("h", 1000) + line(7, "a") + "\n")
+	if got := host.blame(0, 0); got != 7 {
+		t.Errorf("blame beside much host text = %d, want 7", got)
+	}
+}
+
+// A fragment that only changes how host content is laid out (a wide formula
+// that narrows the host column beside it, so the host text takes more lines)
+// is blamed when the page renders with it replaced, however much of the
+// limit the host's own content took: the host's count never settles it alone.
+func TestFragmentTTYLimitBlameWhenAFormulaReshapesHostContent(t *testing.T) {
+	wide := goalFragments(`<math><mtext>` + strings.Repeat("A", 60) + `</mtext></math>`)
+	for _, c := range []struct {
+		name, page string
+		width      int
+	}{
+		{"table output, 360,000 host words", `<p>` + strings.Repeat("word ", 360000) + `</p><table><tr><td>` + ttyPlaceholder + `</td><td>` + strings.Repeat("word ", 150000) + `</td></tr></table>`, 80},
+		{"table output, 380,000 host words", `<p>` + strings.Repeat("word ", 380000) + `</p><table><tr><td>` + ttyPlaceholder + `</td><td>` + strings.Repeat("word ", 150000) + `</td></tr></table>`, 80},
+	} {
+		if err := ttyLimitLayout(t, c.page, ttyWithout(wide), c.width); err != nil {
+			t.Fatalf("%s: precondition: with the formula replaced the page fails: %v", c.name, err)
+		}
+		err := checkTTYLimitBlame(t, c.name, c.page, wide, c.width)
+		var fe *FragmentError
+		if !errors.As(err, &fe) || fe.Name != "goal" || !errors.Is(err, ErrLimit) {
+			t.Errorf("%s: %v, want a FragmentError for goal wrapping ErrLimit", c.name, err)
+		}
 	}
 }

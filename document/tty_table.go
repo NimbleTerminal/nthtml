@@ -35,7 +35,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 		n := len(s) - m
 		outBudget.add(s)
 		if counted+n > maxTTYBytes {
-			return outBudget.limit("TTY table output", maxTTYBytes)
+			return outBudget.limit("TTY table output")
 		}
 		if markers+m > maxTTYMarkerBytes {
 			return outBudget.markerLimit()
@@ -101,7 +101,7 @@ func (d *Document) ttyTable(ctx context.Context, n *node, parent style, width in
 			m := ttyMarkerBytes(text)
 			textBudget.add(text)
 			if textBytes+len(text)-m > maxTTYBytes {
-				return "", textBudget.limit("TTY table text", maxTTYBytes)
+				return "", textBudget.limit("TTY table text")
 			}
 			textBytes += len(text) - m
 			if textMarkers += m; textMarkers > maxTTYMarkerBytes {
