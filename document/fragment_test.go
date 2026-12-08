@@ -148,7 +148,7 @@ func TestFragmentRootRules(t *testing.T) {
 }
 
 func TestFragmentIDRules(t *testing.T) {
-	for _, id := range []string{"a b", "", "é", strings.Repeat("a", 129)} {
+	for _, id := range []string{"a b", "", "é", strings.Repeat("a", 257)} {
 		_, err := frag(t, `<math><mi id="`+id+`">x</mi></math>`)
 		mustFragError(t, err)
 	}
@@ -159,8 +159,8 @@ func TestFragmentIDRules(t *testing.T) {
 	if got := root.children[0].attrs["id"]; got != "p-a.b:c_d-1" {
 		t.Fatalf("id = %q", got)
 	}
-	if _, err := frag(t, `<math><mi id="`+strings.Repeat("a", 128)+`">x</mi></math>`); err != nil {
-		t.Fatalf("128-char id: %v", err)
+	if _, err := frag(t, `<math><mi id="`+strings.Repeat("a", 256)+`">x</mi></math>`); err != nil {
+		t.Fatalf("256-char id: %v", err)
 	}
 	for _, prefix := range []string{"", "1x", "a b", strings.Repeat("a", 65)} {
 		_, err := parseMathFragment(context.Background(), "f", MathFragment{MathML: `<math><mi id="a">x</mi></math>`, IDPrefix: prefix}, &parseBudget{}, 0)

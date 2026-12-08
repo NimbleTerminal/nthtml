@@ -52,7 +52,7 @@ type parseBudget struct {
 }
 
 const (
-	fragmentMaxID     = 128
+	fragmentMaxID     = 256
 	fragmentMaxPrefix = 64
 )
 

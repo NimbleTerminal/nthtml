@@ -310,7 +310,7 @@ The rules, all enforced by `ParseWith`:
   its own text but not text outside itself. No text is refused for how it would
   combine with text beside it: a combining mark first in a token, as in
   `<mo>&#x302;</mo>` or LaTeX converters' accents, is valid.
-- **IDs.** A local `id` must match `[A-Za-z0-9_.:-]{1,128}` and becomes
+- **IDs.** A local `id` must match `[A-Za-z0-9_.:-]{1,256}` and becomes
   `IDPrefix + id`; any other value is an error, because dropping it would make
   the host's highlight and hover on that sub-expression fail with no signal.
 - **Prefixes.** `IDPrefix` matches `[A-Za-z][A-Za-z0-9_-]{0,63}`. No prefix may

@@ -226,7 +226,7 @@ type FragmentError struct {
   none of the dropped ones changes which formula is shown.
 - **Display.** `MathFragment.Display` of `"inline"` or `"block"` replaces the
   root's `display` attribute; `""` keeps it. Any other value is an error.
-- **IDs.** A local `id` matching `[A-Za-z0-9_.:-]{1,128}` becomes
+- **IDs.** A local `id` matching `[A-Za-z0-9_.:-]{1,256}` becomes
   `IDPrefix + id` (plain concatenation; the host puts any separator in the
   prefix). Any other `id` value is an error: dropping it would make the
   host's highlight and hover on that sub-expression fail without a signal.
