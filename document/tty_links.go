@@ -196,22 +196,14 @@ func (d *Document) ttyLayout(ctx context.Context, width int, noFragments bool) (
 		}
 		return cols[min(i, len(cols)-1)]
 	}
-	// fragSpansBy, stylesBy and linksBy count each kind of span by owner:
-	// the root id of the fragment extent its text is in, 0 for host text;
-	// spanOrder holds the fragments in the order first met.
-	fragSpansBy, stylesBy, linksBy := map[int]int{}, map[int]int{}, map[int]int{}
-	var spanOrder []int
-	countSpan := func(by map[int]int) {
-		if extent != 0 && fragSpansBy[extent]+stylesBy[extent]+linksBy[extent] == 0 && !slices.Contains(spanOrder, extent) {
-			spanOrder = append(spanOrder, extent)
-		}
-		by[extent]++
-	}
+	// fragText counts the text each fragment wrote, to rank them when a
+	// span limit trips.
+	var fragText ttyBudget
 	// spanLimit is the error for a span limit tripping, blamed as every TTY
-	// limit is (blameLimit): on the fragment with the most spans of that kind
-	// unless the page fails without its fragments.
-	spanLimit := func(what string, by map[int]int, limit int) error {
-		return d.blameLimit(ctx, clampedW, &ttyLimitError{root: largestOwner(by, spanOrder), what: what}, fragRoots, noFragments)
+	// limit is (blameLimit): on the fragment with the most text unless the
+	// page fails without its fragments.
+	spanLimit := func(what string) error {
+		return d.blameLimit(ctx, clampedW, fragText.limit(what), fragRoots, noFragments)
 	}
 	for len(raw) > 0 {
 		if e := ctx.Err(); e != nil {
@@ -362,6 +354,9 @@ func (d *Document) ttyLayout(ctx context.Context, width int, noFragments bool) (
 				}
 			}
 		}
+		if extent != 0 {
+			fragText.add(fragOpenMarker(extent) + chunk)
+		}
 		start := text.Len()
 		if extent != 0 && strings.ContainsRune(chunk, ttyPad) {
 			// A pad is written as the ordinary space it stands for.
@@ -385,9 +380,8 @@ func (d *Document) ttyLayout(ctx context.Context, width int, noFragments bool) (
 				prev.cells.Max.X = cells.Max.X
 			} else {
 				if len(result.fragSpans) >= 100000 {
-					return nil, spanLimit("TTY fragment spans", fragSpansBy, 100000)
+					return nil, spanLimit("TTY fragment spans")
 				}
-				countSpan(fragSpansBy)
 				var ids []string
 				for _, name := range active[:inner+1] {
 					if fragIDs[name] {
@@ -405,23 +399,21 @@ func (d *Document) ttyLayout(ctx context.Context, width int, noFragments bool) (
 				result.Styles[last].Bounds.Max.X = span.Bounds.Max.X
 			} else {
 				if len(result.Styles) >= 100000 {
-					return nil, spanLimit("TTY style spans", stylesBy, 100000)
+					return nil, spanLimit("TTY style spans")
 				}
-				countSpan(stylesBy)
 				result.Styles = append(result.Styles, span)
 			}
 		}
 		if i, ok := byID[current]; ok && w > 0 {
 			b := image.Rect(x, y, x+w, y+1)
 			if len(result.Spans) >= 100000 {
-				return nil, spanLimit("TTY link spans", linksBy, 100000)
+				return nil, spanLimit("TTY link spans")
 			}
 			last := len(result.Spans) - 1
 			if last >= 0 && result.Spans[last].End == start && result.Spans[last].LinkID == current && result.Spans[last].Bounds.Min.Y == y {
 				result.Spans[last].End = text.Len()
 				result.Spans[last].Bounds.Max.X = b.Max.X
 			} else {
-				countSpan(linksBy)
 				result.Spans = append(result.Spans, TextSpan{start, text.Len(), current, b})
 			}
 			appendLinkRegion(&links[i], b)
@@ -486,19 +478,10 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 	var open []int // open anchors of paused, outermost first
 	frag := 0      // root id of the fragment extent open, 0 for none
 	markers := 0   // bytes of fragment extent markers written
-	markersBy := map[int]int{}
-	var markerOrder []int // fragments in the order first met
+	input := text  // ranks the fragments by their text when the marker bound trips
 	for len(text) > 0 {
 		if id, opens, ok := fragMarker(text); ok {
 			stop := strings.IndexByte(text, '\x07')
-			if opens {
-				if _, seen := markersBy[id]; !seen {
-					markerOrder = append(markerOrder, id)
-				}
-				markersBy[id] += stop + 1
-			} else if frag != 0 {
-				markersBy[frag] += stop + 1
-			}
 			frag = id
 			if !opens {
 				frag = 0
@@ -559,11 +542,9 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 		if text[0] == '\n' {
 			if frag != 0 {
 				line.WriteString(fragEndPrefix)
-				k := len(fragEndPrefix) + len(fragOpenMarker(frag))
-				markers += k
-				markersBy[frag] += k
+				markers += len(fragEndPrefix) + len(fragOpenMarker(frag))
 				if markers > maxTTYMarkerBytes {
-					return nil, &ttyLimitError{root: largestOwner(markersBy, markerOrder), what: "TTY output"}
+					return nil, textLimit(input)
 				}
 			}
 			for i := len(open) - 1; i >= 0; i-- {
@@ -602,7 +583,6 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 	if frag != 0 {
 		line.WriteString(fragEndPrefix)
 		markers += len(fragEndPrefix)
-		markersBy[frag] += len(fragEndPrefix)
 	}
 	if active != "" {
 		line.WriteString(linkEnd)
@@ -611,7 +591,7 @@ func boxLines(text string, paused map[int]bool) ([]string, error) {
 		line.WriteString(ttyStyleEnd)
 	}
 	if markers > maxTTYMarkerBytes {
-		return nil, &ttyLimitError{root: largestOwner(markersBy, markerOrder), what: "TTY output"}
+		return nil, textLimit(input)
 	}
 	lines = append(lines, line.String())
 	return lines, nil

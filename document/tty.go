@@ -71,7 +71,6 @@ func (f *ttyFlow) append(s string) error {
 	if len(f.parts) > 0 {
 		overhead = 2
 	}
-	f.budget.addHost(overhead)
 	if f.bytes+n+overhead > maxTTYBytes {
 		return f.budget.limit("TTY output")
 	}
@@ -403,7 +402,6 @@ func (d *Document) ttyText(ctx context.Context, width int, styles *ttyStyles, no
 				itemText := strings.Join(formatted, "\n")
 				m := ttyMarkerBytes(itemText)
 				listBudget.add(itemText)
-				listBudget.addHost(1)
 				if listBytes+len(itemText)-m+1 > maxTTYBytes {
 					return listBudget.limit("TTY list output")
 				}

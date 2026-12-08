@@ -632,11 +632,10 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   layout lays the page out once more with every placeholder as the
   one-letter formula `x`, and if that trips a limit too the error is a plain
   `ErrLimit`; otherwise it is a `FragmentError` wrapping `ErrLimit` that
-  names the fragment owning the most of what the limit counted (the first of
-  equals), or the fragment with the most text when that limit counted none. A fragment owns
-  its text and markers, and the composition of output lines holding its text
-  and no host text (their indentation, rules, padding, line breaks and style
-  reopens).
+  names the fragment with the most text of its own in what the limit counted
+  (its escape sequences, markers and separators left out; the first in
+  document order of equals), or the fragment with the most text in the
+  document when that limit counted none of a fragment's text.
 - Fragments are not wrapped in pixel layout (inline math is one unbreakable
   box), so bound wide ones with `max-width`.
 - Only MathML is accepted: no general HTML or SVG fragments, no per-fragment

@@ -238,12 +238,11 @@ func TestFragmentTTYLimitBlameIsCounterfactual(t *testing.T) {
 		// 2.6 MB of host text renders alone, 1.8 MB of formula alone too;
 		// together they pass the limit: the formula made the difference.
 		{"host text and a large formula", `<p>` + words("host ", 520000) + `</p><p>` + ph("goal") + `</p>`, set(named("goal"), "goal", mtext(900000)), 80, "goal"},
-		// Markers are the fragments' alone: the largest is named, the first
-		// of equals. Of five equal formulas, f3, f4 and f5 have two-digit
-		// root ids, so their markers are a byte longer than f1's and f2's:
-		// f3 is the first of the equal largest.
+		// The marker bound: the fragment with the most text is named, the
+		// first of equals in document order (not the one whose longer root
+		// id makes its markers longer).
 		{"five list fragments", fivePage, fiveFrags, 4, "f3"},
-		{"five equal list fragments", tiePage, tieFrags, 4, "f3"},
+		{"five equal list fragments", tiePage, tieFrags, 4, "f1"},
 		// 200,000 lines of styled host text are 200,000 style spans, past
 		// the 100,000 span limit without the formula: plain.
 		{"host style lines past the span limit", `<p style="color:#c00">` + words("aaaa ", 100000) + ph("goal") + words("aaaa ", 100000) + `</p>`, set(named("goal"), "goal", mtext(200)), 6, ""},
@@ -303,19 +302,18 @@ func TestFragmentTTYLimitBlamePropertyOnGeneratedPages(t *testing.T) {
 	}
 }
 
-// A budget blames the fragment that took the most of it, the first met of
-// equals, however much the host's own content took (whether the page fails
-// without its fragments is for blameLimit); composition on a line goes to
-// the host when the line holds host text, else to the fragment with the most
-// text on it.
+// A budget blames the fragment with the most text of its own in it (escape
+// sequences, markers, pads and the composition around its lines left out),
+// the first met of equals, however much the host's own content took
+// (whether the page fails without its fragments is for blameLimit).
 func TestTTYBudgetBlame(t *testing.T) {
 	line := func(id int, text string) string { return fragOpenMarker(id) + text + fragEndMarker(id) }
 	var b ttyBudget
-	b.add("│ " + line(7, "aaaa") + " │\n") // borders only: the line is 7's
-	b.add("│ " + line(9, "bbbb") + " │\n") // 9's, as much as 7
-	b.add("host " + line(9, "cc") + "\n")  // host text: the rest is the host's
+	b.add("│ " + line(7, "aaaa\x1b]1337;nthtml-style=3\x07\u00a0") + " │\n") // 4 bytes of text: the style and the pad are not 7's text
+	b.add("│ " + line(9, "bbbb") + " │\n")
+	b.add("host " + line(9, "cc") + "\n") // 9 has 6
 	if got := b.blame(0, 0); got != 9 {
-		t.Errorf("blame = %d, want 9 (most bytes)", got)
+		t.Errorf("blame = %d, want 9 (most text)", got)
 	}
 	var tie ttyBudget
 	tie.add(line(7, "aaaa") + "\n" + line(9, "bbbb") + "\n")
@@ -395,5 +393,25 @@ func TestFragmentTTYLimitBlameKeepsACancellationInTheRelayout(t *testing.T) {
 	var fe *FragmentError
 	if errors.As(err, &fe) || err != context.DeadlineExceeded {
 		t.Errorf("a deadline in the re-layout gave %v, want context.DeadlineExceeded", err)
+	}
+}
+
+// The fragment named is the one with the most text of its own in the limit
+// that tripped, not the most marker or escape bytes: of equal formulas the
+// first in document order is named, however many host elements before them
+// lengthen their node ids.
+func TestFragmentTTYLimitBlameRanksByText(t *testing.T) {
+	for _, hostParas := range []int{0, 3, 40} {
+		page, frags := strings.Repeat("<p>h</p>", hostParas)+`<ul>`, map[string]MathFragment{}
+		for i := 0; i < 5; i++ {
+			name := fmt.Sprintf("f%d", i)
+			page += `<li><nthtml-fragment name="` + name + `"></nthtml-fragment></li>`
+			frags[name] = MathFragment{MathML: `<math><mtext>` + strings.Repeat("a ", 90000) + `</mtext></math>`, IDPrefix: name + "-"}
+		}
+		err := checkTTYLimitBlame(t, fmt.Sprintf("%d host paragraphs", hostParas), page+`</ul>`, frags, 4)
+		var fe *FragmentError
+		if !errors.As(err, &fe) || fe.Name != "f0" {
+			t.Errorf("%d host paragraphs before five equal formulas: %v, want a FragmentError for f0", hostParas, err)
+		}
 	}
 }

@@ -210,8 +210,9 @@
   focused element is a fragment's is now read from the rendered result's own
   boxes (`Box.Fragment`), not from the parsed document's cascade.
 - A TTY limit now fails with a `FragmentError` wrapping `ErrLimit` when the
-  page would not have failed without its fragments, naming the fragment that
-  owns the most of what the limit counted (the first of equals), whichever
+  page would not have failed without its fragments, naming the fragment with
+  the most text of its own in what the limit counted (the first in document
+  order of equals), whichever
   limit it is: list output (a 300,000-word formula in a styled link in a
   4-column list item), table output, style, link and fragment spans, math
   output, the marker bound and the output limit itself. They had become, or
