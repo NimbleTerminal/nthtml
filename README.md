@@ -390,8 +390,8 @@ shows, taken from the node the box comes from whatever host CSS makes of the
 formula's layout (math, or inline, block, flex, grid or table boxes); it is
 empty for host boxes, the placeholder's own box and host `::before` and
 `::after` content on it included. What host CSS generates for an element
-inside a fragment (`::before` and `::after` content, list markers, anonymous
-flex and grid boxes) counts as the fragment's, and so does any box whose
+inside a fragment (`::before` and `::after` content, anonymous flex and
+grid boxes) counts as the fragment's, and so does any box whose
 `SourceID` is a fragment element's id: the mark errs toward the fragment,
 never the reverse.
 
@@ -635,7 +635,9 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   names the fragment with the most text of its own in what the limit counted
   (its escape sequences, markers and separators left out; the first in
   document order of equals), or the fragment with the most text in the
-  document when that limit counted none of a fragment's text.
+  document when that limit counted none of a fragment's text. So a page with
+  fragments that fails a TTY limit costs one extra layout, on the error path
+  only; a page without fragments is never laid out again.
 - Fragments are not wrapped in pixel layout (inline math is one unbreakable
   box), so bound wide ones with `max-width`.
 - Only MathML is accepted: no general HTML or SVG fragments, no per-fragment
