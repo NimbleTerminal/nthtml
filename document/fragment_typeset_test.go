@@ -254,6 +254,12 @@ func fragmentMatrixCSS() []string {
 // fragment.
 func TestBoxFragmentFollowsTheNodeUnderAnyDisplay(t *testing.T) {
 	mathml := `<math id="m"><mrow id="r"><mtext id="t">字</mtext><mi id="i">文</mi></mrow><mfrac><mn id="n">1</mn><mn>2</mn></mfrac></math>`
+	markers := map[string]int{}
+	defer func() {
+		if len(markers) == 0 {
+			t.Errorf("no marker box checked")
+		}
+	}()
 	for _, page := range fragmentBoxContexts {
 		for _, css := range fragmentMatrixCSS() {
 			src := `<style>` + css + `</style>` + strings.ReplaceAll(page, "{f}", `<nthtml-fragment name="goal"></nthtml-fragment>`)
@@ -279,7 +285,14 @@ func TestBoxFragmentFollowsTheNodeUnderAnyDisplay(t *testing.T) {
 				case strings.ContainsAny(b.Text, "字文12") || strings.Contains(b.Text, "PSF"):
 					want = "goal"
 				case b.Tag == "marker":
-					known = false // a host list's, or a fragment element's under list-item
+					// Layout makes a marker box only for an li of a ul or ol,
+					// host elements: a fragment holds MathML alone, and
+					// display: list-item on it adds no marker (nor does
+					// ::marker, a selector nthtml does not support, so the
+					// matrix's ::marker rules are ignored). Every marker box
+					// is the host's.
+					markers[b.Text]++
+					want = ""
 				case b.Text != "":
 					want = ""
 				case strings.HasPrefix(b.Anchor, "one-"):
