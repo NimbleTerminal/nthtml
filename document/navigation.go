@@ -63,8 +63,9 @@ type TextIndex struct {
 }
 
 // cellMap is the per-line cluster map of a TTY TextIndex, built as lines are
-// read: line starts once, each line's clusters on first reading. It bounds
-// the clusters it keeps.
+// read: line starts once, each line's clusters on first reading. It keeps at
+// most maxCachedClusters clusters, except a single line longer than that,
+// which it holds whole, alone.
 type cellMap struct {
 	once     sync.Once
 	starts   []int // offset of each line in Text
@@ -73,8 +74,9 @@ type cellMap struct {
 	clusters int                   // clusters held in lines
 }
 
-// maxCachedClusters bounds the clusters a cellMap keeps; past it the map
-// starts over.
+// maxCachedClusters bounds the clusters a cellMap keeps: a line that would
+// take it past the bound makes the map start over with that line alone, so
+// a single line longer than the bound is held whole.
 const maxCachedClusters = 1 << 20
 
 // cellCluster is a grapheme cluster of a line of a TTY TextIndex: its bytes

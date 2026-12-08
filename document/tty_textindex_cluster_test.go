@@ -237,3 +237,22 @@ func BenchmarkTTYTextIndexRegionsLongLine(b *testing.B) {
 		}
 	}
 }
+
+// A TTY TextIndex's line map keeps at most maxCachedClusters clusters, except
+// a single line longer than that, which it holds whole and alone.
+func TestTTYTextIndexLineMapBound(t *testing.T) {
+	long := strings.Repeat("a", maxCachedClusters+1000)
+	half := strings.Repeat("b", maxCachedClusters/2+10)
+	idx := &TextIndex{Text: half + "\n" + half + "\n" + long + "\n" + half, Cells: true, cells: &cellMap{}}
+	starts := []int{0, len(half) + 1, 2*len(half) + 2, 2*len(half) + len(long) + 3}
+	for i, at := range []int{0, 1, 2, 3, 0} {
+		idx.Range(starts[at], starts[at]+1)
+		c := idx.cells
+		if c.clusters > maxCachedClusters && len(c.lines) != 1 {
+			t.Fatalf("read %d: %d clusters in %d lines", i, c.clusters, len(c.lines))
+		}
+		if at == 2 && (len(c.lines) != 1 || c.clusters != len(long)) {
+			t.Errorf("the long line is not held whole and alone: %d clusters in %d lines", c.clusters, len(c.lines))
+		}
+	}
+}
