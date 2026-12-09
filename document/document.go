@@ -146,10 +146,13 @@ type node struct {
 	svg             string
 	fragment        string
 	fragmentHost    bool
-	id              int
-	tag, text       string
-	attrs           map[string]string
-	children        []*node
+	// hostSeq is the element's sequence number among host-parsed nodes
+	// alone; it equals id in a document without fragments.
+	hostSeq   int
+	id        int
+	tag, text string
+	attrs     map[string]string
+	children  []*node
 }
 
 // Document is immutable and can be rendered concurrently.
@@ -354,7 +357,7 @@ func ParseWith(ctx context.Context, r io.Reader, o ParseOptions) (*Document, err
 					}
 				}
 			}
-			n := &node{mathNS: inMath, parent: parent, id: budget.nodes, tag: t.Data, attrs: map[string]string{}}
+			n := &node{mathNS: inMath, parent: parent, id: budget.nodes, hostSeq: budget.nodes - budget.fragNodes, tag: t.Data, attrs: map[string]string{}}
 			for _, a := range t.Attr {
 				n.attrs[a.Key] = a.Val
 			}
@@ -362,9 +365,11 @@ func ParseWith(ctx context.Context, r io.Reader, o ParseOptions) (*Document, err
 			if o.Fragments != nil && t.Data == fragmentTag && !inMath && !inMathContent(stack) {
 				// Void, host-owned placeholder; its only child is the fragment root.
 				// Depth counts the placeholder as one level, as if it were pushed.
+				before := budget.nodes
 				if err := spliceFragment(ctx, n, o.Fragments, used, budget, len(stack)+1); err != nil {
 					return nil, err
 				}
+				budget.fragNodes += budget.nodes - before
 				continue
 			}
 			if n.tag == "svg" {
@@ -718,6 +723,7 @@ func (d *Document) forInteraction(ctx context.Context, width int, scheme, hover 
 			mathNS:       n.mathNS,
 			parent:       parent,
 			id:           n.id,
+			hostSeq:      n.hostSeq,
 			tag:          n.tag,
 			text:         n.text,
 			svg:          n.svg,

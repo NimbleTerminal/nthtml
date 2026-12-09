@@ -180,7 +180,7 @@ func anchorName(n *node) string {
 		return n.attrs["name"]
 	}
 	if isControl(n) {
-		return "nthtml-control-" + strconv.Itoa(n.id)
+		return "nthtml-control-" + strconv.Itoa(n.hostSeq)
 	}
 	return ""
 }
@@ -202,7 +202,9 @@ func normalizeAnchorID(idOrHref string) (string, bool) {
 
 // Sources returns visible identified HTML elements (id or <a name>) and form
 // controls in document order. Controls without an id use nthtml-control-N, where
-// N is the parsed element sequence number. These IDs also appear in Result.Boxes.
+// N is the parsed element sequence number, counting host nodes only: the
+// content of a MathFragment never changes a control's ID. These IDs also appear
+// in Result.Boxes.
 // Each entry includes its enclosing identified ParentID, honoring display:none.
 func (d *Document) Sources(ctx context.Context) ([]SourceScope, error) {
 	if d == nil || d.root == nil {

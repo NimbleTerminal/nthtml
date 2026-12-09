@@ -48,7 +48,10 @@ func (e *FragmentError) Is(target error) bool { return target == ErrFragment }
 // defaults Parse applies.
 type parseBudget struct {
 	bytes, nodes int
-	limits       Limits
+	// fragNodes is how many of nodes were a fragment's, so that a host
+	// node's sequence number does not depend on any formula's markup.
+	fragNodes int
+	limits    Limits
 }
 
 const (
