@@ -7,7 +7,9 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/alecthomas/chroma/v2"
 	"nimbleterminal.dev/nthtml/document"
@@ -30,6 +32,49 @@ type SourceMap struct {
 	ranges     map[string][2]int
 	background color.RGBA
 	foreground color.RGBA
+	// runs holds, for each block with MathFragment text, the block's text in
+	// reading order split by owner; nttypeset.Span cannot carry the owner.
+	runs map[int][]textRun
+}
+
+// textRun is consecutive block text from one owner: fragment names the
+// MathFragment, or is "" for host text.
+type textRun struct{ text, fragment string }
+
+// blockRuns splits a block's text by owner, in the order flattenBlockText
+// joins it, or returns nil for a block with no fragment text.
+func blockRuns(b document.StyledBlock) []textRun {
+	var runs []textRun
+	mixed := false
+	add := func(text, fragment string) {
+		if text == "" {
+			return
+		}
+		mixed = mixed || fragment != ""
+		if n := len(runs); n > 0 && runs[n-1].fragment == fragment {
+			runs[n-1].text += text
+			return
+		}
+		runs = append(runs, textRun{text, fragment})
+	}
+	for _, sp := range b.Spans {
+		add(sp.Text, sp.Fragment)
+	}
+	for _, row := range b.Rows {
+		for c, cell := range row {
+			if c > 0 {
+				add(" ", "")
+			}
+			for _, sp := range cell {
+				add(sp.Text, sp.Fragment)
+			}
+		}
+		add("\n", "")
+	}
+	if !mixed {
+		return nil
+	}
+	return runs
 }
 
 // IDs returns all visible source IDs in document order.
@@ -305,6 +350,12 @@ func convertDocument(ctx context.Context, extracted *document.TypesetDocument, o
 		default:
 			nb.Kind = nttypeset.KindParagraph
 			nb.Spans = convertSpans(b.Spans)
+		}
+		if runs := blockRuns(b); runs != nil {
+			if sm.runs == nil {
+				sm.runs = make(map[int][]textRun)
+			}
+			sm.runs[len(blocks)] = runs
 		}
 		blocks = append(blocks, nb)
 	}
@@ -593,6 +644,27 @@ func RenderResult(ctx context.Context, eng *nttypeset.Engine, doc *document.Docu
 			continue
 		}
 		srcID, _, _ := lay.SourceAt(ctx, nttypeset.Place{Block: i, Placed: true})
+		if runs := sm.runs[i]; runs != nil {
+			// One box per owner, all on the block's rectangle: the layout
+			// does not say where in the block each run was drawn. Only host
+			// text is published under the block's SourceID.
+			runs = slices.Clone(runs)
+			runs[0].text = strings.TrimLeftFunc(runs[0].text, unicode.IsSpace)
+			runs[len(runs)-1].text = strings.TrimRightFunc(runs[len(runs)-1].text, unicode.IsSpace)
+			prefix := "\n"
+			for _, r := range runs {
+				if r.text == "" {
+					continue
+				}
+				box := document.Box{Bounds: rect, Tag: "text", Text: r.text, TextPrefix: prefix, FontSize: max(1, b.Size), Fragment: r.fragment}
+				if r.fragment == "" {
+					box.SourceID = srcID
+				}
+				boxes = append(boxes, box)
+				prefix = ""
+			}
+			continue
+		}
 		text := flattenBlockText(b)
 		if text != "" {
 			boxes = append(boxes, document.Box{

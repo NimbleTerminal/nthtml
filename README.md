@@ -319,6 +319,8 @@ The rules, all enforced by `ParseWith`:
   Host anchor names are element `id`s, `<a name>`, and the `nthtml-control-N`
   names that built-in form controls get, so avoid a prefix that is a prefix of
   `nthtml-control-`. Prefixes are checked for every map entry, used or not.
+  The `N` counts host nodes only, so changing a formula never renumbers a
+  host control.
 - **Display.** `MathFragment.Display` is `""`, `"inline"` or `"block"`; any
   other value is an error.
 - **Limits.** Fragment bytes, nodes and depth count against the same `Limits` as
@@ -660,7 +662,12 @@ displayed. The same holds in TTY mode for a fragment whose TTY layout fails.
   table of contents entry, say) should use the spans whose `Fragment` is
   empty. The `typeset` package's `nttypeset` output cannot carry the mark:
   `nttypeset.Span` (an external module) has no such field, so `Build` and
-  `BuildWithSources` keep the spans apart but not their provenance. A
+  `BuildWithSources` keep the spans apart but not their provenance.
+  `typeset.RenderResult` does keep it in the `document.Result` it returns:
+  a block with formula text yields one text box per owner, the fragment's
+  marked with `Box.Fragment` and without a `SourceID`, all on the block's
+  rectangle because the bridge does not know where in the block each run was
+  drawn. A
   fragment ID never becomes the `SourceID` of a host block (a heading,
   paragraph, list item or table cell) or of a section on one,
   nor attaches to the next host block when a formula is empty.
