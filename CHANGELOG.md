@@ -1,6 +1,25 @@
 # CHANGELOG
 
-## Unreleased
+## v0.10.0 (2026-12-15)
+
+This release adds host-browser integration APIs across the Bubble Tea viewer and
+`document` engine: host-intercepted `#fragment` link activation and pointer
+press cancellation, single-step `Model.ScrollTo` and flash-free `keepView`
+origin/zoom retention in `SetPaintedResult`, opt-in `Result.StyleProperty`
+inspection beyond `html`/`body`, CSS `@import` / `url()` subresource helpers,
+WebP and Content-Type-separated bounded image decoders, structured diagram
+warnings, `:active` presentation state, and `@font-face` discovery with
+weight/style variant selection.
+
+**Adoption:** No existing API was removed or changed incompatibly. In
+host-painted viewers, `SetPaintedResult(frame, true)` on an already-installed
+layout now preserves the viewer's scroll `Origin`, `ZoomSteps`, and TTY row
+offset (instead of resetting them to `frame.Plan`) and gates `InputReady()` on
+`presentedRevision == revision` while any out-of-band reconciliation
+`PaintRequest` is in flight; pass `keepView = false` on new-page navigations
+where `frame.Plan` should own scroll and zoom. Hosts that gate image decoding by
+`Content-Type` should prefer `DecodeRasterImageWithLimit` and `DecodeSVGImage`
+over `DecodeImageWithLimit`.
 
 - Add `ModelOptions.HostLinkActivation` (`Model.HostLinkActivation`,
   `Model.SetHostLinkActivation`) and `Model.CancelPress`: when host link
