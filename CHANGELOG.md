@@ -64,6 +64,9 @@ over `DecodeImageWithLimit`.
   bytes) and `Document.FontSources()` for `@font-face` discovery, and match
   `@font-face` `font-weight` (including variable-font weight ranges) and
   `font-style` descriptors when selecting `Options.WebFonts`.
+- Raise the minimum Go version to 1.26.12 (picking up the December 2026
+  security patches and the `golang/go#82362` backport fixing spurious
+  `-fuzztime` `context deadline exceeded` failures).
 
 ## v0.9.0 (2026-12-15)
 
