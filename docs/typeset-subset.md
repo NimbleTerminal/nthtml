@@ -44,7 +44,7 @@ remain useful implementation details; they do not imply browser conformance.
 | Boxes | Normal block flow, CSS width/min/max sizing and box sizing, solid backgrounds, per-side solid borders, padding, nonnegative margins | Section decoration is translated. Margins are additive, not CSS-collapsed; width/box sizing and inherited-versus-noninherited values need independent geometry coverage. |
 | Images | Explicitly supplied local images, alt fallback, intrinsic/aspect-ratio sizing, explicit dimensions, image-only lines and linked images | Bare image-only runs between blocks now preserve the asset. Mixed inline images become alt text. The fix does not establish replaced-element baseline or used-size conformance; linked-image styles also need auditing. |
 | Lists | Ordered/unordered lists, numbering and markers, nested lists | Reading-order list extraction exists; indentation, marker geometry and spacing require browser comparisons. |
-| Tables | Simple rectangular tables without spans, cell content and author foreground/background/border styling | Supported simple top-aligned, zero-spacing tables carry explicit cell styles through nttypeset v0.3.0. Other tables retain reading defaults; column sizing remains a layout gap. |
+| Tables | Simple rectangular tables without spans, cell content and author foreground/background/border styling | Supported simple top-aligned, zero-spacing tables carry explicit cell styles through nttypeset v0.3.0+ (v0.4.0 pinned). Other tables retain reading defaults; column sizing remains a layout gap. |
 | Identity | IDs, local fragments, external links, selection and logical copy text | Source maps and chunk ranges exist. Image-only paragraphs preserve their paragraph, link and image IDs, with regression coverage for reflow, chunk ranges, hidden/duplicate IDs and alt fallback. Test chunk eviction and composed-document fragment jumps; do not reuse chunk-local coordinates globally. |
 | Hidden content | `display:none` and documented HTML hidden behavior | Hidden subtrees are omitted, including image-only paragraphs and their enclosing links. Complete/chunked regression tests and an authored Chromium image-pixel probe cover this shortcut. Preserve visible anchor placeholders only under the existing documented adapter contract. |
 
@@ -143,7 +143,7 @@ made bold merely because of its group. Complete/chunked tests and an independent
 Chromium computed-style probe cover these cases and inline overrides. Header
 identity remains separate from font weight.
 
-nthtml now pins published nttypeset v0.3.0 and translates cell padding,
+nthtml pins published nttypeset v0.4.0 (cell styling added in v0.3.0) and translates cell padding,
 backgrounds, per-side solid borders and physical horizontal alignment into its
 `Block.Table` model. Eligibility is deliberately restricted to rectangular tables
 without spans or nested block structure, separate borders with zero spacing,

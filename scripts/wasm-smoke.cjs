@@ -64,7 +64,7 @@ globalThis.document = { getElementById(id) { return id === 'document' ? canvas :
   }
   const linkIDs = canvas.nthtmlLinks.map(l => l.id);
   if (demo === 'guide') {
-    assert.equal(linkIDs.length,4);
+    assert.equal(linkIDs.length,6);
     assert.ok(tty.nthtmlSegments.some(s => s.href === 'https://nimbleterminal.dev/'));
     assert.ok(tty.textContent.includes('1. Build'));
     assert.ok(tty.textContent.includes('    println(message)'));

@@ -12,14 +12,14 @@ td { padding: 10px; border: 1px solid #d3dced; }
 <p>Read the <a href="https://nimbleterminal.dev/">Nimble Terminal website</a> or browse the <a href="https://github.com/NimbleTerminal/nthtml">nthtml source and examples</a>. Use Tab and Enter to follow links.</p>
 <h2>What you can build</h2>
 <ul>
-<li>Readable terminal documentation with links and code.</li>
-<li>Portable document previews:
-<ul><li>Typeset pixels in a terminal or browser.</li><li>TTY text with wrapped tables and clickable links.</li></ul>
+<li>Readable terminal documentation with links, diagrams, math, and code.</li>
+<li>Portable document views from one parsed tree:
+<ul><li>Typeset pixels in a terminal (Kitty or half-blocks) or WebAssembly canvas.</li><li>CSS-styled TTY text with Unicode tables, 2D equations, and OSC 8 links.</li><li>Bridged <code>nttypeset</code> reading layouts and lazy history chunks.</li></ul>
 </li>
-<li>A bounded renderer for your own Go application.</li>
+<li>A bounded renderer for Go apps, with async <code>SetHTML</code> updates and isolated <code>&lt;nthtml-fragment&gt;</code> MathML slots.</li>
 </ul>
 <h2>Try it</h2>
-<ol start="1"><li>Build the command-line tool with <code>task build</code>.</li><li>Open the documentation demo with <code>task demo DEMO=guide</code>.</li><li>Press <code>t</code> to switch layouts, then resize the browser container.</li></ol>
+<ol start="1"><li>Build the command-line tool and viewer with <code>task build</code>.</li><li>Open the documentation demo with <code>task demo DEMO=guide</code>.</li><li>Press <code>t</code> to switch layouts, <code>/</code> to search, drag to select, or resize the browser container.</li></ol>
 <pre><code>package main
 
 func main() {
@@ -29,5 +29,5 @@ func main() {
 }
 </code></pre>
 <p>Inline <code>code &lt;like this&gt;</code> uses a monospace face. Long code lines soft-wrap to fit the available width without discarding spaces.</p>
-<table><tr><th>Project</th><th>Resource</th></tr><tr><td>nthtml</td><td><a href="https://github.com/NimbleTerminal/nthtml">Source repository</a></td></tr><tr><td>ntpicture</td><td><a href="https://github.com/NimbleTerminal/ntpicture">Terminal graphics component</a></td></tr></table>
+<table><tr><th>Project</th><th>Resource</th></tr><tr><td>nthtml</td><td><a href="https://github.com/NimbleTerminal/nthtml">HTML/CSS, MathML &amp; TTY document engine</a></td></tr><tr><td>ntpicture</td><td><a href="https://github.com/NimbleTerminal/ntpicture">Terminal graphics component</a></td></tr><tr><td>ntsvg</td><td><a href="https://github.com/NimbleTerminal/ntsvg">Pure-Go SVG viewer &amp; vector stage</a></td></tr><tr><td>nttypeset</td><td><a href="https://github.com/NimbleTerminal/nttypeset">Incremental text shaping &amp; section layout</a></td></tr></table>
 </body>

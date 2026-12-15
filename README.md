@@ -54,9 +54,9 @@ decorations and source anchor mappings.
 
 The parsed-document bridge preserves per-cell padding, opaque backgrounds, solid
 borders and left/center/right alignment on rectangular, top-aligned tables with
-separate borders and zero border spacing, using nttypeset v0.3.0. Other table
-forms retain the reading fallback. This is a bounded styling subset, not browser
-table sizing; see [the conformance scope](docs/typeset-subset.md).
+separate borders and zero border spacing, using nttypeset v0.3.0+ (`v0.4.0`
+pinned). Other table forms retain the reading fallback. This is a bounded styling
+subset, not browser table sizing; see [the conformance scope](docs/typeset-subset.md).
 
 ## Task runner
 
@@ -197,8 +197,9 @@ Result stays displayed. In TTY mode the replacement's TTY layout is part of the
 render: a page whose TTY layout fails (a resource limit, say) is not installed
 and fails the same way. A resize whose TTY layout fails keeps the previous
 lines on screen and sets `Err()`. Cancelled and superseded renders emit
-nothing. Source focus is cleared on install, so reapply `ShowFocusSource` on
-this message.
+nothing. Source focus is cleared when a new page is installed (reapply
+`ShowFocusSource` on `RenderedMsg`), while background width reflow re-applies
+source focus from the new layout.
 
 While the model holds `SetHTML` content, a change in pixel width (resize, or
 the terminal's cell size becoming known) re-renders the parsed document in the
@@ -774,7 +775,7 @@ specific subset below works; it does not imply browser-compatible behavior.
 | Whitespace and line breaks | Partial | `white-space: normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, and constrained `break-spaces`; `overflow-wrap: normal`, `break-word`, `anywhere` (`word-wrap` alias); `text-overflow: ellipsis` on nowrap clipped lines. Zero-width spaces (`U+200B`) provide break opportunities without rendering `.notdef` glyphs. Tabs expand to four cells. Defaults retain emergency long-word wrapping and soft-wrapped `pre` for documents; explicit `nowrap` / `pre` disable wrapping. No full Unicode line-breaking or hyphenation. |
 | Lists | Partial | Bullets (`disc`, `circle`, `square`), decimal/leading-zero, alphabetic (`lower-alpha`, `upper-alpha`), and Roman (`lower-roman`, `upper-roman`) numbering, `list-style-type` / `list-style` (`none` supported), nested/hanging indentation, `ol start`, `ol reversed`, `type="1\|a\|A\|i\|I"`, and `li value`. No `list-style-image` or CSS counters. |
 | Stylesheet sources | Partial | Embedded `<style>` and inline `style` attributes. CSS custom properties (`--name: value`, inherited down the DOM tree) and `var(--name[, fallback])` substitution across properties. CSS Nesting (`&`, relative and bare nested selectors, nested `@media`/`@supports`; expanded per parent selector within the media depth bound). `light-dark(a, b)` resolved from `Options.ColorScheme` or an ancestor's single-valued `color-scheme`. CSS `fill` and `stroke` (colours, `none`, `currentColor`; inherited) are applied to an inline SVG's root ahead of its presentation attributes. SVG images may start with the XML declaration and a plain DOCTYPE (both dropped); an internal DTD subset or any other processing instruction is refused. `-webkit-line-clamp: N` on a `-webkit-box` block is approximated as N lines of maximum height with hidden overflow (no ellipsis). A positioned element translated by 100% or more along an axis (`transform: translate(100%)`, an off-canvas drawer) is not painted; other transforms are ignored. `@media` blocks (nested up to depth 8, prelude up to 1,024 bytes) are evaluated against the render width in CSS px (`columns * 10` px in TTY mode) and `Options.ColorScheme` (`"light"` or `"dark"`, default `"light"`) for `screen`/`all`, `not`, `only`, `and`, comma-separated OR lists, `width`/`min-width`/`max-width`, width range comparisons (`<`, `<=`, `=`, `>=`, `>` with `width` on either side, or same-direction chained bounds, with `calc()`/`min()`/`max()` values nested at most three parentheses deep), and `prefers-color-scheme: light \| dark`; all rules inside `@media` count toward `Limits.Rules` at parse time. Statement at-rules (`@import`, `@charset`, `@namespace`) are skipped up to `;`; `@supports` evaluates bounded declaration, selector, and boolean conditions against renderer capabilities, including nested style rules. Other block at-rules (`@font-face`, `@keyframes`, `@page`, and unknown block at-rules) are skipped with brace matching. No external stylesheet fetching. |
-| Selectors and cascade | Partial | Tag, `.class`, `#id`, `*`, attribute selectors (`[attr]`, `=`, `~=`, `\|=`, `^=`, `$=`, `*=` with `i`/`s` flags), structural pseudo-classes (`:root`, `:first-child`, `:last-child`, `:only-child`, `:empty`, `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-child`, `:nth-last-child`, `:nth-of-type`, `:nth-last-of-type`, `:link`, `:any-link`, `:lang(...)`), functional selector-list pseudo-classes (`:is(...)`, `:where(...)` with zero specificity, `:not(...)` with selector lists, `:has(...)` with relative child/descendant/sibling selectors), static form-state pseudo-classes (`:checked`, `:disabled`, `:enabled`, `:required`, `:optional`, `:read-only`, `:read-write`, `:indeterminate`, `:placeholder-shown`), dynamic/interactive pseudo-classes (`:visited`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:target`, which parse in selector lists and never match), pseudo-elements (`::before`, `::after` with bounded `content` strings, `:first-line` scoped to the first formatted line; `::placeholder`, `::marker`, `::selection`, `::backdrop`, and `::-webkit-*`/`::-moz-*` parse without error and are ignored), compounds such as `table.invoice.active`, descendant, child (`>`), adjacent sibling (`+`), and general sibling (`~`) combinators, and comma-separated lists. Specificity, source order, inline styles, author `!important` precedence, HTML presentational hints below author rules, and CSS-wide keywords (`inherit`, `initial`, `unset`), including supported shorthand expansion. ASCII identifiers; selectors capped at 1,024 bytes / 64 terms. Escaped selector identifiers and bounded cascade layers are supported; no full shorthand grammar. |
+| Selectors and cascade | Partial | Tag, `.class`, `#id`, `*`, attribute selectors (`[attr]`, `=`, `~=`, `\|=`, `^=`, `$=`, `*=` with `i`/`s` flags), structural pseudo-classes (`:root`, `:host`, `:scope`, `:first-child`, `:last-child`, `:only-child`, `:empty`, `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-child`, `:nth-last-child`, `:nth-of-type`, `:nth-last-of-type`, `:link`, `:any-link`, `:lang(...)`), functional selector-list pseudo-classes (`:is(...)`, `:where(...)` with zero specificity, `:not(...)` with selector lists, `:has(...)` with relative child/descendant/sibling selectors), static form-state pseudo-classes (`:checked`, `:disabled`, `:enabled`, `:required`, `:optional`, `:read-only`, `:read-write`, `:indeterminate`, `:placeholder-shown`), dynamic/interactive pseudo-classes (`:visited`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:target`, which parse in selector lists and never match), pseudo-elements (`::before`, `::after` with bounded `content` strings, `:first-line` scoped to the first formatted line; `::placeholder`, `::marker`, `::selection`, `::backdrop`, and `::-webkit-*`/`::-moz-*` parse without error and are ignored), compounds such as `table.invoice.active`, descendant, child (`>`), adjacent sibling (`+`), and general sibling (`~`) combinators, and comma-separated lists. Specificity, source order, inline styles, author `!important` precedence, HTML presentational hints below author rules, and CSS-wide keywords (`inherit`, `initial`, `unset`), including supported shorthand expansion. ASCII identifiers; selectors capped at 1,024 bytes / 64 terms. Escaped selector identifiers and bounded cascade layers are supported; no full shorthand grammar. |
 | HTML presentational attributes | Partial | Mapped as author-level presentational hints (§15.3) with lower precedence than any author CSS rule (including specificity `0,0,0`): `bgcolor` on `body`, `table`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` (including legacy 3/6-hex without `#`); `align` on `div`, `p`, `h1`–`h6`, `td`, `th`, `tr`, `thead`, `tbody`, `tfoot`, `caption` (`text-align`) and `table` (horizontal auto margins); `valign` on `td`, `th`, `tr`, `thead`, `tbody`, `tfoot` (`vertical-align`); `cellpadding` and `cellspacing` on `table`; `width`/`height` on `table`, `td`, `th`, `tr` (`px` or `%`); `border="N"` (`N > 0`) on `table` (1px solid border on table and cells); `<center>` (centers inline text and block/table children via auto margins); `<font color/size/face>`; and `<body text/link>`. |
 | Box spacing and sizing | Partial | One-to-four-value `margin` / `padding`, per-side and logical (`margin-block`, `margin-inline`, `padding-block`, `padding-inline`, and `-start`/`-end`) overrides, `width`, `min-width`, `max-width` (and the logical `inline-size`, `block-size`, `min-/max-inline-size`, `min-/max-block-size`, `border-block-*`, `border-inline-*`, `inset-block-*`, `inset-inline-*` mapped for horizontal-tb left-to-right writing), ordinary-block `height` / `min-height` / `max-height`, and `aspect-ratio` (`<number>` or `<w> / <h>`), with visible or `hidden`/`clip` overflow; table heights remain minimums. Inline elements support horizontal `margin` / `padding` / `border`, full four-side inline borders across line wraps, and `background-color`. `box-sizing` applies to these constraints. Nonnegative `px`, `%`, `em`, `rem`, `vw`, `vh`, `vmin`, `vmax` (against `Options.Width` and `Options.ViewportHeight`), `in`, `cm`, `mm`, `q`, `pt`, and `pc` (signed up to ±256px for `margin`), plus `calc()`, `clamp()`, `min()`, and `max()` math functions combining lengths and percentages; unitless lengths still mean pixels. Horizontal auto margins center or align constrained boxes. Percentage heights require a definite parent height. Available width constrains boxes; spacing is capped at 256px per side. Min wins over max, subject to the containing-width/resource caps. Adjoining vertical margins (positive and negative) collapse between block siblings, through empty blocks, and across eligible parent/child edges (`maxPositive + minNegative`). Borders, padding, inline lines, height constraints, root boxes, flex/grid containers, and table cells keep their layout boundaries. List interiors retain marker-specific spacing. Clearance and floats bound parent/child margin collapse. No `ex` / `ch`. |
 | Borders and backgrounds | Partial | Uniform or per-side (`border-top`, `border-right`, `border-bottom`, `border-left`) borders with `solid`, `dashed`, `dotted`, `hidden`, and `none` styles; 1–4 value `border-width`, `border-style`, and `border-color` shorthands and per-side longhands; `thin` / `medium` / `thick` widths, capped at 256px per side. Solid `background` / `background-color` (including alpha) on blocks and inline spans; `background-image` (`url(...)` via `Options.BackgroundImages` / `Options.Images` allowlists or `data:image/` URLs, `linear-gradient(...)`, `repeating-linear-gradient(...)`, `radial-gradient(...)`, `repeating-radial-gradient(...)`), `background-size` (`auto`, `cover`, `contain`, or explicit `<length-percentage>{1,2}`), `background-position` (keywords, lengths, percentages), and `background-repeat` (`repeat`, `repeat-x`, `repeat-y`, `no-repeat`) on blocks and table cells/rows. No border radius or shadows. |
@@ -785,7 +786,7 @@ specific subset below works; it does not imply browser-compatible behavior.
 | Images | Partial | Explicit `Options.Images[src]` and `Options.BackgroundImages[url]` allowlists; `Document.ImageSources`, `Document.BackgroundImageSources`, and `Document.ImageSourceList` list referenced URLs; `DecodeImage` and `DecodeDataURL` decode bounded PNG/JPEG/GIF and SVG images. Images flow inline by default (or as blocks with `display: block`), take their own pixel size, the `width`/`height` attributes, or a CSS width/height, keep their aspect ratio when one side is given (or follow CSS `aspect-ratio`), apply `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), and never exceed the containing box. Missing images with non-empty `alt` show `[image: alt]` (a block or flex-item image whose fixed box is narrower than that text clips one line of it to the box); empty or absent `alt` renders no text and reserves an empty `width`×`height` box when both dimensions are known (so spacer images work in layout), or takes no space otherwise. No automatic file/URL loading or animated playback. |
 | Embedded SVG | Partial | Inline `<svg>` fragments rasterize through ntsvg; shapes, paths, text, basic gradients, and markers in a bounded SVG subset. Aspect ratio is preserved; width/height attributes and CSS sizing are supported. Flex intrinsic sizing accounts for icon dimensions. Embedded SVG `currentColor` paint values use the surrounding HTML color; local SVG `color` attributes/inline declarations override it on descendants. This is not a full SVG CSS cascade. TTY uses aria-label/title/desc. Optional host-supplied raster images via `Options.SVGImages`; no automatic resource loading, use/references inside definitions, SVG stylesheets, scripts, foreignObject, or SVG-internal link navigation. |
 | Mermaid | Partial | `pre.mermaid`, `div.mermaid`, or `pre > code.language-mermaid`; flowchart/graph, sequenceDiagram, stateDiagram-v2, classDiagram, and pie via pure-Go go-mermaid → ntsvg. TTY retains source. Not full Mermaid compatibility; directives and other diagram families are unsupported. |
-| MathML Core | Partial | Native W3C MathML Core layout (`display: inline math` / `block math`) with embedded SIL OFL-1.1 STIX Two Math (`document.DefaultMathFonts`), pure-Go OpenType `MATH` table reader, bounded WOFF 1.0 + `@font-face` (`Options.WebFonts`), Operator Dictionary, `<mrow>`, `<mfrac>`, `<msqrt>`/`<mroot>`, `<msub>`/`<msup>`/`<msubsup>`, `<munder>`/`<mover>`/`<munderover>`, `<mmultiscripts>`, stretchy/large operators, `<mpadded>`, `<mphantom>`, `<merror>`, `<mtable>`/`<mtr>`/`<mtd>`, `math-style`, `math-shift`, `math-depth`, `font-size: math`, and `text-transform: math-auto`. Preserves `intent` and unknown attributes in the DOM; TTY extracts linear token text. Legacy non-Core MathML (`menclose`, `mfenced`, line breaking, elementary math) is out of scope; see [docs/mathml-core.md](docs/mathml-core.md). |
+| MathML Core | Partial | Native W3C MathML Core layout (`display: inline math` / `block math`) with embedded SIL OFL-1.1 STIX Two Math (`document.DefaultMathFonts`), pure-Go OpenType `MATH` table reader, bounded WOFF 1.0 + `@font-face` (`Options.WebFonts`), Operator Dictionary, `<mrow>`, `<mfrac>`, `<msqrt>`/`<mroot>`, `<msub>`/`<msup>`/`<msubsup>`, `<munder>`/`<mover>`/`<munderover>`, `<mmultiscripts>`, stretchy/large operators, `<mpadded>`, `<mphantom>`, `<merror>`, `<mtable>`/`<mtr>`/`<mtd>`, `math-style`, `math-shift`, `math-depth`, `font-size: math`, and `text-transform: math-auto`. Preserves `intent` and unknown attributes in the DOM; TTY formats inline `<math>` as Unicode math and `<math display="block">` on a 2D Unicode box-drawing cell grid (with narrow-width wrap fallback), and `nimbleterminal.dev/nthtml/latex` compiles bounded TeX/`amsmath` math into canonical MathML Core. Legacy non-Core MathML (`menclose`, `mfenced`, line breaking, elementary math) is out of scope; see [docs/mathml-core.md](docs/mathml-core.md). |
 | Other embedded media | Not supported | No video/audio playback, embedded browser frames, or canvas execution in the document engine. |
 | Hyperlinks | Partial | Safe destinations, raster hit regions, TTY spans/OSC 8, Tab/Enter widget navigation, and browser anchors. Hosts own external activation; local fragments navigate within the document. Terminal mouse clicks account for crop, zoom, and cell geometry. |
 | Forms | Not supported | No editable controls, form state, or submission. |
@@ -802,8 +803,8 @@ HTML engine.
 
 | Capability | Typeset | TTY |
 | --- | --- | --- |
-| Output | RGBA image, structured paint boxes, and link hit regions | Plain text, terminal-cell link spans, and optional OSC 8 hyperlinks |
-| Visual styling | Supported font sizes, weight, colors, backgrounds, borders, and spacing | Omits font/color/box styling; respects `display: none` and table-cell alignment |
+| Output | RGBA image, structured paint boxes, and link hit regions | Styled/plain text, terminal-cell link/style spans, and optional OSC 8 hyperlinks |
+| Visual styling | Supported font sizes, weight, colors, backgrounds, borders, and spacing | CSS foreground/background colors and bold/italic/underline/strikethrough emphasis; respects `display: none` and table-cell alignment |
 | Tables | Shared content-aware columns, merged cells, border spacing, full-height backgrounds/borders, horizontal and vertical cell alignment | Merged cells, Unicode borders, header separators, wrapped/aligned cells; stacked records when too narrow; nested tables flatten inside cells |
 | Images | Rasterizes allowlisted images | Alt-text placeholder |
 | Resize / reflow | Call `Document.Render` at a new pixel width; browser demo does this on container resize | Call `Document.TTY` / `Result.TTY` with new columns; widget and browser demo reflow on resize |
@@ -1350,25 +1351,7 @@ This is a constrained float model: nested inline floats may start a new line, an
 
 The conformance harness can load images only when a case explicitly lists their vendored paths in `assets` and their hashes are present in the pinned manifest. It resolves local fixture paths, uses bounded image decoding, and caps each document at 16 images, 4MiB encoded data, and four million decoded pixels. Test runs never fetch image URLs. `max-height-025` now compares against its original pinned black PNG and passes.
 
-## Open Collaboration
-
-Run `task ci` before submitting changes. Contributions and feedback are welcome — please follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
-
-- [Report an issue](https://github.com/NimbleTerminal/nthtml/issues)
-- [Submit a pull request](https://github.com/NimbleTerminal/nthtml/pulls)
-
-## Acknowledgements
-
-We are very thankful to the [`go-text`](https://github.com/go-text) authors for [`go-text/typesetting`](https://github.com/go-text/typesetting) and [`go-text/render`](https://github.com/go-text/render), to Steven R. Wiley for [`oksvg`](https://github.com/srwiley/oksvg) and [`rasterx`](https://github.com/srwiley/rasterx), and to [`go-mermaid`](https://github.com/zkrebbekx/go-mermaid), [Chroma](https://github.com/alecthomas/chroma), [Charm](https://charm.land), [Kitty](https://sw.kovidgoyal.net/kitty/), and [Ghostty](https://ghostty.org).
-
-## License
-
-Part of the [Nimble Terminal](https://nimbleterminal.dev) family alongside [`ntpicture`](https://github.com/NimbleTerminal/ntpicture), [`ntsvg`](https://github.com/NimbleTerminal/ntsvg), [`ntpdf`](https://github.com/NimbleTerminal/ntpdf), [`nttypeset`](https://github.com/NimbleTerminal/nttypeset), and [`ntvideo`](https://github.com/NimbleTerminal/ntvideo). See [font notices](licenses/fonts/THIRD_PARTY_NOTICES.md) and [diagram dependency notices](licenses/diagrams/README.md).
-
-[MIT License](./LICENSE) — Copyright (c) 2024-2026 [Neomantra Corp](https://www.neomantra.com).
-
-----
-Made with :heart: and :fire: by the team behind [Nimble.Markets](https://nimble.markets).
+### Host-painted viewports, cascade layers, and hover
 
 For CSS-preserving bounded raster residency, see the opt-in [host-painted viewport API](docs/host-painted.md). It keeps full CSS layout and paints requested bands on a host worker.
 
@@ -1427,6 +1410,9 @@ Embedders must pass values consistent with their JavaScript `matchMedia` state.
 Color scheme continues to use `Options.ColorScheme`. Standalone TTY callers can
 use `Document.WithRenderState(ctx, state)` before `TTY`/`TTYLayout`; result TTY
 methods retain the render options. State changes create immutable snapshots.
+`Result.RootStyleProperty(tag, property)` returns a rendered `html` or `body`
+element's resolved CSS `display`, `direction`, `font-size`, or `opacity` value
+from that frame (empty when unavailable).
 
 `RenderState.OpenPopovers` lists the HTML ids of shown popovers, copied and
 bounded by document node/byte limits. Hosts should supply unique serialized ids.
@@ -1442,3 +1428,23 @@ including non-siblings. Normalization precedes selectors and generated markers.
 TTY progress/meter bars share raster value normalization and fit the available
 width; missing progress values use a question-mark bar. Meter low/high/optimum
 color semantics are not implemented. Live DOM group changes belong to the host.
+
+## Open Collaboration
+
+Run `task ci` before submitting changes. Contributions and feedback are welcome — please follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
+
+- [Report an issue](https://github.com/NimbleTerminal/nthtml/issues)
+- [Submit a pull request](https://github.com/NimbleTerminal/nthtml/pulls)
+
+## Acknowledgements
+
+We are very thankful to the [`go-text`](https://github.com/go-text) authors for [`go-text/typesetting`](https://github.com/go-text/typesetting) and [`go-text/render`](https://github.com/go-text/render), to Steven R. Wiley for [`oksvg`](https://github.com/srwiley/oksvg) and [`rasterx`](https://github.com/srwiley/rasterx), and to [`go-mermaid`](https://github.com/zkrebbekx/go-mermaid), [Chroma](https://github.com/alecthomas/chroma), [Charm](https://charm.land), [Kitty](https://sw.kovidgoyal.net/kitty/), and [Ghostty](https://ghostty.org).
+
+## License
+
+Part of the [Nimble Terminal](https://nimbleterminal.dev) family alongside [`ntpicture`](https://github.com/NimbleTerminal/ntpicture), [`ntsvg`](https://github.com/NimbleTerminal/ntsvg), [`ntpdf`](https://github.com/NimbleTerminal/ntpdf), [`nttypeset`](https://github.com/NimbleTerminal/nttypeset), and [`ntvideo`](https://github.com/NimbleTerminal/ntvideo). See [font notices](licenses/fonts/THIRD_PARTY_NOTICES.md) and [diagram dependency notices](licenses/diagrams/README.md).
+
+[MIT License](./LICENSE) — Copyright (c) 2024-2026 [Neomantra Corp](https://www.neomantra.com).
+
+----
+Made with :heart: and :fire: by the team behind [Nimble.Markets](https://nimble.markets).
