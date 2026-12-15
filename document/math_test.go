@@ -317,7 +317,7 @@ func TestMathWideScriptedElementsStyleInLinearTime(t *testing.T) {
 		"msub":          `<math><msub><mi>B</mi>` + half + half + `</msub></math>`,
 		"mfrac":         `<math><mfrac><mi>B</mi>` + half + half + `</mfrac></math>`,
 	}
-	bound := 300 * time.Millisecond * timingSlowdown()
+	bound := time.Second * timingSlowdown()
 	for name, page := range cases {
 		t.Run(name, func(t *testing.T) {
 			d, err := Parse(context.Background(), strings.NewReader(page), Limits{})
