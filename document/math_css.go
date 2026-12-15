@@ -382,7 +382,7 @@ func applyMathMLPresentationalHints(n *node, parent style, s *style, fgInherited
 		if c, valid := cssColor(trimASCIIWhitespace(mc), parent.fg); valid {
 			s.fg = c
 			s.explicitFg = true
-			*fgInherited = !asciiEqualFold(trimASCIIWhitespace(mc), "currentcolor")
+			*fgInherited = asciiEqualFold(trimASCIIWhitespace(mc), "currentcolor")
 		}
 	}
 	if mbg, ok := n.attrs["mathbackground"]; ok {

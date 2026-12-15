@@ -99,6 +99,11 @@ type ModelOptions struct {
 	// bindings. Mouse, wheel and exported methods are unaffected; hosts drive
 	// search through Search and NextMatch.
 	DisableKeys bool
+	// HostLinkActivation makes ActivateLink (including Enter and pointer click
+	// release on a link) always emit LinkMsg without scrolling local #fragment
+	// destinations first. Hosts perform default fragment navigation themselves
+	// via NavigateFragment after any click or navigation interception.
+	HostLinkActivation bool
 }
 
 // Model follows ntpicture's pointer-mutating component convention. Forward all
@@ -143,6 +148,7 @@ type Model struct {
 	focusKey                      focusOverlayKey
 	initial                       tea.Cmd
 	disableKeys                   bool
+	hostLinkActivation            bool
 	html                          *htmlState
 	htmlSeq                       uint64
 	htmlOpts                      document.Options
@@ -178,15 +184,16 @@ func NewWithOptions(result *document.Result, opts ModelOptions) *Model {
 		},
 	})
 	m := &Model{
-		pic:           pic,
-		focusPic:      focusPic,
-		cols:          80,
-		rows:          24,
-		match:         -1,
-		reflowTypeset: opts.ReflowTypeset,
-		renderOpts:    opts.RenderOptions,
-		disableKeys:   opts.DisableKeys,
-		htmlOpts:      opts.RenderOptions,
+		pic:                pic,
+		focusPic:           focusPic,
+		cols:               80,
+		rows:               24,
+		match:              -1,
+		reflowTypeset:      opts.ReflowTypeset,
+		renderOpts:         opts.RenderOptions,
+		disableKeys:        opts.DisableKeys,
+		hostLinkActivation: opts.HostLinkActivation,
+		htmlOpts:           opts.RenderOptions,
 	}
 	if opts.HostPainted {
 		m.hostPaint = &hostPaintState{}
@@ -516,7 +523,7 @@ func (m *Model) SetSize(cols, rows int) tea.Cmd {
 			return m.refocusSource()
 		}
 		var resize tea.Cmd
-		if m.source != nil && m.hostPaint.presentedPlan.Cols != m.cols {
+		if m.source != nil && m.hostPaint.presentedRevision == m.hostPaint.revision && m.hostPaint.presentedPlan.Cols != m.cols {
 			resize = m.presentPainted(false, true)
 		}
 		return tea.Batch(resize, m.paintViewport(true))
@@ -601,6 +608,42 @@ func (m *Model) Pan(dx, dy int) tea.Cmd {
 	}
 	m.x += max(-4096, min(4096, dx))
 	m.y += max(-16384, min(16384, dy))
+	return m.viewport()
+}
+
+// ScrollTo sets the desired document-pixel scroll origin in a single step,
+// clamping to the active layout bounds and emitting at most one PaintRequest
+// in host-painted mode. In LayoutTTY mode pt.Y maps to terminal rows at the
+// same 20px-per-row scale as Pan.
+func (m *Model) ScrollTo(pt image.Point) tea.Cmd {
+	if m == nil {
+		return nil
+	}
+	m.mouseDown, m.dragging = false, false
+	hadFeedback := m.hoverID != 0 || m.pressedLink != 0
+	m.pressedLink = 0
+	m.hoverID = 0
+	const maxCoord = 1 << 24
+	x := max(-maxCoord, min(maxCoord, pt.X))
+	y := max(-maxCoord, min(maxCoord, pt.Y))
+	if m.mode == LayoutTTY {
+		m.ttyTop = max(0, y/20)
+		m.scrollTTY(0)
+		return m.refreshHighlights()
+	}
+	if m.typesetFit == TypesetFitContain {
+		if hadFeedback {
+			return m.refreshHighlights()
+		}
+		return nil
+	}
+	m.x, m.y = x, y
+	if m.hostPaint != nil {
+		return m.paintViewport(hadFeedback)
+	}
+	if hadFeedback {
+		return m.showLinkFocus()
+	}
 	return m.viewport()
 }
 func (m *Model) Reset() tea.Cmd {

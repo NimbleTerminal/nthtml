@@ -419,3 +419,84 @@ func kittyBandPayload(raw string) string {
 	}
 	return payload.String()
 }
+
+func TestHostPaintScrollToAndKeepViewRetainsOriginAndZoom(t *testing.T) {
+	m := NewWithOptions(nil, ModelOptions{HostPainted: true})
+	defer m.Close()
+	driveRaw(t, m, m.Picture().SetTerminal(true, 10, 20), m.SetSize(40, 24))
+	page := paintedPage(t)
+
+	cmd, err := m.SetPaintedResult(paintInitial(t, page, m.PaintViewport(), 1), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	driveRaw(t, m, cmd)
+
+	// ScrollTo jumps >16,384px in one call and emits at most one PaintRequest.
+	scrollCmd := m.ScrollTo(image.Pt(0, 28005))
+	if m.PaintViewport().Origin.Y != 28005 {
+		t.Fatalf("ScrollTo Origin = %v, want Y=28005", m.PaintViewport().Origin)
+	}
+	if m.hostPaint.pending == nil {
+		t.Fatal("expected single PaintRequest for out-of-band ScrollTo")
+	}
+	req := *m.hostPaint.pending
+	driveRaw(t, m, scrollCmd, m.Update(readyPaint(t, req)))
+
+	// Zoom in by 4 steps (2x) and complete paint.
+	zoomCmd := m.Zoom(4)
+	if m.hostPaint.pending != nil {
+		req = *m.hostPaint.pending
+		driveRaw(t, m, zoomCmd, m.Update(readyPaint(t, req)))
+	}
+	savedVP := m.PaintViewport()
+	if savedVP.ZoomSteps != 4 || savedVP.Origin.Y != 28005 {
+		t.Fatalf("saved PaintViewport = %+v", savedVP)
+	}
+
+	// Case 1: Worker planned from m.PaintViewport() and keepView=true — retains
+	// exact sub-row Origin and ZoomSteps with zero additional PaintRequests.
+	cmd, err = m.SetPaintedResult(paintInitial(t, page, savedVP, 2), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	driveRaw(t, m, cmd)
+	if m.hostPaint.pending != nil {
+		t.Fatalf("unexpected PaintRequest on in-band keepView SetPaintedResult: %+v", m.hostPaint.pending.Plan)
+	}
+	if got := m.PaintViewport(); got.Origin != savedVP.Origin || got.ZoomSteps != savedVP.ZoomSteps {
+		t.Fatalf("in-band keepView lost Origin/ZoomSteps: got %+v, want %+v", got, savedVP)
+	}
+
+	// Case 2: Worker painted a default (0,0) unzoomed frame while viewer was at
+	// savedVP, and host installs with keepView=true — viewer retains Origin,
+	// ZoomSteps, and the currently displayed band (no flash to (0,0)), gates
+	// InputReady() until the reconciliation PaintRequest completes, and then
+	// presents revision 3 at the retained view.
+	beforeOutOfBandVP, _ := m.DocumentViewport()
+	defaultVP := PaintViewport{Cols: 40, Rows: 24, CellWidth: 10, CellHeight: 20}
+	cmd, err = m.SetPaintedResult(paintInitial(t, page, defaultVP, 3), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.PaintViewport(); got.Origin != savedVP.Origin || got.ZoomSteps != savedVP.ZoomSteps {
+		t.Fatalf("out-of-band keepView lost Origin/ZoomSteps: got %+v, want %+v", got, savedVP)
+	}
+	if midVP, ok := m.DocumentViewport(); !ok || midVP != beforeOutOfBandVP {
+		t.Fatalf("out-of-band keepView flashed DocumentViewport to %v, want retained %v", midVP, beforeOutOfBandVP)
+	}
+	if m.InputReady() {
+		t.Fatal("InputReady() should be false while out-of-band reconciliation paint is pending")
+	}
+	if m.hostPaint.pending == nil || m.hostPaint.pending.Plan.ZoomSteps != 4 {
+		t.Fatalf("expected reconciliation PaintRequest at zoom=4, got %+v", m.hostPaint.pending)
+	}
+	req = *m.hostPaint.pending
+	driveRaw(t, m, cmd, m.Update(readyPaint(t, req)))
+	if !m.InputReady() {
+		t.Fatal("InputReady() should become true after reconciliation PaintReady presents")
+	}
+	if disp, ok := m.DocumentViewport(); !ok || disp.Min.Y < 27900 {
+		t.Fatalf("reconciled DocumentViewport = %v (ok=%v)", disp, ok)
+	}
+}

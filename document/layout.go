@@ -44,13 +44,16 @@ type Box struct {
 	Color      color.RGBA
 }
 type Result struct {
-	rootStyles [2]rootStyleSnapshot
+	rootStyles      [2]rootStyleSnapshot
+	inspectedStyles map[string]rootStyleSnapshot
 	// MissingGlyphs counts visible characters with no glyph after font fallback.
 	MissingGlyphs int
-	// Warnings describe diagrams replaced by readable fallbacks.
+	// Warnings describe diagrams replaced by readable fallbacks or skipped SVG tags.
 	Warnings []string
-	Anchors  map[string]image.Point
-	document *Document
+	// WarningItems carries typed Warning entries corresponding 1:1 to Warnings.
+	WarningItems []Warning
+	Anchors      map[string]image.Point
+	document     *Document
 	// Image is the whole page, unless Options.NoImage left it to Paint.
 	Image  *image.RGBA
 	Boxes  []Box
@@ -98,6 +101,7 @@ type layout struct {
 	diagramCount, diagramPixels int
 	iconCount                   int
 	warnings                    []string
+	warningItems                []Warning
 	tableWork                   int
 	fragmentMathWork            int // MathFragment elements styled for math layout
 	intrinsic                   map[intrinsicKey][]intrinsicEntry
@@ -138,6 +142,11 @@ func (l *layout) pageHeightLimit() int {
 // and returns the function that restores the one before: every walk that
 // adds boxes for a node (block, inline and math layout) enters it, so a box
 // names the fragment that owns the node it comes from (fragmentOf).
+func (l *layout) addWarning(kind WarningKind, target, msg string) {
+	l.warnings = append(l.warnings, msg)
+	l.warningItems = append(l.warningItems, Warning{Kind: kind, Target: target, Message: msg})
+}
+
 func (l *layout) enterNode(n *node) func() {
 	prev := l.activeFragment
 	l.activeFragment = fragmentOf(n)
@@ -340,6 +349,10 @@ func (d *Document) Render(ctx context.Context, o Options) (*Result, error) {
 		linkColor = o.Colors.Link
 	}
 	rootStyle := style{rootSize: 16, size: 16, line: 22, spacing: [2]int{2, 2}, fg: fg, defaultFg: fg, defaultLink: linkColor, explicitFg: !d.hasAuthorColors && o.Colors.Text.A > 0, vw: o.Width, vh: viewportHeight(o)}
+	inspectedStyles, err := d.snapshotInspectedStyles(ctx, o.InspectIDs, lim, rootStyle)
+	if err != nil {
+		return nil, err
+	}
 	l.canvasBg, l.canvasNode = l.resolveCanvasBackground(rootStyle)
 	h := l.block(d.root, 0, 0, o.Width, -1, rootStyle)
 	if l.err != nil {
@@ -364,7 +377,7 @@ func (d *Document) Render(ctx context.Context, o Options) (*Result, error) {
 		return nil, limitError("pixels")
 	}
 	page := image.Rect(0, 0, o.Width, h)
-	result := &Result{rootStyles: l.rootStyles, Anchors: map[string]image.Point{}, Warnings: l.warnings, document: origDoc, Boxes: make([]Box, 0, len(l.ops)), ops: l.ops, opts: o, limits: lim, bg: l.canvasBg, size: page.Max}
+	result := &Result{rootStyles: l.rootStyles, inspectedStyles: inspectedStyles, Anchors: map[string]image.Point{}, Warnings: l.warnings, WarningItems: l.warningItems, document: origDoc, Boxes: make([]Box, 0, len(l.ops)), ops: l.ops, opts: o, limits: lim, bg: l.canvasBg, size: page.Max}
 	links, err := d.Links(ctx)
 	if err != nil {
 		return nil, err
@@ -432,9 +445,9 @@ func (l *layout) block(n *node, x, y, w, parentHeight int, parent style) int {
 
 func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 	if n.tag == "html" && n.parent == l.d.root {
-		l.rootStyles[0] = snapshotRootStyle(s)
+		l.rootStyles[0] = snapshotNodeStyle(n, s)
 	} else if n.tag == "body" && (n.parent == l.d.root || n.parent != nil && n.parent.tag == "html" && n.parent.parent == l.d.root) {
-		l.rootStyles[1] = snapshotRootStyle(s)
+		l.rootStyles[1] = snapshotNodeStyle(n, s)
 	}
 	s = l.controlSize(n, s)
 	previousHidden := l.activeHidden

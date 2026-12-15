@@ -24,8 +24,14 @@ On a worker, in one pass:
    Tea. Validation occurs before installation. A revision must strictly increase.
 
 The compiled `ExamplePlanPaint` demonstrates this pass. No layout is installed
-without a matching first band. `keepView` retains search state; the supplied plan
-owns scroll and zoom. Source/link focus resets; hosts can reapply source focus.
+without a matching first band. When `keepView` is true on an already-installed
+viewer, `SetPaintedResult` retains search state, `Origin`, `ZoomSteps`, and TTY
+scroll offset (reusing the supplied band with no `PaintRequest` when it covers
+the retained view, or keeping the currently displayed band on screen without
+flashing and gating `InputReady()` on the new revision until one reconciliation
+`PaintRequest` completes); when `keepView` is false (or on the first frame), the
+supplied plan owns scroll and zoom. Use `Model.ScrollTo(origin)` for single-step
+absolute scrolling. Source/link focus resets; hosts can reapply source focus.
 Installing during TTY defers picture submission until Typeset is selected. The
 viewer tracks the submitted revision separately, so it uploads the new band
 before accepting raster input. On installation it reconciles stale viewport

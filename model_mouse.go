@@ -112,7 +112,10 @@ func (m *Model) mouseReady() bool {
 		return false
 	}
 	if m.mode == LayoutTTY {
-		return true
+		return m.hostPaint == nil || !m.hostPaint.closed
+	}
+	if m.hostPaint != nil && (m.hostPaint.closed || m.hostPaint.presentedRevision != m.hostPaint.revision) {
+		return false
 	}
 	s := m.pic.Status()
 	return m.pic.Visible() && !m.pic.Closed() && s.Err == nil && s.Presented > 0 && s.Presented == s.Generation
@@ -142,9 +145,28 @@ func (m *Model) mousePress(v tea.MouseClickMsg) (cmd tea.Cmd) {
 	}
 	return nil
 }
+
+// CancelPress clears any active pointer press and in-progress drag state
+// without activating a pressed link or discarding an already committed text
+// selection. Any subsequent MouseReleaseMsg for the cancelled press becomes a
+// no-op.
+func (m *Model) CancelPress() tea.Cmd {
+	if m == nil {
+		return nil
+	}
+	hadPress := m.pressedLink != 0
+	m.pressedLink = 0
+	m.mouseDown = false
+	m.dragging = false
+	if hadPress {
+		return m.refreshHighlights()
+	}
+	return nil
+}
+
 func (m *Model) mouseRelease(v tea.MouseReleaseMsg) (cmd tea.Cmd) {
 	hadPress := m.pressedLink != 0
-	if image.Pt(v.X, v.Y) != m.pressCell {
+	if hadPress && image.Pt(v.X, v.Y) != m.pressCell {
 		m.hoverID = 0
 	}
 	defer func() {

@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 )
 
 // ImageSource identifies an image URL referenced by a Document and whether it
@@ -119,34 +120,24 @@ func svgIntrinsicDimensions(source string) (int, int) {
 	return 256, 256
 }
 
-func decodeSVGImage(data []byte) (image.Image, error) {
+func decodeSVGImage(ctx context.Context, data []byte) (image.Image, error) {
 	if len(data) > maxSVGBytes {
 		return nil, ErrLimit
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	source := strings.TrimSpace(string(data))
 	if !strings.Contains(source, "<svg") {
 		return nil, fmt.Errorf("not an SVG")
 	}
 	w, h := svgIntrinsicDimensions(source)
-	return (DefaultDiagramRenderer{}).RenderDiagram(context.Background(), "svg", source, w, h)
+	return (DefaultDiagramRenderer{}).RenderDiagram(ctx, "svg", source, w, h)
 }
 
-// DecodeImage bounds encoded bytes and decoded dimensions before allocation.
-// Use its result in Options.Images or Options.BackgroundImages to explicitly
-// permit a local resource (PNG, JPEG, GIF, or bounded SVG).
-func DecodeImage(r io.Reader) (image.Image, error) {
-	data, e := io.ReadAll(io.LimitReader(r, (1<<20)+1))
-	if e != nil {
-		return nil, e
-	}
-	if len(data) > 1<<20 {
-		return nil, ErrLimit
-	}
+func decodeRasterBytes(data []byte) (image.Image, error) {
 	cfg, _, e := image.DecodeConfig(bytes.NewReader(data))
 	if e != nil {
-		if img, svgErr := decodeSVGImage(data); svgErr == nil {
-			return img, nil
-		}
 		return nil, e
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 4096 || cfg.Height > 4096 || cfg.Width > (4<<20)/cfg.Height {
@@ -154,6 +145,81 @@ func DecodeImage(r io.Reader) (image.Image, error) {
 	}
 	img, _, e := image.Decode(bytes.NewReader(data))
 	return img, e
+}
+
+func readBoundedImageBytes(r io.Reader, maxBytes int64) ([]byte, error) {
+	if r == nil {
+		return nil, fmt.Errorf("nthtml: nil image reader")
+	}
+	if maxBytes <= 0 || maxBytes > MaxEncodedImageBytes {
+		return nil, ErrLimit
+	}
+	data, e := io.ReadAll(io.LimitReader(r, maxBytes+1))
+	if e != nil {
+		return nil, e
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, ErrLimit
+	}
+	return data, nil
+}
+
+// MaxEncodedImageBytes is the hard ceiling accepted by DecodeImageWithLimit and
+// DecodeRasterImageWithLimit (64 MiB), guarding 32-bit WASM allocations while
+// allowing host-configured encoded image caps above DecodeImage's 1 MiB default.
+const MaxEncodedImageBytes = 64 << 20
+
+// DecodeImage bounds encoded bytes (1 MiB) and decoded dimensions before
+// allocation. Use its result in Options.Images or Options.BackgroundImages to
+// explicitly permit a local resource (PNG, JPEG, GIF, WebP, or bounded SVG).
+func DecodeImage(r io.Reader) (image.Image, error) {
+	return DecodeImageWithLimit(r, 1<<20)
+}
+
+// DecodeRasterImageWithLimit decodes a raster image (PNG, JPEG, GIF, or WebP)
+// from r without falling back to SVG rasterization, enforcing maxBytes
+// (1..MaxEncodedImageBytes) on the encoded stream and the standard 4096x4096 /
+// 4-megapixel decoded dimension caps before allocation.
+func DecodeRasterImageWithLimit(r io.Reader, maxBytes int64) (image.Image, error) {
+	data, err := readBoundedImageBytes(r, maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	return decodeRasterBytes(data)
+}
+
+// DecodeSVGImage decodes and rasterizes a bounded standalone SVG image (up to
+// 256 KiB) under ctx, honouring ctx cancellation and deadlines without network
+// or external resource access.
+func DecodeSVGImage(ctx context.Context, r io.Reader) (image.Image, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	data, err := readBoundedImageBytes(r, maxSVGBytes)
+	if err != nil {
+		return nil, err
+	}
+	return decodeSVGImage(ctx, data)
+}
+
+// DecodeImageWithLimit decodes a PNG, JPEG, GIF, WebP, or bounded SVG image
+// from r, enforcing maxBytes (1..MaxEncodedImageBytes) on the encoded stream
+// and the standard 4096x4096 / 4-megapixel decoded dimension caps before
+// allocation. Callers that distinguish raster Content-Types from image/svg+xml
+// should prefer DecodeRasterImageWithLimit and DecodeSVGImage.
+func DecodeImageWithLimit(r io.Reader, maxBytes int64) (image.Image, error) {
+	data, err := readBoundedImageBytes(r, maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	img, err := decodeRasterBytes(data)
+	if err == nil {
+		return img, nil
+	}
+	if svgImg, svgErr := decodeSVGImage(context.Background(), data); svgErr == nil {
+		return svgImg, nil
+	}
+	return nil, err
 }
 
 // DecodeDataURL decodes base64 PNG/JPEG/GIF/SVG data URLs for an explicit Images entry.

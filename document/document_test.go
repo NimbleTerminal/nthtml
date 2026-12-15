@@ -161,7 +161,13 @@ func FuzzRender(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if r, e := d.Render(context.Background(), Options{Width: 200}); e == nil {
+		_ = d.FontSourceList()
+		_ = d.FontSources()
+		if r, e := d.Render(context.Background(), Options{Width: 200, InspectIDs: []string{"target"}, State: RenderState{Active: "target"}}); e == nil {
+			if len(r.WarningItems) != len(r.Warnings) {
+				t.Fatalf("WarningItems (%d) != Warnings (%d)", len(r.WarningItems), len(r.Warnings))
+			}
+			_ = r.StyleProperty("target", "display")
 			index := r.TextIndex()
 			_ = index.Search("inline text")
 			_, _ = r.Fragment("#target")

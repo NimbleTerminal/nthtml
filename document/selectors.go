@@ -538,6 +538,8 @@ func (ps pseudoSelector) matches(n *node) bool {
 		return n.popoverOpen
 	case "hover":
 		return n.hovered
+	case "active":
+		return n.active
 	case "root", "scope":
 		if n.tag == "html" {
 			return true

@@ -64,7 +64,7 @@ type style struct {
 	centerBlock                                bool
 	collapse                                   bool
 	size, line                                 int
-	fg, bg                                     color.RGBA
+	fg, bg, cssFg, cssBg                       color.RGBA
 	defaultFg, defaultLink                     color.RGBA
 	border                                     [4]color.RGBA
 	margin, padding                            [4]cssLength // top, right, bottom, left
@@ -1445,9 +1445,83 @@ func resolveContent(v string) (string, bool) {
 // @namespace) are skipped up to ';'. Cascade layers preserve document-wide
 // order. @supports evaluates bounded renderer capabilities. Other block
 // at-rules are skipped with brace matching.
+// FontURL describes a single src: url(...) candidate and optional format(...)
+// hint inside a @font-face rule.
+type FontURL struct {
+	URL    string
+	Format string
+}
+
+// FontFaceSource describes a parsed @font-face rule and its candidate font URLs.
+// Weight and Style hold the normalized CSS font-weight (for example "",
+// "normal", "bold", "700", or a variable-font range "100 900") and font-style
+// ("", "normal", "italic", or "oblique").
+type FontFaceSource struct {
+	Family  string
+	Weight  string
+	Style   string
+	Sources []FontURL
+}
+
 type fontFaceRule struct {
-	family string
-	urls   []string
+	family  string
+	weight  string
+	style   string
+	sources []FontURL
+}
+
+func (ff fontFaceRule) matchesWeight(wantBold bool) (exact, Range bool) {
+	w := strings.TrimSpace(strings.ToLower(ff.weight))
+	if w == "" {
+		return !wantBold, false
+	}
+	parts := strings.Fields(w)
+	parseW := func(tok string) (int, bool) {
+		switch tok {
+		case "normal":
+			return 400, true
+		case "bold":
+			return 700, true
+		}
+		n, err := strconv.Atoi(tok)
+		if err != nil || n < 1 || n > 1000 {
+			return 0, false
+		}
+		return n, true
+	}
+	target := 400
+	if wantBold {
+		target = 700
+	}
+	if len(parts) == 1 {
+		n, ok := parseW(parts[0])
+		if !ok {
+			return false, false
+		}
+		if wantBold {
+			return n >= 600, false
+		}
+		return n < 600, false
+	}
+	if len(parts) == 2 {
+		lo, ok1 := parseW(parts[0])
+		hi, ok2 := parseW(parts[1])
+		if ok1 && ok2 {
+			if lo > hi {
+				lo, hi = hi, lo
+			}
+			if target >= lo && target <= hi {
+				return true, true
+			}
+		}
+	}
+	return false, false
+}
+
+func (ff fontFaceRule) matchesStyle(wantItalic bool) bool {
+	st := strings.TrimSpace(strings.ToLower(ff.style))
+	isItalic := strings.HasPrefix(st, "italic") || strings.HasPrefix(st, "oblique")
+	return isItalic == wantItalic
 }
 
 func parseFontFaceRule(body string) (fontFaceRule, bool) {
@@ -1465,27 +1539,58 @@ func parseFontFaceRule(body string) (fontFaceRule, bool) {
 			if fam != "" && len(fam) <= 256 {
 				ff.family = fam
 			}
+		case "font-weight":
+			w := strings.ToLower(strings.Join(strings.Fields(v), " "))
+			if w != "" && len(w) <= 64 {
+				ff.weight = w
+			}
+		case "font-style":
+			fields := strings.Fields(strings.ToLower(v))
+			if len(fields) > 0 {
+				switch fields[0] {
+				case "normal", "italic", "oblique":
+					ff.style = fields[0]
+				}
+			}
 		case "src":
-			rest := v
-			for len(rest) > 0 {
-				idx := strings.Index(strings.ToLower(rest), "url(")
-				if idx < 0 {
-					break
+			items, ok := splitSelectorList(v)
+			if !ok {
+				items = []string{v}
+			}
+			for _, item := range items {
+				rest := item
+				for len(rest) > 0 && len(ff.sources) < 8 {
+					idx := strings.Index(strings.ToLower(rest), "url(")
+					if idx < 0 {
+						break
+					}
+					rest = rest[idx:]
+					end := closingParen(rest, 3)
+					if end < 0 {
+						break
+					}
+					u, ok := parseCSSURLArgument(rest[4:end])
+					if !ok {
+						u = strings.Trim(strings.TrimSpace(rest[4:end]), "'\"")
+					}
+					rest = rest[end+1:]
+					format := ""
+					trimmedAfter := strings.TrimSpace(rest)
+					if len(trimmedAfter) >= 8 && strings.EqualFold(trimmedAfter[:7], "format(") {
+						fEnd := closingParen(trimmedAfter, 6)
+						if fEnd > 7 {
+							format = strings.ToLower(strings.Trim(strings.TrimSpace(trimmedAfter[7:fEnd]), "'\""))
+							rest = trimmedAfter[fEnd+1:]
+						}
+					}
+					if validExtractedCSSURL(u) {
+						ff.sources = append(ff.sources, FontURL{URL: u, Format: format})
+					}
 				}
-				rest = rest[idx:]
-				end := closingParen(rest, 3)
-				if end < 0 {
-					break
-				}
-				u := strings.Trim(strings.TrimSpace(rest[4:end]), "'\"")
-				if u != "" && len(u) <= 512 && len(ff.urls) < 8 {
-					ff.urls = append(ff.urls, u)
-				}
-				rest = rest[end+1:]
 			}
 		}
 	}
-	return ff, ff.family != "" && len(ff.urls) > 0
+	return ff, ff.family != "" && len(ff.sources) > 0
 }
 
 func parseCSS(s string, budget int) ([]rule, error) {
@@ -2536,7 +2641,7 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 	} else if c, ok := cssColor(cv, parent.fg); ok {
 		s.fg = c
 		s.explicitFg = true
-		fgInherited = !strings.EqualFold(strings.TrimSpace(cv), "currentcolor")
+		fgInherited = strings.EqualFold(strings.TrimSpace(cv), "currentcolor")
 	}
 	cssSized := false // font-size set by the cascade: line-height: normal follows the new size
 	if fsv, hasFSV := values["font-size"]; hasFSV {
@@ -3320,6 +3425,10 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 		}
 	}
 	s.visibilityHidden = s.hidden
+	s.cssFg, s.cssBg = s.fg, s.bg
+	if fgInherited && parent.cssFg != (color.RGBA{}) {
+		s.cssFg = parent.cssFg
+	}
 	if s.opacitySet {
 		eff := s.effectiveOpacity()
 		if eff <= 0 {

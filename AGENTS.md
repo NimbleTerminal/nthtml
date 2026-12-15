@@ -127,15 +127,15 @@ pins.
 
 | Path | Role |
 | --- | --- |
-| `model.go`, `kitty_cells.go` | `Model`, `ModelOptions`, `LayoutMode`, `TypesetFit`, viewport cropping, zoom/pan, and `ntpicture` integration. |
+| `model.go`, `kitty_cells.go` | `Model`, `ModelOptions`, `LayoutMode`, `TypesetFit`, viewport cropping, zoom/pan/`ScrollTo`, and `ntpicture` integration. |
 | `model_html.go` | Async `SetHTML`, `SetHTMLKeepView`, `SetHTMLSource`, `RenderedMsg`, monotonic cancellation, and background width reflow. |
-| `model_paint.go` | Host-painted viewport planning (`PlanPaint`, `PaintRequest`, `PaintedResult`, `SetPaintedResult`). |
-| `model_focus.go`, `model_links.go`, `model_mouse.go`, `model_navigation.go` | Link and source focus rings (clipped inside fragments), pointer hover/press, drag selection, `/` search, and copy. |
+| `model_paint.go` | Host-painted viewport planning (`PlanPaint`, `PaintRequest`, `PaintedResult`, `SetPaintedResult` with `keepView` origin/zoom retention). |
+| `model_focus.go`, `model_links.go`, `model_mouse.go`, `model_navigation.go` | Link and source focus rings (clipped inside fragments), `HostLinkActivation`, pointer hover/press/`CancelPress`, drag selection, `/` search, and copy. |
 | `document/document.go`, `fragment.go`, `fragment_layout.go` | `Parse`, `ParseWith`, `Document`, `Result`, `Limits`, `ErrLimit`, and untrusted `<nthtml-fragment>` tokenization, ID prefixing, and clip/isolation rules. |
-| `document/css.go`, `selectors.go`, `rule_index.go`, `layers.go`, `supports.go`, `media_range.go`, `platform_state.go`, `root_style.go`, `css_rule_count.go` | Bounded CSS parser, selector matching and `:has()`, `@layer`, `@media`, `@supports`, `CSSRuleCount`, `RenderState`/popovers, and `RootStyleProperty`. |
+| `document/css.go`, `css_subres.go`, `selectors.go`, `rule_index.go`, `layers.go`, `supports.go`, `media_range.go`, `platform_state.go`, `root_style.go`, `css_rule_count.go` | Bounded CSS parser, `ScanCSSImports`/`RewriteCSSURLs`, selector matching and `:has()`, `@layer`, `@media`, `@supports`, `CSSRuleCount`, `RenderState` (`:active`, popovers), and `RootStyleProperty`/`StyleProperty`. |
 | `document/layout.go`, `blocks.go`, `flex.go`, `grid.go`, `table*.go`, `position.go`, `floats.go`, `margins.go`, `pages.go` | Block/inline formatting, flex, grid, tables (`colspan`/`rowspan`, collapsed/separate borders), constrained positioning, floats, margin collapse, and `PageBreak`. |
-| `document/paint.go`, `painter.go`, `background.go`, `rounded.go`, `image.go`, `diagram.go`, `svg_color.go`, `controls.go` | Display-list recording, viewport band `Painter`, backgrounds/gradients, allowlisted images, `ntsvg`/Mermaid diagrams, and static form-control rendering. |
-| `document/fonts.go`, `font_values.go`, `glyph_fallback.go`, `text_metrics.go`, `woff.go` | `ntfonts` faces, `@font-face` / `Options.WebFonts`, bounded WOFF 1.0 unpacking, and per-run glyph fallback. |
+| `document/paint.go`, `painter.go`, `background.go`, `rounded.go`, `image.go`, `diagram.go`, `svg_color.go`, `controls.go` | Display-list recording, viewport band `Painter`, backgrounds/gradients, allowlisted images (`DecodeImageWithLimit`), `ntsvg`/Mermaid diagrams (`WarningItems`), and static form-control rendering. |
+| `document/fonts.go`, `font_values.go`, `glyph_fallback.go`, `text_metrics.go`, `woff.go` | `ntfonts` faces, `@font-face` (`FontSourceList`, `FontSources`) / `Options.WebFonts` variant selection, bounded WOFF 1.0 unpacking, and per-run glyph fallback. |
 | `document/math*.go`, `stixtwomath_regular.otf.zlib` | W3C MathML Core layout, OpenType `MATH` table reader, Operator Dictionary, stretchy/scripted/table math, and embedded STIX Two Math. |
 | `document/tty*.go`, `navigation.go`, `links.go` | Terminal-cell `TTYLayout`, 2D TTY math, Unicode/stacked tables, UAX #29 grapheme wrapping and fragment separators, OSC 8 links, and cluster-aware `TextIndex`. |
 | `latex/` | Lexer, bounded parser, symbol tables, MathML Core emitter, and HTML delimiter scanner (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`). |

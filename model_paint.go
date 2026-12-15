@@ -153,7 +153,11 @@ type hostPaintState struct {
 
 // SetPaintedResult atomically replaces layout and initial raster. Validation
 // happens before any state change. No painting occurs on the caller's goroutine.
-// keepView retains search choices; the supplied plan owns scroll and zoom.
+// When keepView is true and a previous layout is already installed, the viewer
+// retains its current scroll Origin, ZoomSteps, TTY row offset, and search
+// query (reconciling in-band without a PaintRequest when frame.Plan covers the
+// retained view, or emitting a single PaintRequest otherwise); when keepView is
+// false (or no layout was previously installed), frame.Plan owns scroll and zoom.
 func (m *Model) SetPaintedResult(frame PaintedResult, keepView bool) (tea.Cmd, error) {
 	if m.hostPaint == nil || m.hostPaint.closed {
 		return nil, fmt.Errorf("nthtml: host-painted mode required")
@@ -164,8 +168,10 @@ func (m *Model) SetPaintedResult(frame PaintedResult, keepView bool) (tea.Cmd, e
 	if err := validatePaint(frame.Result, frame.Plan, frame.Image); err != nil {
 		return nil, err
 	}
+	hadResult := m.result != nil
 	m.cancelPaint()
 	h := m.hostPaint
+	prevPlan, prevSource := h.plan, m.source
 	h.revision, h.plan = frame.Revision, frame.Plan
 	m.result, m.renderOpts = frame.Result, frame.Result.Options()
 	m.source = frame.Image
@@ -182,8 +188,10 @@ func (m *Model) SetPaintedResult(frame PaintedResult, keepView bool) (tea.Cmd, e
 		m.match = -1
 		m.ttyTop = 0
 	}
-	m.zoom = frame.Plan.ZoomSteps
-	m.x, m.y = frame.Plan.Viewport.Min.X, frame.Plan.Viewport.Min.Y
+	if !keepView || !hadResult {
+		m.zoom = frame.Plan.ZoomSteps
+		m.x, m.y = frame.Plan.Viewport.Min.X, frame.Plan.Viewport.Min.Y
+	}
 	m.err = nil
 	m.resetTextLayout()
 	m.overlayImg = nil
@@ -192,6 +200,21 @@ func (m *Model) SetPaintedResult(frame PaintedResult, keepView bool) (tea.Cmd, e
 	if m.mode == LayoutTTY {
 		m.reflowTTY()
 		return nil, nil
+	}
+	if keepView && hadResult {
+		reconcile := m.paintViewport(true)
+		if h.presentedRevision == h.revision {
+			return reconcile, nil
+		}
+		if h.presentedRevision > 0 {
+			// Retain the previously presented band on m.pic until the
+			// out-of-band reconciliation PaintRequest completes, avoiding a
+			// one-frame visual flash and keeping DocumentViewport/CellToDocument
+			// at the retained view while InputReady() gates hits on revision.
+			h.plan, m.source = prevPlan, prevSource
+			return reconcile, nil
+		}
+		return tea.Batch(m.presentPainted(true, true), reconcile), nil
 	}
 	present := m.presentPainted(true, true)
 	v := m.PaintViewport()
@@ -253,10 +276,11 @@ func (m *Model) PaintedRevision() uint64 {
 	return m.hostPaint.revision
 }
 
-// InputReady reports that the current raster has completed presentation. A host
-// should pair this with its own DOM/frame revision check before dispatching hits.
+// InputReady reports that the installed revision's raster has completed
+// presentation. A host should pair this with its own DOM/frame revision check
+// before dispatching hits.
 func (m *Model) InputReady() bool {
-	return m.mouseReady() && (m.hostPaint == nil || !m.hostPaint.closed)
+	return m.mouseReady() && (m.hostPaint == nil || (!m.hostPaint.closed && (m.mode == LayoutTTY || m.hostPaint.presentedRevision == m.hostPaint.revision)))
 }
 
 func (m *Model) paintViewport(overlays bool) tea.Cmd {

@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -79,6 +80,10 @@ type Colors struct {
 type Options struct {
 	// HoverSource is the host-hit-tested element ID; it and its ancestors match :hover.
 	HoverSource string
+	// InspectIDs opts specific element IDs into per-frame resolved CSS property
+	// snapshots accessible via Result.StyleProperty(id, property). Bounded by
+	// Limits.Nodes and Limits.Bytes; duplicates and unknown IDs are harmless.
+	InspectIDs []string
 	// Fonts defaults to ntfonts.Embedded; missing families fall back to Go fonts.
 	Fonts FaceSource
 	// WebFonts is an optional allowlist of OpenType/TrueType/WOFF font bytes
@@ -132,6 +137,7 @@ type node struct {
 	mathNS        bool
 	popoverOpen   bool
 	hovered       bool
+	active        bool
 	decl          map[string]string
 	firstLineDecl map[string]string
 	parent        *node
@@ -751,12 +757,23 @@ func (d *Document) forInteraction(ctx context.Context, width int, scheme, hover 
 		hasMedia:    d.hasMedia,
 		nodeSeq:     d.nodeSeq,
 	}
-	if hover != "" {
+	if hover != "" || state.Active != "" {
 		var mark func(*node)
 		mark = func(n *node) {
-			if n.attrs["id"] == hover {
-				for p := n; p != nil; p = p.parent {
-					p.hovered = true
+			id := n.attrs["id"]
+			if id == "" && isControl(n) {
+				id = "nthtml-control-" + strconv.Itoa(n.hostSeq)
+			}
+			if id != "" {
+				if hover != "" && id == hover {
+					for p := n; p != nil; p = p.parent {
+						p.hovered = true
+					}
+				}
+				if state.Active != "" && id == state.Active {
+					for p := n; p != nil; p = p.parent {
+						p.active = true
+					}
 				}
 			}
 			for _, c := range n.children {

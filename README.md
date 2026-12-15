@@ -783,7 +783,7 @@ specific subset below works; it does not imply browser-compatible behavior.
 | Unicode text | Partial | Text is drawn from the bundled fonts; TTY wrapping measures terminal cells. No full complex-script shaping, bidi layout, font fallback, or guaranteed emoji coverage. |
 | Colors | Partial | CSS named colors (including `rebeccapurple`), `transparent`, `currentColor`, 3/4/6/8-digit hex, `rgb()` / `rgba()` and `hsl()` / `hsla()` with legacy comma or modern space/slash syntax. Alpha compositing and channel clamping. No system colors, relative colors, `color()`, `color-mix()`, Lab/OKLab, or wide-gamut color spaces. |
 | Tables | Partial | Shared content-aware Typeset column widths across explicit rows, row groups (`thead`, `tbody`, `tfoot`), and `<colgroup>`/`<col>` width/background specs with shrink-to-fit auto table width; `caption-side: top \| bottom` captions, nested tables, bold headers, row/group/column backgrounds, uniform row heights, and cell `text-align` / `vertical-align: top\|middle\|bottom`. TTY uses content-based column widths and wrapping. Solid `border-collapse: collapse` / `separate`, with shared-edge conflict resolution. `colspan` / `rowspan` share a bounded grid in both layouts; `rowspan="0"` reaches the end of its row group. Typeset supports one/two supported non-percentage lengths for `border-spacing` (2px by default, HTML `cellspacing` attribute supported, capped at 256px; ignored when collapsed). TTY keeps compact Unicode borders without pixel gutters. |
-| Images | Partial | Explicit `Options.Images[src]` and `Options.BackgroundImages[url]` allowlists; `Document.ImageSources`, `Document.BackgroundImageSources`, and `Document.ImageSourceList` list referenced URLs; `DecodeImage` and `DecodeDataURL` decode bounded PNG/JPEG/GIF and SVG images. Images flow inline by default (or as blocks with `display: block`), take their own pixel size, the `width`/`height` attributes, or a CSS width/height, keep their aspect ratio when one side is given (or follow CSS `aspect-ratio`), apply `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), and never exceed the containing box. Missing images with non-empty `alt` show `[image: alt]` (a block or flex-item image whose fixed box is narrower than that text clips one line of it to the box); empty or absent `alt` renders no text and reserves an empty `width`×`height` box when both dimensions are known (so spacer images work in layout), or takes no space otherwise. No automatic file/URL loading or animated playback. |
+| Images | Partial | Explicit `Options.Images[src]` and `Options.BackgroundImages[url]` allowlists; `Document.ImageSources`, `Document.BackgroundImageSources`, and `Document.ImageSourceList` list referenced URLs; `DecodeImage`, `DecodeImageWithLimit`, `DecodeRasterImageWithLimit`, `DecodeSVGImage`, and `DecodeDataURL` decode bounded PNG/JPEG/GIF/WebP and SVG images. Images flow inline by default (or as blocks with `display: block`), take their own pixel size, the `width`/`height` attributes, or a CSS width/height, keep their aspect ratio when one side is given (or follow CSS `aspect-ratio`), apply `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`), and never exceed the containing box. Missing images with non-empty `alt` show `[image: alt]` (a block or flex-item image whose fixed box is narrower than that text clips one line of it to the box); empty or absent `alt` renders no text and reserves an empty `width`×`height` box when both dimensions are known (so spacer images work in layout), or takes no space otherwise. No automatic file/URL loading or animated playback. |
 | Embedded SVG | Partial | Inline `<svg>` fragments rasterize through ntsvg; shapes, paths, text, basic gradients, and markers in a bounded SVG subset. Aspect ratio is preserved; width/height attributes and CSS sizing are supported. Flex intrinsic sizing accounts for icon dimensions. Embedded SVG `currentColor` paint values use the surrounding HTML color; local SVG `color` attributes/inline declarations override it on descendants. This is not a full SVG CSS cascade. TTY uses aria-label/title/desc. Optional host-supplied raster images via `Options.SVGImages`; no automatic resource loading, use/references inside definitions, SVG stylesheets, scripts, foreignObject, or SVG-internal link navigation. |
 | Mermaid | Partial | `pre.mermaid`, `div.mermaid`, or `pre > code.language-mermaid`; flowchart/graph, sequenceDiagram, stateDiagram-v2, classDiagram, and pie via pure-Go go-mermaid → ntsvg. TTY retains source. Not full Mermaid compatibility; directives and other diagram families are unsupported. |
 | MathML Core | Partial | Native W3C MathML Core layout (`display: inline math` / `block math`) with embedded SIL OFL-1.1 STIX Two Math (`document.DefaultMathFonts`), pure-Go OpenType `MATH` table reader, bounded WOFF 1.0 + `@font-face` (`Options.WebFonts`), Operator Dictionary, `<mrow>`, `<mfrac>`, `<msqrt>`/`<mroot>`, `<msub>`/`<msup>`/`<msubsup>`, `<munder>`/`<mover>`/`<munderover>`, `<mmultiscripts>`, stretchy/large operators, `<mpadded>`, `<mphantom>`, `<merror>`, `<mtable>`/`<mtr>`/`<mtd>`, `math-style`, `math-shift`, `math-depth`, `font-size: math`, and `text-transform: math-auto`. Preserves `intent` and unknown attributes in the DOM; TTY formats inline `<math>` as Unicode math and `<math display="block">` on a 2D Unicode box-drawing cell grid (with narrow-width wrap fallback), and `nimbleterminal.dev/nthtml/latex` compiles bounded TeX/`amsmath` math into canonical MathML Core. Legacy non-Core MathML (`menclose`, `mfenced`, line breaking, elementary math) is out of scope; see [docs/mathml-core.md](docs/mathml-core.md). |
@@ -1383,13 +1383,34 @@ on the hit-tested element and its ancestors. This state is immutable per render;
 
 CSS `:hover` matches the host-supplied target and its ancestors, including inside
 `:is()`, `:not()` and `:has()`. The host supplies an element ID through
-`Options.HoverSource`; an empty or absent ID clears hover.
+`Options.HoverSource`; an empty or absent ID clears hover. Setting
+`ModelOptions.HostLinkActivation` (or `SetHostLinkActivation(true)`) makes
+`ActivateLink`, `Enter`, and click-release emit `LinkMsg` for `#fragment` links
+too so hosts can run click handlers before calling `NavigateFragment`;
+`Model.CancelPress()` aborts an active pointer press or drag without activating
+a link, and `Model.ScrollTo(origin)` scrolls directly to a document-pixel origin
+in one step.
 
 ### Declarative platform state
 
 `document.CSSRuleCount(css)` returns the renderer's rule count for host admission
 budgets, including expanded nesting, layers and supported conditions. It applies
 the renderer's byte/rule ceilings and parser bounds; reject a sheet on error.
+`document.ScanCSSImports(css)` extracts leading `@import` descriptors
+(`CSSImport{URL, Layer, AnonymousLayer, Supports, Media, Start, End}`) and
+returns the remaining stylesheet with leading `@import` statements stripped, and
+`document.RewriteCSSURLs(css, resolve)` rewrites `url(...)` and `@import "..."`
+targets outside comments and unrelated string literals.
+`document.DecodeImageWithLimit(r, maxBytes)` and raster-only
+`document.DecodeRasterImageWithLimit(r, maxBytes)` decode bounded
+PNG/JPEG/GIF/WebP streams with a caller-chosen encoded byte cap up to
+`MaxEncodedImageBytes` (64 MiB), `document.DecodeSVGImage(ctx, r)` decodes
+standalone SVG images under a caller `context.Context`, and
+`Document.FontSourceList()` / `Document.FontSources()` expose parsed
+`@font-face` descriptors (`Family`, `Weight`, `Style`, `Sources`) for host
+pre-fetching into `Options.WebFonts`. Non-fatal rendering notices on
+`Result.WarningItems` pair 1:1 with `Result.Warnings` using typed `WarningKind`
+values (`WarningSVGSkippedElement`, `WarningDiagramFallback`).
 
 `@supports` and `document.Supports(condition)` use the renderer's bounded
 capability evaluator: declaration values reuse layout parsers, selectors use
@@ -1407,12 +1428,18 @@ also used by `any-hover`), and `Scripting` (`none`, `initial-only`, or `enabled`
 Empty/unknown values choose standalone defaults: `reduce`, `none`, and `none`.
 These inputs only select CSS branches; they enable no scripts or input devices.
 Embedders must pass values consistent with their JavaScript `matchMedia` state.
-Color scheme continues to use `Options.ColorScheme`. Standalone TTY callers can
+Color scheme continues to use `Options.ColorScheme`. `RenderState.Active`
+supplies an active/pressed element ID so it and its ancestors match `:active`
+(synthetic `nthtml-control-N` controls included). Standalone TTY callers can
 use `Document.WithRenderState(ctx, state)` before `TTY`/`TTYLayout`; result TTY
 methods retain the render options. State changes create immutable snapshots.
 `Result.RootStyleProperty(tag, property)` returns a rendered `html` or `body`
-element's resolved CSS `display`, `direction`, `font-size`, or `opacity` value
-from that frame (empty when unavailable).
+element's resolved CSS `display`, `visibility`, `position`, `overflow`
+(`overflow-x`, `overflow-y`), `opacity`, `direction`, `font-size`,
+`line-height`, `font-weight`, `font-style`, `color`, `background-color`,
+`text-align`, `white-space`, or `z-index` value from that frame, and
+`Options.InspectIDs` opts specific element IDs into the same per-frame snapshots
+via `Result.StyleProperty(id, property)` (empty when unavailable).
 
 `RenderState.OpenPopovers` lists the HTML ids of shown popovers, copied and
 bounded by document node/byte limits. Hosts should supply unique serialized ids.

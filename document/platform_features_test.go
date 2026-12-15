@@ -160,10 +160,27 @@ func TestDetailsGroupsAndControlBars(t *testing.T) {
 }
 
 func FuzzSupports(f *testing.F) {
-	for _, s := range []string{"(display:grid)", "not ((width:1px) and (color:red) or (display:flex))", "selector(:has(a))", "(color:var(--x))", "(:\xff\xffvar())", "(:\xff\xff var())", "(color:ȺȺȺvar())", "(color:İVAR(--x))"} {
+	for _, s := range []string{
+		"(display:grid)",
+		"not ((width:1px) and (color:red) or (display:flex))",
+		"selector(:has(a))",
+		"(color:var(--x))",
+		"(:\xff\xffvar())",
+		"(:\xff\xff var())",
+		"(color:ȺȺȺvar())",
+		"(color:İVAR(--x))",
+		`@charset "utf-8"; @layer a; @import "x.css" layer(a) supports(display:grid) screen; body{background:url(b.png)}`,
+	} {
 		f.Add(s)
 	}
-	f.Fuzz(func(t *testing.T, s string) { Supports(s) })
+	f.Fuzz(func(t *testing.T, s string) {
+		if len(s) > 16<<10 {
+			t.Skip()
+		}
+		Supports(s)
+		_, _, _ = ScanCSSImports(s)
+		_, _ = RewriteCSSURLs(s, func(u string) string { return "https://example.com/" + u })
+	})
 }
 
 func TestRenderResultPreservesPlatformSnapshot(t *testing.T) {

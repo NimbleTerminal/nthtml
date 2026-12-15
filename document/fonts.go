@@ -64,22 +64,86 @@ type faceKey struct {
 	source       int // 0: page source; -1: Go fonts; -2: ntfonts; -3: embedded math; positive: host fallback index + 1.
 }
 
-func (l *layout) hasWebFontFamily(family string) bool {
-	if l.d == nil || len(l.d.fontFaces) == 0 || len(l.opts.WebFonts) == 0 {
-		return false
+// FontSourceList lists parsed @font-face rules and their src: url(...)
+// candidates in document order, returning independent slice copies so hosts can
+// discover and pre-fetch web fonts for Options.WebFonts before Render.
+func (d *Document) FontSourceList() []FontFaceSource {
+	if d == nil || len(d.fontFaces) == 0 {
+		return nil
 	}
+	out := make([]FontFaceSource, len(d.fontFaces))
+	for i, ff := range d.fontFaces {
+		srcs := make([]FontURL, len(ff.sources))
+		copy(srcs, ff.sources)
+		out[i] = FontFaceSource{
+			Family:  ff.family,
+			Weight:  ff.weight,
+			Style:   ff.style,
+			Sources: srcs,
+		}
+	}
+	return out
+}
+
+// FontSources lists distinct @font-face src: url(...) values in document order.
+func (d *Document) FontSources() []string {
+	if d == nil || len(d.fontFaces) == 0 {
+		return nil
+	}
+	var out []string
+	seen := make(map[string]bool)
+	for _, ff := range d.fontFaces {
+		for _, src := range ff.sources {
+			if src.URL != "" && !seen[src.URL] {
+				seen[src.URL] = true
+				out = append(out, src.URL)
+			}
+		}
+	}
+	return out
+}
+
+func (l *layout) selectWebFontData(family string, wantBold, wantItalic bool) []byte {
+	if l.d == nil || len(l.d.fontFaces) == 0 || len(l.opts.WebFonts) == 0 {
+		return nil
+	}
+	bestScore := -1
+	var best []byte
 	for i := len(l.d.fontFaces) - 1; i >= 0; i-- {
 		ff := l.d.fontFaces[i]
 		if !strings.EqualFold(ff.family, family) {
 			continue
 		}
-		for _, u := range ff.urls {
-			if raw, ok := l.opts.WebFonts[u]; ok && len(raw) > 0 {
-				return true
+		var candidate []byte
+		for _, src := range ff.sources {
+			if raw, ok := l.opts.WebFonts[src.URL]; ok && len(raw) > 0 {
+				candidate = raw
+				break
 			}
 		}
+		if candidate == nil {
+			continue
+		}
+		score := 0
+		if ff.matchesStyle(wantItalic) {
+			score += 4
+		}
+		if wMatch, isRange := ff.matchesWeight(wantBold); wMatch {
+			score += 2
+			if !isRange && ff.weight != "" {
+				score += 1
+			}
+		}
+		if score > bestScore {
+			bestScore = score
+			best = candidate
+		}
 	}
-	return false
+	return best
+}
+
+func (l *layout) hasWebFontFamily(family string) bool {
+	return l.selectWebFontData(family, false, false) != nil
 }
 
 func (l *layout) fontKey(s style) faceKey {
@@ -265,19 +329,8 @@ func (l *layout) loadFace(k faceKey, fallback bool) font.Face {
 		}
 		var data []byte
 		var err error
-		if k.source == 0 && l.d != nil && len(l.d.fontFaces) > 0 && len(l.opts.WebFonts) > 0 {
-			for i := len(l.d.fontFaces) - 1; i >= 0 && data == nil; i-- {
-				ff := l.d.fontFaces[i]
-				if !strings.EqualFold(ff.family, k.family) {
-					continue
-				}
-				for _, u := range ff.urls {
-					if raw, ok := l.opts.WebFonts[u]; ok && len(raw) > 0 {
-						data = raw
-						break
-					}
-				}
-			}
+		if k.source == 0 {
+			data = l.selectWebFontData(k.family, k.bold, k.italic)
 		}
 		if data == nil {
 			source := l.opts.Fonts

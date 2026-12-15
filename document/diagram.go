@@ -18,6 +18,28 @@ import (
 
 const maxSVGBytes = 256 << 10
 
+// WarningKind classifies a non-fatal rendering diagnostic recorded on Result.
+type WarningKind string
+
+const (
+	// WarningSVGSkippedElement indicates an unsupported inline SVG element was
+	// stripped while the remaining SVG rendered normally.
+	WarningSVGSkippedElement WarningKind = "svg-skipped-element"
+	// WarningDiagramFallback indicates an inline SVG or Mermaid diagram could
+	// not be rasterized and fell back to its accessible label or source text.
+	WarningDiagramFallback WarningKind = "diagram-fallback"
+)
+
+// Warning is a structured rendering diagnostic paired 1:1 with Result.Warnings.
+// Target names the skipped SVG tag (for WarningSVGSkippedElement) or diagram
+// kind ("svg" or "mermaid" for WarningDiagramFallback), and Message equals the
+// corresponding entry in Result.Warnings.
+type Warning struct {
+	Kind    WarningKind
+	Target  string
+	Message string
+}
+
 // DiagramRenderer renders a bounded diagram into an aspect-preserving image.
 // kind is "svg" or "mermaid". Implementations must respect context and bounds,
 // perform no implicit network access, and be safe for concurrent Render calls.
@@ -34,10 +56,10 @@ type DefaultDiagramRenderer struct {
 }
 
 func (r DefaultDiagramRenderer) RenderDiagram(ctx context.Context, kind, source string, w, h int) (image.Image, error) {
-	return r.renderDiagram(ctx, kind, source, w, h, nil)
+	return r.renderDiagram(ctx, kind, source, w, h, nil, nil)
 }
 
-func (r DefaultDiagramRenderer) renderDiagram(ctx context.Context, kind, source string, w, h int, warnings *[]string) (img image.Image, err error) {
+func (r DefaultDiagramRenderer) renderDiagram(ctx context.Context, kind, source string, w, h int, warnings *[]string, items *[]Warning) (img image.Image, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			img = nil
@@ -78,7 +100,11 @@ func (r DefaultDiagramRenderer) renderDiagram(ctx context.Context, kind, source 
 	}
 	if warnings != nil {
 		for _, name := range skipped {
-			*warnings = append(*warnings, "svg: skipped unsupported element "+name)
+			msg := "svg: skipped unsupported element " + name
+			*warnings = append(*warnings, msg)
+			if items != nil {
+				*items = append(*items, Warning{Kind: WarningSVGSkippedElement, Target: name, Message: msg})
+			}
 		}
 	}
 	factory := ntsvg.DefaultRendererFactoryWithImages(ntsvg.Limits{MaxRenderPixels: 1 << 20, MaxRenderEdge: 4096}, r.Images)
@@ -249,7 +275,7 @@ func (l *layout) diagram(n *node, kind, source string, x, y, w, height int, s st
 				l.err = err
 				return y
 			}
-			l.warnings = append(l.warnings, "svg: invalid color source")
+			l.addWarning(WarningDiagramFallback, "svg", "svg: invalid color source")
 			return fallback()
 		}
 		source = resolved
@@ -259,11 +285,11 @@ func (l *layout) diagram(n *node, kind, source string, x, y, w, height int, s st
 	var err error
 	switch r := renderer.(type) {
 	case nil:
-		img, err = (DefaultDiagramRenderer{Images: l.opts.SVGImages}).renderDiagram(l.ctx, kind, source, w, maxH, &l.warnings)
+		img, err = (DefaultDiagramRenderer{Images: l.opts.SVGImages}).renderDiagram(l.ctx, kind, source, w, maxH, &l.warnings, &l.warningItems)
 	case DefaultDiagramRenderer:
-		img, err = r.renderDiagram(l.ctx, kind, source, w, maxH, &l.warnings)
+		img, err = r.renderDiagram(l.ctx, kind, source, w, maxH, &l.warnings, &l.warningItems)
 	case *DefaultDiagramRenderer:
-		img, err = r.renderDiagram(l.ctx, kind, source, w, maxH, &l.warnings)
+		img, err = r.renderDiagram(l.ctx, kind, source, w, maxH, &l.warnings, &l.warningItems)
 	default:
 		img, err = renderer.RenderDiagram(l.ctx, kind, source, w, maxH)
 	}
@@ -276,11 +302,11 @@ func (l *layout) diagram(n *node, kind, source string, x, y, w, height int, s st
 		if len(message) > 512 {
 			message = message[:512]
 		}
-		l.warnings = append(l.warnings, kind+": "+message)
+		l.addWarning(WarningDiagramFallback, kind, kind+": "+message)
 		return fallback()
 	}
 	if img == nil || img.Bounds().Empty() {
-		l.warnings = append(l.warnings, kind+": empty image")
+		l.addWarning(WarningDiagramFallback, kind, kind+": empty image")
 		return fallback()
 	}
 	b := img.Bounds()

@@ -1,5 +1,51 @@
 # CHANGELOG
 
+## Unreleased
+
+- Add `ModelOptions.HostLinkActivation` (`Model.HostLinkActivation`,
+  `Model.SetHostLinkActivation`) and `Model.CancelPress`: when host link
+  activation is enabled, `ActivateLink` (including `Enter` and pointer
+  click-release on a link) always emits `LinkMsg` even for local `#fragment`
+  destinations, leaving default fragment scrolling to `Model.NavigateFragment`
+  after host click interception. `CancelPress` clears any active pointer press
+  and in-progress drag state without activating a link or wiping hover on a
+  subsequent `MouseReleaseMsg`.
+- Add `Model.ScrollTo(origin)` for single-step absolute scrolling (clamped to
+  layout bounds and emitting at most one `PaintRequest` in host-painted mode),
+  and preserve the viewer's scroll `Origin`, `ZoomSteps`, and TTY row offset in
+  `Model.SetPaintedResult(frame, true)` when a layout is already installed
+  (reconciling in-band without a `PaintRequest` when `frame.Plan` covers the
+  retained view, or retaining the currently displayed band without a visual
+  flash and gating `InputReady()` on the new revision until one reconciliation
+  `PaintRequest` completes).
+- Add bounded `document.Options.InspectIDs` and `Result.StyleProperty(id, prop)`
+  (and expand `Result.RootStyleProperty`) to query resolved `display`,
+  `visibility`, `position`, `overflow` (`overflow-x`, `overflow-y`), `opacity`,
+  `direction`, `font-size`, `line-height`, `font-weight`, `font-style`, `color`,
+  `background-color`, `text-align`, `white-space`, and `z-index` on specific
+  elements in linear `O(N)` time across ancestor chains (including inline and
+  `display: none` subtrees, and respecting `MathFragment` ID prefixing).
+- Add `document.ScanCSSImports` (`CSSImport{URL, Layer, AnonymousLayer, Supports, Media, Start, End}`
+  with byte spans into the original stylesheet for in-place splicing plus the
+  remaining stylesheet with leading `@import` rules stripped),
+  `document.RewriteCSSURLs` (rewriting `url(...)` and `@import "..."` string
+  targets outside CSS comments and unrelated string literals, bounded by
+  `MaxLimits.Bytes`), WebP image decoding, `document.DecodeImageWithLimit`,
+  raster-only `document.DecodeRasterImageWithLimit(r, maxBytes)` (up to
+  `MaxEncodedImageBytes`, 64 MiB), and context-bounded
+  `document.DecodeSVGImage(ctx, r)`.
+- Add structured `Result.WarningItems` (`Warning{Kind, Target, Message}` with
+  `WarningSVGSkippedElement` and `WarningDiagramFallback`, paired 1:1 with
+  `Result.Warnings`) and `document.RenderState.Active` to match `:active` CSS
+  rules on a pressed element and its ancestors (synthetic `nthtml-control-N`
+  controls included) across `Render`, `WithRenderState` / `TTY`, and
+  `ExtractTypeset`.
+- Add `Document.FontSourceList()` (`[]FontFaceSource` with `Family`, `Weight`,
+  `Style`, and `Sources []FontURL{URL, Format}`, supporting URLs up to 2,048
+  bytes) and `Document.FontSources()` for `@font-face` discovery, and match
+  `@font-face` `font-weight` (including variable-font weight ranges) and
+  `font-style` descriptors when selecting `Options.WebFonts`.
+
 ## v0.9.0 (2026-12-15)
 
 This release adds isolated untrusted MathML fragments (`document.ParseWith`,

@@ -467,13 +467,32 @@ func spliceKittyRow(baseRow, focusRow string, bx0, bx1, fx0, fx1 int) string {
 	return sb.String()
 }
 
+// HostLinkActivation reports whether ActivateLink delegates #fragment links to
+// the host via LinkMsg instead of scrolling internally.
+func (m *Model) HostLinkActivation() bool {
+	return m != nil && m.hostLinkActivation
+}
+
+// SetHostLinkActivation toggles whether ActivateLink emits LinkMsg for local
+// #fragment links rather than calling NavigateFragment directly.
+func (m *Model) SetHostLinkActivation(enabled bool) {
+	if m != nil {
+		m.hostLinkActivation = enabled
+	}
+}
+
 // ActivateLink emits a LinkMsg for the host, or does nothing without a selection.
+// Unless HostLinkActivation is enabled, local #fragment destinations scroll
+// within the document instead of emitting LinkMsg.
 func (m *Model) ActivateLink() tea.Cmd {
+	if m == nil {
+		return nil
+	}
 	l, ok := m.FocusedLink()
 	if !ok {
 		return nil
 	}
-	if strings.HasPrefix(l.Href, "#") {
+	if !m.hostLinkActivation && strings.HasPrefix(l.Href, "#") {
 		cmd, _ := m.NavigateFragment(l.Href)
 		return cmd
 	}

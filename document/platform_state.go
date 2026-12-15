@@ -29,20 +29,26 @@ func (m MediaPreferences) normalized() MediaPreferences {
 }
 
 // RenderState supplies host-owned presentation state without author attributes.
-// OpenPopovers contains HTML ids of shown popovers. Lists are copied and bounded
-// by the document node/byte limits; duplicates and unknown ids are harmless.
-// An open popover is rendered in flow, without top-layer or modal semantics.
+// Active is the HTML element ID currently in the active/pressed state (matching
+// :active on that element and its ancestors). OpenPopovers contains HTML ids of
+// shown popovers. Inputs are copied and bounded by the document node/byte
+// limits; duplicates and unknown ids are harmless. An open popover is rendered
+// in flow, without top-layer or modal semantics.
 type RenderState struct {
 	Media        MediaPreferences
+	Active       string
 	OpenPopovers []string
 }
 
 func (s RenderState) normalized(l Limits) (RenderState, error) {
 	s.Media = s.Media.normalized()
+	if len(s.Active) > l.Bytes {
+		return RenderState{}, limitError("active source id")
+	}
 	if len(s.OpenPopovers) > l.Nodes {
 		return RenderState{}, limitError("open popovers")
 	}
-	total := 0
+	total := len(s.Active)
 	for _, id := range s.OpenPopovers {
 		total += len(id)
 		if total > l.Bytes {
@@ -55,7 +61,7 @@ func (s RenderState) normalized(l Limits) (RenderState, error) {
 	return s, nil
 }
 func (s RenderState) equal(other RenderState) bool {
-	return s.Media == other.Media && slices.Equal(s.OpenPopovers, other.OpenPopovers)
+	return s.Media == other.Media && s.Active == other.Active && slices.Equal(s.OpenPopovers, other.OpenPopovers)
 }
 
 // WithRenderState returns an immutable snapshot for standalone TTY callers.
