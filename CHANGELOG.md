@@ -1,272 +1,176 @@
 # CHANGELOG
 
-## Unreleased
+## v0.9.0 (2026-12-15)
 
-- Add `Model.SetHTML` and `Model.SetHTMLKeepView`: parse and render in a
-  background command with model-owned cancellation and stale-result dropping,
-  `RenderedMsg{Owner, Err}` on completion, and background reflow of that content
-  when the widget's pixel width changes. `SetResult` and the synchronous
-  `ReflowTypeset` path are unchanged.
+This release adds isolated untrusted MathML fragments (`document.ParseWith`,
+`<nthtml-fragment>`, `Model.SetHTMLSource`), asynchronous background HTML
+rendering and width reflow in the Bubble Tea viewer (`Model.SetHTML`,
+`Model.SetHTMLKeepView`), UAX #29 grapheme-cluster-accurate TTY wrapping and
+selection, linear-time layout for deeply nested or wide MathML formulas, and
+upstream Bubble Tea v2.3.0 WebAssembly support without a module `replace` or
+separate Go workspace.
+
+**Adoption:** No existing API was removed or changed incompatibly. Native and
+`GOOS=js GOARCH=wasm` builds both use upstream `charm.land/bubbletea/v2`
+(`v2.3.0`) directly, so downstream WebAssembly applications can remove any
+`charm.land/bubbletea/v2` `replace` directive or `wasm.work` workspace.
+Consumers that render SVGs or font outlines should retain the
+`github.com/neomantra/rasterx v0.1.1` replacement in their main `go.mod`
+because Go does not inherit dependency replacements. Hosts displaying MathML
+authored by untrusted parties should pass it via `ParseOptions.Fragments` /
+`Model.SetHTMLSource` rather than splicing raw markup into host HTML, and
+intersect `Box.Bounds` with `Box.Clip` if hit-testing `Result.Boxes` directly.
+
+- Add `Model.SetHTML`, `Model.SetHTMLKeepView`, and `Model.SetHTMLSource`:
+  parse and render in a background command with model-owned cancellation and
+  stale-result dropping, `RenderedMsg{Owner, Err}` on completion, and
+  background reflow of that content when the widget's pixel width changes. In
+  TTY mode, a page whose TTY layout fails (for example on a resource limit) is
+  never installed as an empty view: the previous page stays and the error is
+  reported in `RenderedMsg.Err` and `Err()`, while a resize whose TTY layout
+  fails keeps the previous lines visible and sets `Err()`. A kept-view
+  `SetHTML*` replacement preserves link focus on the link at the same position
+  when its `Href` is unchanged (even when fragment edits shift internal link
+  IDs), and background width reflow re-applies source focus from the new layout.
+  `SetResult`, `SetResultKeepView`, and the synchronous `ReflowTypeset` path
+  are unchanged.
 - Add `ModelOptions.DisableKeys` so hosts with their own key handling can turn
   off the viewer's key bindings while keeping mouse, wheel, and method control.
-- Compact the browser demo chrome (`web/index.html`) into a single-row top bar
-  with collapsible **Find** and **Tools** drawers, hide redundant single-pane
-  headers and mobile resize gutters, and wrap paired equations in
-  `examples/demo/documents/math.html` on narrow screens.
 - Add untrusted MathML fragments. A host places `<nthtml-fragment name="NAME">`
   in its HTML and passes the MathML separately through `document.ParseWith`
   (`ParseOptions.Fragments`, `MathFragment{MathML, IDPrefix, Display}`) or
   `Model.SetHTMLSource(HTMLSource{HTML, Fragments, KeepView})`; `SetHTML` and
-  `SetHTMLKeepView` become shorthands for it. A fragment is parsed on its own
-  and accepts only allowlisted MathML presentation elements and layout
-  attributes: a disallowed element, malformed structure, an invalid `id` or
-  prefix, a forbidden code point (C0 and C1 controls, DEL, bidi embeddings,
-  overrides and isolates) or invalid UTF-8 is a `*document.FragmentError`
-  (`errors.Is(err, document.ErrFragment)`; limit failures also satisfy
-  `document.ErrLimit`), and `class`, `style`, `mathcolor` and other
-  non-layout attributes are dropped. Fragment IDs get the caller's prefix and
-  appear namespaced in `Sources`, `SourceAt`, `AnchorBounds`, hover and focus,
-  and `SourceScope.Fragment` names the fragment; host anchor names may not
-  start with a fragment prefix. Everything a fragment paints or can be hit
-  through is clipped to its placeholder's padding box, regardless of host
-  `overflow`, and the placeholder takes `document.FragmentDefaultPadding`
-  (`0.2em`), which does not cover accents over slanted letters. A host that
-  hit-tests `Result.Boxes` itself must intersect `Bounds` with `Clip`. In TTY
-  output the placeholder adds no cells, and hit testing and focus are by cell
-  for fragment elements: `TTYResult.SourceAt`, `TTYResult.AnchorBounds`, the
-  TTY `TextIndex` and `Model.SourceAtCell` and TTY focus resolve a fragment ID
-  only on the cells of its own text, never on host text sharing its line, and
-  the new `TTYResult.AnchorRanges` returns those text ranges (`AnchorRects`
-  still holds full-width rows). Fragment text runs own only their own offsets,
-  so `TextIndex.SourceAt`, `Model.SelectedSourceID` and
-  `Model.ActiveSourceID` never report a fragment ID for neighbouring host text.
-  A placeholder inside a Mermaid source (`pre.mermaid`, `div.mermaid`,
-  `pre > code.language-mermaid`) or a `select`, `option` or `optgroup`, whose
-  text nthtml would draw as a diagram or a control label, is refused with a
-  `FragmentError`, and text extraction never reads into a placeholder. A
-  fragment's `merror` gets none of its built-in border, background or terminal
-  frame and renders as `mrow` unless host CSS styles it. Host `::before` and
-  `::after` content on a placeholder no longer changes its display or sizing.
-  Math layout of fragment content is bounded per render: past
-  `max(500000, Limits.Nodes*50)` element stylings `Render` fails with a
-  `FragmentError` wrapping `ErrLimit`. `ExtractTypeset` and `Blocks` carry no
-  fragment protections; their `<pre>` code blocks leave fragment text out.
-  `Parse` and callers that pass no fragments are unchanged. The element and
-  attribute allowlists are listed in the README section "Untrusted MathML
-  fragments".
-- Speed up MathML layout of deep nesting and long rows: embellished-operator
-  and space-like checks walk a subtree once instead of once per enclosing
-  level, operator form reads only a row's ends, and math lengths no longer
-  allocate a font scratch buffer each. 58 nested `mrow`, `mstyle`, `mpadded`
-  or `merror` (1 KB) took up to 18 s and 5 GB of allocation and now take
-  about 20 ms and 40 MB; 2,000 operators in one row took minutes and now take
-  about 0.1 s. Output is unchanged.
-- Fix a panic in TTY layout of a MathML table whose later row has a
-  `columnspan` cell overlapping a cell carried down by `rowspan`. The TTY
-  placer now checks the whole span before placing a cell, as pixel layout
-  does, and the table renders.
-- In TTY mode, a `SetHTML`/`SetHTMLSource` page whose TTY layout fails (a
-  resource limit, for example) is no longer installed as an empty view with a
-  successful `RenderedMsg`: the previous page stays and the error is in both
-  `RenderedMsg.Err` and `Err()`. A resize whose TTY layout fails keeps the
-  previous lines visible and sets `Err()`.
-- TTY layout no longer drops part of a fragment's formula at its own limits
-  (math nesting, 8,192 elements per formula, 64 rows and 32 columns of a
-  display table): `TTYLayout` and `TTY` fail with a `FragmentError` naming the
-  fragment and wrapping `ErrLimit`. Host MathML is unchanged.
-- A fragment element that wraps inside a TTY table cell no longer owns the
-  text of the other columns and the rules on its lines: `TTYResult.SourceAt`,
-  the TTY `TextIndex`, `AnchorBounds`, `AnchorRanges` and TTY focus resolve it
-  only on its own cells, with the fragment in any column and with fragments
-  side by side.
-- A narrow TTY table shown as stacked records no longer repeats a header's
-  fragment in every record label: the labels carry the header's host text and
-  the formula appears once, in the header. Host MathML headers keep their
-  labels.
-- In TTY output, a fragment cannot change how a host cell looks: a fragment
-  starting with U+0338 does not strike through the host character before it.
-  In the model TTY output is built on, grapheme clusters of UAX #29 for Unicode
-  17 (`github.com/clipperhouse/uax29`, now a direct dependency) measured by
-  `ansi.StringWidth`, a fragment's characters, or where a line breaks, never
-  put fragment text in one cluster of a final line with text beside it (host
-  text or another fragment's), and no fragment cluster begins with a
-  character that joins the one before it. Joins are decided
-  with that segmentation on the text as written, the start and end of a line
-  counting as a space. Where fragment text would join its neighbour, where it
-  starts with a character that occupies no cell, and before any cluster of
-  fragment text that begins with a joining character, the fragment gets a
-  separator, a space cell of its own that a mark after it is drawn on and that
-  a wrap keeps with the cluster it guards; a last character that joins even a
-  space (a prepended mark such as U+0D4E) is shown as U+FFFD; host text that
-  would join any separator (a combining mark right after the placeholder) gets
-  a space of its own. Fragment text drops every control, a character UAX #29
-  puts in a cluster of its own whatever follows it, whatever its width
-  (U+200E, U+200F, U+061C, U+00AD, unassigned default-ignorables such as
-  U+2065), except the invisible operators U+2061-U+2064, which it keeps in
-  `Text` and copied text, as the fragment's, in no cell and with no separator
-  of their own, as host MathML keeps them; it shows U+2028 and U+2029 as a space and
-  zero-width prepended marks (U+0600 and the like) as U+FFFD. A cluster of fragment text that begins
-  with a Hangul vowel or final jamo also gets a separator, because terminals
-  using the glibc, xterm or VTE wcwidth tables give those no cell. A display
-  formula line that starts with a combining character takes its separator in
-  the line's indent. Separators are ordinary spaces in `Text`, `TTY()` and
-  `ANSI()`, are counted when lines are wrapped, never make a line wider than
-  its width (one that cannot fit with its cluster is dropped where the line
-  breaks between them), and resolve like the fragment text beside them; a fragment element's cells in `SourceAt`, `AnchorBounds`
-  and `AnchorRanges` are those of the clusters starting in its text, the
-  separators and spaces of its own text at the start or end of a line
-  included. A fragment is never refused for how its text would join a
-  neighbour. Formulas whose first and last characters join nothing get no
-  separator. The markers TTY layout keeps around fragment text internally do
-  not count against the 4 MiB output limit and are bounded on their own, at
-  4 MiB of markers, past which TTY layout fails with `ErrLimit` (a
-  `FragmentError` naming the fragment being laid out); a page without
-  fragments carries none and is bounded by the output limit alone, as
-  before. The README section "Grapheme clusters
-  in the terminal" states the model and what other terminals can still show.
-- TTY wrapping (paragraphs, `pre`, table cells, captions, stacked records)
-  no longer breaks a line inside a grapheme cluster: an ASCII character and
-  the marks after it, and a cluster split by a style or anchor change, wrap as
-  one character. Host MathML such as `<mn>1111</mn><mi>&#x338;</mi>` in a list
-  or table cell no longer leaves the mark at the start of the next line, and a
-  two-cell cluster that starts with an ASCII character (a keycap) is wrapped
-  as one character two cells wide. TTY
-  layout also measures table cells and hit-test columns by whole clusters, so
-  a spacing mark or the rest of an emoji ZWJ sequence written after a style
-  change no longer counts as extra cells and misaligns the row.
-- TTY wrapping no longer makes a line wider than its width or writes empty
-  lines, for host and fragment text alike: a wrapped line is wider than its
-  width only when it is one grapheme cluster wider than the width, or what
-  CSS keeps whole (a word under `overflow-wrap: normal`, a line under
-  `nowrap` or `pre`). The wrapping adapted from `charmbracelet/x/ansi` wrote a
-  hyphen, or the space before one, past the end of a full line; let a hyphen
-  carried to the next line make a word longer than the line, which it then
-  never broke and preceded with an empty line per character
-  (`<p>-aa-aaaaaaaaaaaaaaa</p>` at 3 columns gave 14 empty lines and an
-  18-cell line); and wrote an empty line before a cluster wider than the line
-  and before a run of spaces at the very start. A table cell holding `a-b-c`
-  in a 3-cell column no longer pushes its divider and the next column two
-  cells right: it wraps as `a-` / `b-c`. A word a held hyphen made longer than
-  the line is now broken between its clusters (outside `overflow-wrap:
-  normal`, which keeps words whole), and a fragment separator that a line
-  break parts from its cluster is dropped together with the line it was alone
-  on. Output that kept within the width and wrote no such empty line is
-  unchanged.
-- TTY selection, search highlights and copy map text to cells by whole
-  grapheme cluster, as TTY layout does, for host and fragment text: they
-  counted runes, so in `A🇨🇦xB` a click on the cell of `x` selected the
-  flag's second regional indicator and a click on either flag cell selected
-  only its first. `TextIndex.Hit` in TTY layout now returns the whole cluster
-  on any of its cells, `Range` (and `Selected`) widens a range that ends
-  inside a cluster to the cluster, and `Regions` gives a range's clusters'
-  cells. A hit on a fragment's separator cell selects only that fragment's
-  text. Typeset selection is unchanged.
-- A fragment element that owns no TTY cell (an empty `mtext`, an `mspace`,
-  only an invisible operator) no longer gets the cell of the host text after
-  it as its position: `TTYResult.AnchorBounds` and `TTYResult.Fragment` no
-  longer find it, `Anchors` and `AnchorRects` leave it out, and in TTY mode
-  `NavigateSource`, `NavigateFragment`, `FocusSource` and `ShowFocusSource`
-  return false and move nothing. Host elements keep their positions. In pixel
-  layout such an element was already placed only inside its placeholder's
-  clip.
-- Viewer source focus (`FocusSource`, `ShowFocusSource`) in TTY mode is
-  decided, highlighted and scrolled from the TTY layout alone, and in Typeset
-  mode from the pixel layout alone. TTY mode consulted pixel bounds first, so
-  a fragment whose placeholder host CSS sized to nothing
-  (`nthtml-fragment{width:0;height:0;padding:0}`) could not take focus on the
-  cells TTY layout showed and attributed to it, and a host element hidden
-  only in pixels was refused in the terminal. Switching layout mode now keeps
-  source focus only on an element the new mode can focus.
-- `typeset.FromResult` and `typeset.FromBoxes` no longer name a host block
-  after a fragment element: they took a block's `SourceID` from its first
-  identified text box, so `<h2>Equation PH</h2>` with a fragment
-  `<mtext id="t">字</mtext>` became a heading "Equation 字" with SourceID
-  `f-t`. A box of fragment content now never supplies a fragment element's
-  id as a block's `SourceID`; it offers the host id in scope at its
-  placeholder, so `<p id="pp">PH</p>` stays a block named `pp`. The new
-  `Box.Fragment` field names the fragment a box's content comes from, set
-  from the node the box comes from under any host `display`, generated
-  content and anonymous boxes on fragment elements and any box whose
-  `SourceID` is a fragment element's id included (empty for host boxes, the
-  placeholder's and its `::before`/`::after` content included).
-  `Document.Blocks` already followed this rule; tests now hold both exports
-  to it across the same host contexts.
-- Typeset extraction (`ExtractTypeset`, `Blocks`) marks a fragment's text
-  in a host block: the new `Span.Fragment` field names the fragment on every
-  span of a formula's text, inline in headings, paragraphs, list items, table
-  cells and links and in a display formula's text, and is empty on host
-  spans; host and fragment text are no longer merged into one span (an
-  upright `mtext` in a paragraph had become one span "plain WORD prose"). A
-  heading `<h2 id="h">Equation PH</h2>` still shows "Equation x" under
-  SourceID `h`, but its spans now tell the host's "Equation" from the
-  fragment's "x". Host `::before`/`::after` content on an element inside a
-  fragment joins that element's span and is marked as the fragment's. `nttypeset.Span` has no such field, so the `typeset`
-  package's output keeps the spans apart without the mark.
-- The viewer's focus ring on a fragment element no longer turns outward,
-  painting a pixel outside the fragment's clip, when host CSS hides the
-  element at the width the page was parsed at (800 pixels) but shows it at
-  the render width (`@media (min-width: 500px) { #g1-s { display: none } }`
-  rendered at 300 pixels changed 106 pixels outside the clip). Whether the
-  focused element is a fragment's is now read from the rendered result's own
-  boxes (`Box.Fragment`), not from the parsed document's cascade.
-- A TTY limit now fails with a `FragmentError` wrapping `ErrLimit` when the
-  page would not have failed without its fragments, naming the fragment with
-  the most text of its own in what the limit counted (the first in document
-  order of equals), whichever
-  limit it is: list output (a 300,000-word formula in a styled link in a
-  4-column list item), table output, style, link and fragment spans, math
-  output, the marker bound and the output limit itself. They had become, or
-  had always been, a plain `ErrLimit`. When the page laid out with every
-  fragment replaced by a one-letter formula trips a limit too, the error
-  stays plain.
-- Source focus follows a resize or reflow: the ring or TTY highlight is taken
-  from the new layout, and focus on an element the new layout no longer
-  places is dropped. A Typeset reflow left the ring at the old bounds while a
-  fragment moved (painting over host content), a TTY resize kept focus on an
-  element that was no longer laid out, and a background reflow of
-  `SetHTMLSource` content cleared source focus.
-- Host text in a block, or a line of one, that has no cells at all (a
-  paragraph holding only `&#x301;` or ` &#x600;`) is dropped from TTY output,
-  as an empty block is, keeping its anchors; a fragment's cell-less text
-  there keeps a line of its own (a mark with its separator, invisible
-  operators with no cell). It was put at the end of the line
-  before it or the start of the line after, so a host mark after a list item
-  or display formula ending in fragment text joined the fragment's character
-  (`• X́`). Pages without such blocks are unchanged.
-- A host `:has()` no longer looks into a fragment: a placeholder is a leaf to
-  relative selectors, so fragment content cannot make a host element (or the
-  placeholder) match, nor use up the selector's 64-step allowance before later
-  host content. Host selectors that style fragment elements are unchanged.
-- A fragment can no longer switch off the host page's `Options.Colors` palette
-  by containing or omitting an ID: colour declarations that match only
-  fragment elements (or their generated content) still paint there but no
-  longer count as the page having author colours.
-- A host link's label (`Link.Text` in `Document.Links`, `Result.Links` and
-  `TTYResult.Links`) no longer includes fragment text: the label walk stops at
-  a placeholder, and a link holding only a formula is labelled with its
-  `Href`.
-- Typeset extraction (`ExtractTypeset`, `Blocks`) no longer names a host block
-  or section after a fragment element: an inline formula's text still joins
-  the host heading, paragraph, list item or cell, but its IDs never become
-  that block's `SourceID` or a section on it, and an empty formula's ID no
-  longer attaches to the next host block. A display formula's own block keeps
-  the fragment's IDs.
-- A kept-view `SetHTML`/`SetHTMLSource` replacement no longer moves link focus
-  to another host link when only a fragment changed (link IDs come from a
-  parse-wide counter that fragment nodes advance): focus stays on the link at
-  the same position if its `Href` is unchanged, whatever its new ID, and is
-  cleared otherwise. `SetResultKeepView` is unchanged.
-- Speed up styling of MathML elements with many children whose UA style
-  depends on their position (`mmultiscripts`, `msub`, `mfrac`, `semantics` and
-  the like): each child's position and whether it follows `mprescripts` are
-  recorded once when siblings are linked instead of counted per child. An
-  `mmultiscripts` with 9,900 children took about 0.4 s in `TTYLayout` and
-  0.6-0.8 s in `Render` and now takes about 0.1 s for both. Output is
-  unchanged.
-- The viewer's focus ring on an element inside a fragment no longer paints one
-  pixel outside the placeholder's clip: it is drawn just inside the element's
-  clipped bounds in the raster picture, the Kitty focus patch and the
-  host-painted overlay. Rings on host elements and links are unchanged.
+  `SetHTMLKeepView` are shorthands for it. A fragment is parsed on its own and
+  accepts only allowlisted MathML presentation elements and layout attributes:
+  a disallowed element, malformed structure, an invalid `id` (allowed up to 256
+  bytes matching `[A-Za-z0-9_.:-]{1,256}`) or prefix, a forbidden code point
+  (C0 and C1 controls, DEL, bidi embeddings, overrides and isolates) or invalid
+  UTF-8 is a `*document.FragmentError` (`errors.Is(err, document.ErrFragment)`;
+  limit failures also satisfy `document.ErrLimit`), and `class`, `style`,
+  `mathcolor` and other non-layout attributes are dropped. Fragment IDs get the
+  caller's prefix and appear namespaced in `Sources`, `SourceAt`,
+  `AnchorBounds`, hover and focus, and `SourceScope.Fragment` names the
+  fragment; host anchor names may not start with a fragment prefix, and built-in
+  `nthtml-control-N` synthetic form-control IDs count host nodes only so
+  editing a formula never renames a host control. Everything a fragment paints
+  or can be hit through is clipped to its placeholder's padding box, regardless
+  of host `overflow`, and the placeholder takes
+  `document.FragmentDefaultPadding` (`0.2em`), which does not cover accents
+  over slanted letters. A host that hit-tests `Result.Boxes` itself must
+  intersect `Bounds` with `Clip`. A placeholder inside a Mermaid source
+  (`pre.mermaid`, `div.mermaid`, `pre > code.language-mermaid`) or a `select`,
+  `option` or `optgroup`, whose text nthtml would draw as a diagram or a
+  control label, is refused with a `FragmentError`, and text extraction (link
+  labels `Link.Text` in `Document.Links`, `Result.Links` and `TTYResult.Links`
+  included, falling back to `Href` on a formula-only link) never reads into a
+  placeholder. A host `:has()` treats a placeholder as a leaf so fragment
+  content neither makes a host element match nor consumes the selector's
+  64-step budget, and colour rules matching only fragment elements do not
+  switch off the host page's `Options.Colors` palette. A fragment's `merror`
+  gets none of its built-in border, background or terminal frame and renders as
+  `mrow` unless host CSS styles it. Host `::before` and `::after` content on a
+  placeholder does not change its display or sizing. Math layout of fragment
+  content is bounded per render: past `max(500000, Limits.Nodes*50)` element
+  stylings `Render` fails with a `FragmentError` wrapping `ErrLimit`. `Parse`
+  and callers that pass no fragments are unchanged. See the README section
+  "Untrusted MathML fragments" for the complete element and attribute
+  allowlists.
+- Harden fragment provenance, focus rings, and `nttypeset` bridging:
+  - `Box.Fragment` names the fragment a painted box's content comes from under
+    any host `display` (generated content and anonymous boxes on fragment
+    elements included; empty for host boxes, the placeholder's own box and its
+    `::before`/`::after` content).
+  - The viewer's focus ring on a fragment element is drawn just inside its
+    clipped bounds across the raster picture, Kitty focus patch and
+    host-painted overlay, reading fragment membership from the rendered
+    result's `Box.Fragment` so responsive `@media` rules cannot turn the ring
+    outward outside the clip.
+  - Viewer source focus (`FocusSource`, `ShowFocusSource`) in TTY mode is
+    decided, highlighted and scrolled from the TTY layout alone, in Typeset
+    mode from the pixel layout alone, and follows resize or reflow from the new
+    layout (dropping focus if the element is no longer placed).
+  - `Document.ExtractTypeset` and `Document.Blocks` carry no fragment clipping
+    protections (`<pre>` code blocks leave fragment text and IDs out), never
+    assign a fragment element's ID as a host block's `SourceID` or section, and
+    mark every formula text span with `Span.Fragment` without merging host and
+    fragment text. `typeset.FromResult` and `typeset.FromBoxes` likewise keep
+    the host `SourceID` in scope at the placeholder, and `typeset.RenderResult`
+    emits separate text boxes per owner (`Box.Fragment` set and `SourceID`
+    empty on fragment text boxes).
+- Isolate fragment cells, grapheme clusters, and limit errors in TTY output:
+  - In TTY output the placeholder adds no cells, and hit testing and focus are
+    cell-accurate for fragment elements (including wrapped cells in multi-column
+    TTY tables and stacked narrow-table headers, which repeat only host header
+    text in record labels): `TTYResult.SourceAt`, `TTYResult.AnchorBounds`, the
+    TTY `TextIndex`, `Model.SourceAtCell` and TTY focus resolve a fragment ID
+    only on its own cells, never on neighbouring host text or table borders, and
+    `TTYResult.AnchorRanges` returns those text ranges (`AnchorRects` still
+    holds full-width rows). A fragment element that owns no TTY cell gets no
+    TTY anchor position, and fragment text runs own only their own `TextIndex`
+    offsets.
+  - Using UAX #29 grapheme clusters for Unicode 17
+    (`github.com/clipperhouse/uax29/v2`, now a direct dependency) measured by
+    `ansi.StringWidth`, TTY layout never lets fragment text join a neighbouring
+    host or sibling-fragment grapheme cluster across characters or line wraps.
+    Joining edges, leading zero-cell marks, and Hangul vowel/final jamo
+    clusters receive a fragment-owned space separator cell kept with the
+    cluster it guards; C0/C1 controls and standalone UAX #29 format controls
+    are dropped except invisible math operators U+2061–U+2064 (retained with no
+    cell and no separator), U+2028/U+2029 render as spaces, and prepended marks
+    that join even a space render as U+FFFD. Host blocks or lines with zero
+    cells are omitted while preserving their anchors, whereas cell-less
+    fragment text stays on its own line. Internal fragment markers do not count
+    against the 4 MiB TTY output limit and have their own 4 MiB bound.
+  - TTY math limits (nesting, 8,192 elements per formula, 64×32 display tables)
+    never truncate a fragment silently, failing instead with a `FragmentError`
+    wrapping `ErrLimit`. Any other TTY limit (`TTYLayout` spans, list/table/math
+    budgets, marker bound, or 4 MiB output cap) re-lays out the page once with
+    1-letter placeholder formulas on the error path and returns a
+    `FragmentError` naming the fragment with the most counted text whenever the
+    host page alone would not have tripped a limit.
+- Fix TTY grapheme-cluster wrapping, width enforcement, and `TextIndex`
+  cluster selection for host and fragment text alike:
+  - TTY wrapping (paragraphs, `pre`, table cells, captions, stacked records)
+    never breaks inside a grapheme cluster (combining marks after ASCII,
+    keycaps, or clusters split across style/anchor spans) and measures table
+    cells and hit-test columns by whole clusters.
+  - TTY wrapping never exceeds the target column width (except for a single
+    wider cluster or unbreakable `overflow-wrap: normal` / `nowrap` / `pre`
+    content) or emits spurious empty lines around hyphens and wide clusters,
+    fixing overflow bugs in the wrapping logic adapted from `charmbracelet/x/ansi`.
+  - TTY selection, search highlights, and copy map text to cells by whole
+    grapheme cluster (`TextIndex.Hit`, `Range`, `Selected`, and deduplicated
+    `Regions`), backed by a bounded, mutex-guarded per-line cluster map shared
+    safely across `TextIndex` value copies and concurrent readers.
+- Speed up MathML layout of deep nesting, long operator rows, and wide
+  positional elements: embellished-operator and space-like checks walk a
+  subtree once instead of once per enclosing level, operator form reads only a
+  row's ends, child positional indices (`mmultiscripts`, `msub`, `mfrac`,
+  `semantics`) are recorded once when linking siblings, and math lengths no
+  longer allocate a font scratch buffer when unused. 58 nested `mrow`/`mstyle`/
+  `mpadded`/`merror` levels drop from up to 18 s and 5 GB allocated to ~20 ms
+  and 40 MB; 2,000 operators in one row drop from minutes to ~0.1 s; 9,900
+  scripted children drop to ~0.1 s across `Render` and `TTYLayout`. Output is
+  pixel-identical.
+- Fix a panic in TTY layout of `<mtable>` when a `columnspan` cell in a later
+  row overlaps a cell carried down by `rowspan`, matching pixel-layout span
+  placement.
+- Add `Result.RootStyleProperty(tag, property)` exposing resolved `html` and
+  `body` CSS `display`, `direction`, `font-size`, and `opacity` values from a
+  rendered frame.
+- Preserve `:host` in CSS selector lists (so shared `:root, :host` design-token
+  blocks apply to documents) and respect definite single-line cross sizes and
+  column `max-width` constraints before aligning nested flex items.
+- Compact the browser demo chrome (`web/index.html`) into a single-row top bar
+  with collapsible **Find** and **Tools** drawers, hide redundant single-pane
+  headers and mobile resize gutters, and wrap paired equations in
+  `examples/demo/documents/math.html` on narrow screens.
+- Upgrade `charm.land/bubbletea/v2` to `v2.3.0`, `nimbleterminal.dev/ntsvg` to
+  `v0.7.0`, `nimbleterminal.dev/ntpicture` to `v0.3.1`,
+  `nimbleterminal.dev/nttypeset` to `v0.4.0` (`ntmediabox` `v0.3.0`,
+  `ntconfine` `v0.4.0`), and transitive Charm and `golang.org/x` dependencies.
+  Drop the Bubble Tea `replace` directive, retire `wasm.work`, and run Node
+  WASM tests across `./...`.
 
 ## v0.8.0 (2026-12-01)
 
