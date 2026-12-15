@@ -898,7 +898,7 @@ func nestedMath(open, close, leaf string, n int) string {
 func TestFragmentNestedMathCompletesQuickly(t *testing.T) {
 	const host = `<p>a <nthtml-fragment id="ph" name="goal"> b</p>`
 	const depth = 58 // the placeholder and <math> make 60 levels of the default 64
-	bound := 2 * time.Second * raceSlowdown
+	bound := 2 * time.Second * timingSlowdown()
 	x := `<mi>x</mi>`
 	type tc struct {
 		name, mathml, same string

@@ -1047,7 +1047,7 @@ the build copies the matching Go WASM runtime. Generated binaries are not commit
 ```sh
 CGO_ENABLED=0 go test ./...
 go vet ./...
-GOWORK="$PWD/wasm.work" GOOS=js GOARCH=wasm go build ./...
+GOOS=js GOARCH=wasm go build ./...
 task fuzz DURATION=10s WORKERS=2
 ```
 
@@ -1066,21 +1066,18 @@ TinyGo/embedded targets are an architectural goal, not verified support: font ra
 HTML tokenizer may be too large for small devices. Use the isolated `document`
 package and smaller budgets when evaluating such targets.
 
-### Bubble Tea on WASM
+### SVG rendering fork
 
-Native builds use upstream Bubble Tea. Like ntpicture and ntsvg, `wasm.work`
-pins the WASM-capable Bubble Tea fork for browser builds. The WASM tasks and
-`scripts/build-web.sh` select this workspace automatically; manual WASM builds
-must set `GOWORK="$PWD/wasm.work"`.
-
-Go does not inherit dependency replacements: applications importing the root
-widget package on WASM must add this to their own WASM workspace or `go.mod`:
+Native and WebAssembly builds both use upstream Bubble Tea v2 directly. For SVG
+and glyph outline rasterization (including even-odd holes), `go.mod` pins the
+`rasterx` fork:
 
 ```go
-replace charm.land/bubbletea/v2 => github.com/neomantra/bubbletea/v2 v2.0.0-20261020122444-536722b0bdb6
+replace github.com/srwiley/rasterx => github.com/neomantra/rasterx v0.1.1
 ```
 
-Consumers importing only `document` do not need this replacement.
+Go does not inherit dependency replacements; add this directive to your
+application's `go.mod` to use the same fork instead of upstream `rasterx`.
 
 ### Typography and responsive spacing demo
 

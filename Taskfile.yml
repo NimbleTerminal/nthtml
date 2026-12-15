@@ -143,14 +143,14 @@ tasks:
       - python3 -m http.server "$NTHTML_PORT" --bind 127.0.0.1 --directory web
 
   test-wasm:
-    desc: Build all WASM packages and run document/demo tests under Node
+    desc: Build all WASM packages and run tests under Node
     env:
       GOWORK: 'off'
       GOOS: js
       GOARCH: wasm
     cmds:
       - go build -mod=readonly ./...
-      - go test -mod=readonly -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" {{.CLI_ARGS}} ./document ./latex ./typeset ./examples/demo ./internal/conformance
+      - go test -mod=readonly -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" {{.CLI_ARGS}} ./...
 
   test-web:
     desc: Build and smoke-test all browser demos under Node
