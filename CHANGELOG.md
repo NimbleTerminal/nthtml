@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## Unreleased
+
+- Stop treating whitespace between `@` and an ident as an at-keyword, and treat
+  `[]` as a block while scanning an at-rule prelude. `@ import url(0);` and
+  `@import"0"[;` are no longer `@import` rules. A quoted `)` inside `url()`
+  was already preserved.
+
 ## v0.10.0 (2026-12-15)
 
 This release adds host-browser integration APIs across the Bubble Tea viewer and

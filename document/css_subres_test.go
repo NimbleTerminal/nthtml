@@ -79,6 +79,33 @@ func TestScanCSSImportsExtractsPrologueAndStripsStatements(t *testing.T) {
 	}
 }
 
+func TestScanCSSImportsRejectsLoosePreludes(t *testing.T) {
+	// An at-keyword is '@' immediately followed by an ident. A ';' inside
+	// [] is not the end of the at-rule. Neither form is an import to fetch.
+	for _, css := range []string{
+		`@ import url(0);`,
+		`@ import"0";`,
+		`@import"0"[;`,
+		`@ChArset[;@import url(0);`,
+		`@import[;@import"0";`,
+	} {
+		imports, _, err := ScanCSSImports(css)
+		if err != nil {
+			t.Fatalf("ScanCSSImports(%q): %v", css, err)
+		}
+		if len(imports) != 0 {
+			t.Fatalf("ScanCSSImports(%q) = %+v, want no imports", css, imports)
+		}
+	}
+	imports, _, err := ScanCSSImports(`@import url(")");`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(imports) != 1 || imports[0].URL != ")" {
+		t.Fatalf("quoted paren url = %+v", imports)
+	}
+}
+
 func TestRewriteCSSURLsRespectsCommentsStringsAndIdentBoundaries(t *testing.T) {
 	const src = `
 		/* url(in-comment.png) */

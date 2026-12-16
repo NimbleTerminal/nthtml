@@ -57,7 +57,7 @@ func ScanCSSImports(css string) ([]CSSImport, string, error) {
 			rest.WriteString(s[wsStart:])
 			break
 		}
-		if s[i] != '@' {
+		if !startsAtKeyword(s, i) {
 			rest.WriteString(s[wsStart:])
 			break
 		}
@@ -223,6 +223,7 @@ func RewriteCSSURLs(css string, resolve func(rawURL string) string) (string, err
 
 func scanCSSAtPrelude(s string, start int) (int, byte) {
 	parenDepth := 0
+	bracketDepth := 0
 	var quote byte
 	for i := start; i < len(s); i++ {
 		c := s[i]
@@ -259,8 +260,14 @@ func scanCSSAtPrelude(s string, start int) (int, byte) {
 			if parenDepth > 0 {
 				parenDepth--
 			}
+		case '[':
+			bracketDepth++
+		case ']':
+			if bracketDepth > 0 {
+				bracketDepth--
+			}
 		case ';', '{':
-			if parenDepth == 0 {
+			if parenDepth == 0 && bracketDepth == 0 {
 				return i, c
 			}
 		}
@@ -306,6 +313,33 @@ func stripCSSComments(s string) string {
 		out.WriteByte(c)
 	}
 	return out.String()
+}
+
+// startsAtKeyword reports whether s[i] is an at-keyword: '@' immediately
+// followed by an ident. Whitespace or a comment between them is a delim.
+func startsAtKeyword(s string, i int) bool {
+	return i < len(s) && s[i] == '@' && identStartsAt(s, i+1)
+}
+
+func identStartsAt(s string, i int) bool {
+	if i >= len(s) {
+		return false
+	}
+	c := s[i]
+	switch {
+	case c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '_' || c >= 0x80:
+		return true
+	case c == '\\':
+		return i+1 < len(s)
+	case c == '-':
+		if i+1 >= len(s) {
+			return false
+		}
+		n := s[i+1]
+		return n == '-' || n == '\\' || n >= 'A' && n <= 'Z' || n >= 'a' && n <= 'z' || n == '_' || n >= 0x80
+	default:
+		return false
+	}
 }
 
 func splitAtKeyword(prelude string) (string, string) {
