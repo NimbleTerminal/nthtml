@@ -140,6 +140,7 @@ func (l *layout) placeAbsolute(job absoluteBox) {
 			*p = px(p.resolve(height, l.d.limits.Height))
 		}
 	}
+	s = l.replacedStyle(job.node, s, width, height)
 	margin, padding := resolveEdges(s.margin, width), resolveEdges(s.padding, width)
 	left, right := s.inset[3].definite(width), s.inset[1].definite(width)
 	top, bottom := s.inset[0].definite(height), s.inset[2].definite(height)

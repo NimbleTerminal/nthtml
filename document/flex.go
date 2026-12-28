@@ -15,6 +15,8 @@ type flexItem struct {
 	opStart       int
 	opEnd         int
 	innerH        int
+	replaced      bool // it has an entry in Options.Replaced, and minW, maxW and minH hold
+	maxW, minH    int
 }
 
 func (l *layout) flexStep() bool {
@@ -87,6 +89,10 @@ func (l *layout) flexRow(items []*flexItem, cx, cy, cw, height, rGap, cGap int, 
 		it.margin = resolveEdges(it.cs.margin, cw)
 		it.padding = resolveEdges(it.cs.padding, cw)
 		bH := it.cs.borderH()
+		if l.d.replacedEntry(it.node) != nil {
+			l.replacedRowItem(it, cw, height, s)
+			continue
+		}
 		it.minW, it.prefW = l.preferredCell(it.node, it.cs, cw)
 		if l.err != nil {
 			return cy
@@ -155,38 +161,12 @@ func (l *layout) flexRow(items []*flexItem, cx, cy, cw, height, rGap, cGap int, 
 				line[i], line[j] = line[j], line[i]
 			}
 		}
-		used := cGap * (len(line) - 1)
-		var totalGrow, totalShrink float64
-		for _, it := range line {
-			used += it.baseW + it.margin[1] + it.margin[3]
-			totalGrow += it.cs.flexGrow
-			totalShrink += it.cs.flexShrink * float64(it.baseW)
-		}
-		free := cw - used
-		if free > 0 && totalGrow > 0 {
-			rem := free
-			acc := 0.0
-			prev := 0
-			for _, it := range line {
-				acc += it.cs.flexGrow
-				next := int(float64(free)*acc/totalGrow + 0.5)
-				add := min(rem, max(0, next-prev))
-				it.finalW = it.baseW + add
-				prev = next
-				rem -= add
+		flexWidths(line, cw, cGap)
+		for range 8 { // each round settles the replaced items out of their limits
+			if !settleReplaced(line) {
+				break
 			}
-		} else if free < 0 && totalShrink > 0 {
-			deficit := -free
-			acc := 0.0
-			prev := 0
-			for _, it := range line {
-				acc += it.cs.flexShrink * float64(it.baseW)
-				next := int(float64(deficit)*acc/totalShrink + 0.5)
-				sub := next - prev
-				prev = next
-				minAllowed := max(1, min(it.baseW, it.minW))
-				it.finalW = max(minAllowed, it.baseW-sub)
-			}
+			flexWidths(line, cw, cGap)
 		}
 
 		lineH := 0
@@ -205,6 +185,9 @@ func (l *layout) flexRow(items []*flexItem, cx, cy, cw, height, rGap, cGap int, 
 			autoMargin := it.cs.margin[0].unit == lengthAuto || it.cs.margin[2].unit == lengthAuto
 			if stretch && autoHeight && !autoMargin && s.flexWrap != "wrap" && height >= 0 {
 				itemStyle.height = px(max(0, height-it.margin[0]-it.margin[2]))
+			}
+			if it.replaced {
+				itemStyle = l.replacedItemStyle(it.cs, it.finalW, cw)
 			}
 			it.opStart = len(l.ops)
 			it.innerH = l.blockStyled(it.node, 0, 0, max(1, it.finalW), height, itemStyle)
@@ -253,6 +236,48 @@ func (l *layout) flexRow(items []*flexItem, cx, cy, cw, height, rGap, cGap int, 
 	return lineY
 }
 
+// flexWidths shares the free space of a row among its items, or what is missing.
+func flexWidths(line []*flexItem, cw, cGap int) {
+	used := cGap * (len(line) - 1)
+	var totalGrow, totalShrink float64
+	for _, it := range line {
+		used += it.baseW + it.margin[1] + it.margin[3]
+		totalGrow += it.cs.flexGrow
+		totalShrink += it.cs.flexShrink * float64(it.baseW)
+		it.finalW = it.baseW
+	}
+	free := cw - used
+	if free > 0 && totalGrow > 0 {
+		rem := free
+		acc := 0.0
+		prev := 0
+		for _, it := range line {
+			acc += it.cs.flexGrow
+			next := int(float64(free)*acc/totalGrow + 0.5)
+			add := min(rem, max(0, next-prev))
+			it.finalW = it.baseW + add
+			prev = next
+			rem -= add
+		}
+	} else if free < 0 && totalShrink > 0 {
+		deficit := -free
+		acc := 0.0
+		prev := 0
+		for _, it := range line {
+			acc += it.cs.flexShrink * float64(it.baseW)
+			next := int(float64(deficit)*acc/totalShrink + 0.5)
+			sub := next - prev
+			prev = next
+			if it.replaced {
+				it.finalW = it.baseW - sub // settleReplaced knows its minimum
+				continue
+			}
+			minAllowed := max(1, min(it.baseW, it.minW))
+			it.finalW = max(minAllowed, it.baseW-sub)
+		}
+	}
+}
+
 func (l *layout) flexColumn(items []*flexItem, cx, cy, cw, height, rGap int, isReverse bool, s style) int {
 	if isReverse {
 		for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
@@ -267,6 +292,11 @@ func (l *layout) flexColumn(items []*flexItem, cx, cy, cw, height, rGap int, isR
 		}
 		it.margin = resolveEdges(it.cs.margin, cw)
 		it.padding = resolveEdges(it.cs.padding, cw)
+		if l.d.replacedEntry(it.node) != nil {
+			totalH += l.replacedColumnItem(it, cw, height, s) + it.margin[0] + it.margin[2]
+			totalGrow += it.cs.flexGrow
+			continue
+		}
 		bH := it.cs.borderH()
 		_, it.prefW = l.preferredCell(it.node, it.cs, cw)
 		itemW := max(1, cw-it.margin[1]-it.margin[3])
@@ -318,6 +348,8 @@ func (l *layout) flexColumn(items []*flexItem, cx, cy, cw, height, rGap int, isR
 	spareH := 0
 	if height > totalH {
 		spareH = height - totalH
+	} else if height >= 0 {
+		l.shrinkReplaced(items, totalH-height)
 	}
 	if spareH > 0 && totalGrow > 0 {
 		acc := 0.0

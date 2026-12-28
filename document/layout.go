@@ -55,14 +55,18 @@ type Result struct {
 	Anchors      map[string]image.Point
 	document     *Document
 	// Image is the whole page, unless Options.NoImage left it to Paint.
-	Image  *image.RGBA
-	Boxes  []Box
-	Links  []Link
-	ops    []operation
-	opts   Options
-	limits Limits
-	bg     color.RGBA
-	size   image.Point
+	Image *image.RGBA
+	Boxes []Box
+	Links []Link
+	// Replaced holds the elements with an entry in Options.Replaced that have a
+	// box, hidden ones included, in the order they are painted. One with
+	// display: none, or inside such an element, has no box.
+	Replaced []ReplacedBox
+	ops      []operation
+	opts     Options
+	limits   Limits
+	bg       color.RGBA
+	size     image.Point
 }
 type mathGlyphPaintOp struct {
 	mf         *mathFont
@@ -81,6 +85,8 @@ type operation struct {
 	// placeholder's own box, whose padding box clips the rest.
 	frag    *fragmentClip
 	fragBox bool
+	// replaced is the host's content of the element whose own box this is.
+	replaced *replacedOp
 }
 type layout struct {
 	rootStyles                  [2]rootStyleSnapshot
@@ -311,6 +317,9 @@ func (d *Document) Render(ctx context.Context, o Options) (*Result, error) {
 		return nil, err
 	}
 	o.State = d.state
+	if d, err = d.withReplaced(o.Replaced); err != nil {
+		return nil, err
+	}
 	lim := d.limits
 	if o.Limits != (Limits{}) {
 		ol, err := limits(o.Limits)
@@ -394,6 +403,9 @@ func (d *Document) Render(ctx context.Context, o Options) (*Result, error) {
 			}
 		}
 		result.Boxes = append(result.Boxes, b)
+		if op.replaced != nil {
+			result.Replaced = append(result.Replaced, op.replaced.box(b, page))
+		}
 		if b.Anchor != "" {
 			if _, exists := result.Anchors[b.Anchor]; !exists {
 				if p, ok := anchorPoint(b); ok {
@@ -458,6 +470,13 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 	}
 	if s.display == "none" {
 		return y
+	}
+	replaced := l.d.replacedEntry(n)
+	if replaced != nil {
+		s = l.replacedStyle(n, s, w, parentHeight)
+		// It overflows a narrower container instead of shrinking.
+		margin := resolveEdges(s.margin, w)
+		w = max(w, l.replacedWidth(n, s, w, parentHeight)+margin[1]+margin[3])
 	}
 	if name := anchorName(n); name != "" {
 		prevSource := l.activeSource
@@ -686,6 +705,8 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 				w = min(w, iw+extra)
 			}
 		}
+	} else if replaced != nil {
+		// The host's content is painted with the box.
 	} else if n.tag == "tr" {
 		cells := []*node{}
 		for _, c := range displayedChildren(n) {
@@ -823,6 +844,9 @@ func (l *layout) blockStyled(n *node, x, y, w, parentHeight int, s style) int {
 		l.stampFragment(&l.ops[opStart].box)
 		if !s.hidden && s.bgImage != "" && s.bgImage != "none" {
 			l.ops[opStart].source = l.renderBackgroundImage(w, cy-start, s)
+		}
+		if replaced != nil {
+			l.ops[opStart].replaced = l.replacedOp(replaced, s, w)
 		}
 	}
 	// A placeholder clips its fragment whatever its overflow; clipFragments
@@ -993,7 +1017,7 @@ func (l *layout) resolveInlineBlock(n *node, ib style, baseW int) (style, int) {
 		ib.width = px(size)
 	}
 	widthBasis := baseW
-	if (isControl(n) || placeholderSizeKnown(n) || n.fragmentHost) && ib.width.definite(baseW) {
+	if (isControl(n) || placeholderSizeKnown(n) || n.fragmentHost || l.d.replacedEntry(n) != nil) && ib.width.definite(baseW) {
 		m, p := resolveEdges(ib.margin, baseW), resolveEdges(ib.padding, baseW)
 		outer := ib.width.resolve(baseW, 16384)
 		if !ib.borderBox {
@@ -1492,7 +1516,7 @@ func (l *layout) flow(nodes []*node, x, y, w int, normalStyle, firstLineStyle st
 				if st.display == "inline-table" {
 					ibStyle.display = "inline-block"
 				}
-				ib, outerW := l.resolveInlineBlock(n, ibStyle, baseW)
+				ib, outerW := l.resolveInlineBlock(n, l.replacedStyle(n, ibStyle, baseW, parentH), baseW)
 				if st.display == "inline-flex" {
 					ib.display = "flex"
 				} else if st.display == "inline-grid" {

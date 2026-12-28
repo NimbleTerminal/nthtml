@@ -43,6 +43,9 @@ func (l *layout) measurePreferredCell(n *node, s style, basis int) (int, int) {
 	if s.display == "block math" || s.display == "inline math" {
 		return l.mathIntrinsicWidths(n, s, basis)
 	}
+	if l.d.replacedEntry(n) != nil {
+		return l.replacedIntrinsic(n, s, basis)
+	}
 	s = l.controlSize(n, s)
 	line, word, minimum, preferred := 0, 0, 0, 0
 	pending, hasContent := false, false

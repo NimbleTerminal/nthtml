@@ -82,6 +82,7 @@ type style struct {
 	opacity, ownOpacity                        float64
 	opacitySet                                 bool
 	aspectRatio                                float64
+	aspectAuto                                 bool // aspectRatio gives way to a natural ratio
 	objectFit                                  string
 	gridCols                                   []gridTrack
 	gridColStart, gridColSpan                  int
@@ -2462,7 +2463,11 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 				s.borderStyle = [4]string{"solid", "solid", "solid", "solid"}
 			}
 		}
-		replacedDefaults(n, &s, &rawBW)
+		if d.replacedEntry(n) != nil {
+			replacedHints(n, &s)
+		} else {
+			replacedDefaults(n, &s, &rawBW)
+		}
 		controlDefaults(n, &s, &rawBW)
 		if value, ok := n.attrs["hidden"]; ok && !strings.EqualFold(value, "until-found") {
 			s.display = "none"
@@ -3300,11 +3305,11 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 			}
 		case "aspect-ratio":
 			if kw == "inherit" {
-				s.aspectRatio = parent.aspectRatio
+				s.aspectRatio, s.aspectAuto = parent.aspectRatio, parent.aspectAuto
 			} else if kw == "initial" {
-				s.aspectRatio = 0
+				s.aspectRatio, s.aspectAuto = 0, false
 			} else if ar, ok := parseAspectRatio(v); ok {
-				s.aspectRatio = ar
+				s.aspectRatio, s.aspectAuto = ar, strings.Contains(strings.ToLower(v), "auto")
 			}
 		case "fill", "stroke":
 			// SVG paint set from CSS (Tailwind's fill-white on an <svg
@@ -3500,6 +3505,9 @@ func (d *Document) styledWithMathFont(n *node, parent style, parentMF *mathFont,
 		// After the author cascade: no host rule may make a placeholder
 		// boxless, as its box is what clips the fragment.
 		s.display = fragmentHostDisplay(s.display)
+	}
+	if d.replacedEntry(n) != nil {
+		s.display = replacedDisplay(s.display)
 	}
 	if s.position == "relative" && s.display == "inline" && n.tag != "img" {
 		s.position = "static"

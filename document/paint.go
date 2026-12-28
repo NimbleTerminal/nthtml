@@ -113,6 +113,11 @@ func (l *layout) paintOps(dst *image.RGBA, ops []operation, area image.Rectangle
 				xdraw.ApproxBiLinear.Scale(tmp, rect(b.Bounds), op.source, op.source.Bounds(), draw.Src, nil)
 				draw.DrawMask(opDst, dr, tmp, dr.Min, mask, dr.Min, draw.Over)
 			}
+			if op.still() {
+				tmp := image.NewRGBA(dr)
+				op.replaced.paint(tmp, b.Bounds, rect)
+				draw.DrawMask(opDst, dr, tmp, dr.Min, mask, dr.Min, draw.Over)
+			}
 			continue
 		}
 		switch {
@@ -156,6 +161,9 @@ func (l *layout) paintOps(dst *image.RGBA, ops []operation, area image.Rectangle
 			}
 		default:
 			draw.Draw(opDst, rect(b.Bounds), image.NewUniform(b.Color), image.Point{}, draw.Over)
+		}
+		if op.still() {
+			op.replaced.paint(opDst.(*image.RGBA), b.Bounds, rect)
 		}
 	}
 	return l.err

@@ -131,6 +131,13 @@ type Options struct {
 	// NoImage lays the page out without painting it: Result.Image is nil,
 	// and Result.Paint draws the parts wanted, at the scale wanted.
 	NoImage bool
+	// Replaced supplies the content of <video>, <canvas>, <iframe>, <object>
+	// and <embed> elements by element ID; Result.Replaced says where the page
+	// shows it. An entry is for the first element with its ID, never for one in
+	// a MathFragment, and does nothing when that element is of another kind.
+	// More entries than Limits.Nodes, or a size out of range, fail with
+	// ErrLimit. TTY layout and the typeset adapter ignore the entries.
+	Replaced map[string]ReplacedContent
 }
 
 type node struct {
@@ -178,6 +185,7 @@ type Document struct {
 	cascadedWidth   int
 	cascadedScheme  string
 	nodeSeq         int
+	replaced        map[*node]*replacedEntry // set in one render's copy alone (withReplaced)
 }
 
 func normalizeColorScheme(s string) string {

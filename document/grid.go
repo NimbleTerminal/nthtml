@@ -591,6 +591,13 @@ func (l *layout) grid(n *node, cx, cy, cw, height int, s style) int {
 					itemW = max(1, min(itemW, pref))
 				}
 			}
+			replaced := l.d.replacedEntry(it.node) != nil
+			if replaced {
+				itemW = l.replacedWidth(it.node, it.cs, slotW, height)
+				if justify == "stretch" && !it.cs.width.definite(slotW) && (len(expanded) > 0 || itemW < avail) {
+					itemW = avail // a grid without columns grows with its content instead
+				}
+			}
 			it.finalW = itemW
 			it.itemX = colX[it.colStart] + it.margin[3]
 			switch justify {
@@ -603,8 +610,11 @@ func (l *layout) grid(n *node, cx, cy, cw, height int, s style) int {
 			itemStyle.margin = [4]cssLength{}
 			itemStyle.width = px(itemW)
 			itemStyle.borderBox = true
+			if replaced {
+				itemStyle = l.replacedItemStyle(it.cs, itemW, slotW)
+			}
 			it.opStart = len(l.ops)
-			it.innerH = l.blockStyled(it.node, 0, 0, itemW, height, itemStyle)
+			it.innerH = l.blockStyled(it.node, 0, 0, max(1, itemW), height, itemStyle)
 			it.opEnd = len(l.ops)
 			rowH = max(rowH, it.innerH+it.margin[0]+it.margin[2])
 		}
@@ -620,6 +630,9 @@ func (l *layout) grid(n *node, cx, cy, cw, height int, s style) int {
 			case "flex-end", "end":
 				dy = it.margin[0] + max(0, rowH-outerH)
 			case "", "stretch":
+				if s.alignItems == "" && l.d.replacedEntry(it.node) != nil {
+					break // what is replaced keeps its shape unless told to stretch
+				}
 				if !it.cs.height.definite(height) && it.opStart < it.opEnd {
 					targetH := max(it.innerH, rowH-it.margin[0]-it.margin[2])
 					if targetH > it.innerH {

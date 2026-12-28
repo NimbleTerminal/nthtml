@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"maps"
 	"strings"
 )
 
@@ -44,6 +45,7 @@ func (r *Result) Options() Options {
 			o.Images[k] = v
 		}
 	}
+	o.Replaced = maps.Clone(o.Replaced)
 	if r.opts.SVGImages != nil {
 		o.SVGImages = make(map[string]image.Image, len(r.opts.SVGImages))
 		for k, v := range r.opts.SVGImages {

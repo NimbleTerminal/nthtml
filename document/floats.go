@@ -102,6 +102,7 @@ func (a *floatArea) place(n *node, s style, x, y, w, parentHeight int) {
 			*v = px(v.resolve(w, 4096))
 		}
 	}
+	s = a.l.replacedStyle(n, s, w, parentHeight)
 	if !s.width.definite(w) {
 		minimum, preferred := a.l.preferredCell(n, s, w)
 		var room int

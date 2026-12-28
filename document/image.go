@@ -403,14 +403,15 @@ func prepareImageSource(src image.Image, w, h int, s style) image.Image {
 		}
 	}
 	switch mode {
-	case "contain":
-		scale := min(float64(w)/float64(sw), float64(h)/float64(sh))
-		dw := max(1, min(w, int(math.Round(float64(sw)*scale))))
-		dh := max(1, min(h, int(math.Round(float64(sh)*scale))))
-		if dw != w || dh != h {
-			dst := image.NewRGBA(image.Rect(0, 0, w, h))
-			ox, oy := (w-dw)/2, (h-dh)/2
-			xdraw.ApproxBiLinear.Scale(dst, image.Rect(ox, oy, ox+dw, oy+dh), src, b, draw.Over, nil)
+	case "contain", "none":
+		box := image.Rect(0, 0, w, h)
+		if at := fitPicture(mode, b.Size(), box); at != box {
+			dst := image.NewRGBA(box)
+			if mode == "none" {
+				draw.Draw(dst, at, src, b.Min, draw.Over)
+			} else {
+				xdraw.ApproxBiLinear.Scale(dst, at, src, b, draw.Over, nil)
+			}
 			out = dst
 		}
 	case "cover":
@@ -422,13 +423,6 @@ func prepareImageSource(src image.Image, w, h int, s style) image.Image {
 			ox := b.Min.X + (sw-cw)/2
 			oy := b.Min.Y + (sh-ch)/2
 			xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, image.Rect(ox, oy, ox+cw, oy+ch), draw.Over, nil)
-			out = dst
-		}
-	case "none":
-		if sw != w || sh != h {
-			dst := image.NewRGBA(image.Rect(0, 0, w, h))
-			ox, oy := (w-sw)/2, (h-sh)/2
-			draw.Draw(dst, image.Rect(ox, oy, ox+sw, oy+sh), src, b.Min, draw.Over)
 			out = dst
 		}
 	}
