@@ -104,9 +104,11 @@ const measureReplaced = `(async size => {
 		paint();
 		v.muted = true;
 		v.srcObject = c.captureStream(30);
-		for (let i = 0; i < 200 && (v.videoWidth !== size[0] || v.videoHeight !== size[1]); i++) await new Promise(done => setTimeout(done, 20));
+		// videoWidth is there before the metadata, the size in the layout is not.
+		const ready = () => v.readyState >= HTMLMediaElement.HAVE_METADATA && v.videoWidth === size[0] && v.videoHeight === size[1];
+		for (let i = 0; i < 200 && !ready(); i++) await new Promise(done => setTimeout(done, 20));
 		clearInterval(timer);
-		if (v.videoWidth !== size[0] || v.videoHeight !== size[1]) throw new Error('the picture is ' + v.videoWidth + '×' + v.videoHeight);
+		if (!ready()) throw new Error('the picture is ' + v.videoWidth + '×' + v.videoHeight + ', readyState ' + v.readyState);
 	}
 	const b = v.getBoundingClientRect();
 	return [b.x, b.y, b.width, b.height];
