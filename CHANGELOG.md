@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## Unreleased
+
+- Add `document.Options.Replaced` and `document.Result.Replaced`: a host
+  supplies the content of `<video>`, `<canvas>`, `<iframe>`, `<object>`, and
+  `<embed>` elements by element ID, as a natural size, a still picture, or
+  both (`ReplacedContent`), and gets back where the page shows it
+  (`ReplacedBox`: border box, content box, picture after `object-fit`, and
+  clip). nthtml still plays, fetches, and decodes nothing.
+  - An element with an entry has a box even without a width or height, and shows
+    neither fallback content nor the grey outline of a sized element without
+    content. It follows the CSS sizing rules for replaced elements (natural size
+    and ratio, `width`/`height` attributes, `aspect-ratio` with `auto`, min/max
+    limits, percentages) in block, inline, float, positioned, table, flex, and
+    grid layout, checked against sizes recorded from Chromium 158.
+  - One difference from browsers: an element without a width of its own is never
+    wider than its container, as for `<img>`.
+  - An entry is for the first element in the page with its ID and never for one
+    inside a `MathFragment`. More entries than `Limits.Nodes`, or a
+    `ReplacedContent.Size` that is negative, half zero, or larger than
+    `MaxReplacedSize` (16,384) on a side, fail with `ErrLimit`.
+  - Elements without an entry, `<img>`, TTY output, and the `typeset` adapter
+    are unchanged.
+
 ## v0.10.1 (2026-12-16)
 
 - Stop treating whitespace between `@` and an ident as an at-keyword, and treat

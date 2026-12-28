@@ -95,6 +95,16 @@ For each of the 20 representative fixtures (covering block layout/margins, width
    - Side-by-side `nthtml`, Chromium, and magenta diff PNGs at `800×600`.
    - **Cosmetic pixel differences vs. geometry mismatches**: A nonzero pixel difference percentage (typically 0.3%–3% from glyph rasterization, antialiasing, or the `+4px` intro `<p>` line-height shift) does **not** imply a geometry failure. Fixtures where all comparable boxes match are classified as `GEOMETRY_MATCH`; fixtures with actual box size or position discrepancies are classified as `GEOMETRY_MISMATCH`.
 
+## Sizes of replaced elements
+
+`document/testdata/replaced/sizing.json` holds the boxes that Chromium 158 gives
+elements whose content has a known or unknown natural size, and `fit.json` where
+`object-fit` puts a picture. `document` compares `Options.Replaced` with them on
+every run. `limited` holds the boxes under nthtml's one rule of its own, that an
+element without a width of its own is no wider than its container, given to the
+browser as CSS. `TestReplacedSizingChromium` measures `sizing.json` again in the
+installed Chromium and skips without one.
+
 ## Typeset adapter backend
 
 ```sh

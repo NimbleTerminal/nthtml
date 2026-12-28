@@ -787,7 +787,7 @@ specific subset below works; it does not imply browser-compatible behavior.
 | Embedded SVG | Partial | Inline `<svg>` fragments rasterize through ntsvg; shapes, paths, text, basic gradients, and markers in a bounded SVG subset. Aspect ratio is preserved; width/height attributes and CSS sizing are supported. Flex intrinsic sizing accounts for icon dimensions. Embedded SVG `currentColor` paint values use the surrounding HTML color; local SVG `color` attributes/inline declarations override it on descendants. This is not a full SVG CSS cascade. TTY uses aria-label/title/desc. Optional host-supplied raster images via `Options.SVGImages`; no automatic resource loading, use/references inside definitions, SVG stylesheets, scripts, foreignObject, or SVG-internal link navigation. |
 | Mermaid | Partial | `pre.mermaid`, `div.mermaid`, or `pre > code.language-mermaid`; flowchart/graph, sequenceDiagram, stateDiagram-v2, classDiagram, and pie via pure-Go go-mermaid → ntsvg. TTY retains source. Not full Mermaid compatibility; directives and other diagram families are unsupported. |
 | MathML Core | Partial | Native W3C MathML Core layout (`display: inline math` / `block math`) with embedded SIL OFL-1.1 STIX Two Math (`document.DefaultMathFonts`), pure-Go OpenType `MATH` table reader, bounded WOFF 1.0 + `@font-face` (`Options.WebFonts`), Operator Dictionary, `<mrow>`, `<mfrac>`, `<msqrt>`/`<mroot>`, `<msub>`/`<msup>`/`<msubsup>`, `<munder>`/`<mover>`/`<munderover>`, `<mmultiscripts>`, stretchy/large operators, `<mpadded>`, `<mphantom>`, `<merror>`, `<mtable>`/`<mtr>`/`<mtd>`, `math-style`, `math-shift`, `math-depth`, `font-size: math`, and `text-transform: math-auto`. Preserves `intent` and unknown attributes in the DOM; TTY formats inline `<math>` as Unicode math and `<math display="block">` on a 2D Unicode box-drawing cell grid (with narrow-width wrap fallback), and `nimbleterminal.dev/nthtml/latex` compiles bounded TeX/`amsmath` math into canonical MathML Core. Legacy non-Core MathML (`menclose`, `mfenced`, line breaking, elementary math) is out of scope; see [docs/mathml-core.md](docs/mathml-core.md). |
-| Other embedded media | Not supported | No video/audio playback, embedded browser frames, or canvas execution in the document engine. |
+| Other embedded media | Host content only | `<video>`, `<canvas>`, `<iframe>`, `<object>`, and `<embed>` are laid out as replaced elements, with `object-fit`, when the host supplies their content (see [Content supplied by the host](#content-supplied-by-the-host)). Without it, one with a known size is an empty outlined box and another shows its fallback content. No video/audio playback, embedded browser frames, or canvas execution in the document engine. |
 | Hyperlinks | Partial | Safe destinations, raster hit regions, TTY spans/OSC 8, Tab/Enter widget navigation, and browser anchors. Hosts own external activation; local fragments navigate within the document. Terminal mouse clicks account for crop, zoom, and cell geometry. |
 | Forms | Not supported | No editable controls, form state, or submission. |
 | JavaScript and dynamic CSS | Not supported | No script execution, DOM/event system, animations, transitions, transforms, or filters. |
@@ -1026,7 +1026,8 @@ capped at 4 MiB and widths at 2–1,000 terminal cells.
 Rendering checks context cancellation;
 caller-provided readers and image implementations must themselves return promptly.
 Decoded image helpers cap encoded input at 1 MiB and decoded output at 4 million
-pixels. No goroutines, network fetches or unbounded browser tree repair are used
+pixels. `Options.Replaced` takes at most `Limits.Nodes` entries, with natural
+sizes up to 16,384 pixels a side. No goroutines, network fetches or unbounded browser tree repair are used
 by the document engine.
 
 ## Browser demo
@@ -1350,6 +1351,53 @@ The positioning demo also shows two 50% border-box floats and a capped-height ba
 This is a constrained float model: nested inline floats may start a new line, and advanced float interaction with table widths, mixed-height inline runs, list items, captions, and table internals is outside the supported scope. Float exclusion work is capped at 100,000 checks per render. `z-index` remains unsupported; it has no effect on the static floats used by the box-sizing WPT case.
 
 The conformance harness can load images only when a case explicitly lists their vendored paths in `assets` and their hashes are present in the pinned manifest. It resolves local fixture paths, uses bounded image decoding, and caps each document at 16 images, 4MiB encoded data, and four million decoded pixels. Test runs never fetch image URLs. `max-height-025` now compares against its original pinned black PNG and passes.
+
+### Content supplied by the host
+
+`Options.Replaced` lets a host fill `<video>`, `<canvas>`, `<iframe>`,
+`<object>`, and `<embed>` elements, keyed by element ID. nthtml decides where the
+content goes; the host fetches, decodes, and draws it.
+
+```go
+result, err := doc.Render(ctx, document.Options{
+	Width: 800, NoImage: true,
+	Replaced: map[string]document.ReplacedContent{
+		"clip":  {Size: image.Pt(1080, 1920)}, // drawn by the host, frame by frame
+		"chart": {Still: chart},               // painted by nthtml
+	},
+})
+for _, box := range result.Replaced {
+	visible := box.Picture.Intersect(box.Content).Intersect(box.Clip)
+	// draw the content scaled to box.Picture, but only inside visible
+}
+```
+
+`Size` is the natural size in CSS pixels. While it is zero, the size of `Still`
+counts, for a `<canvas>` its `width` and `height` attributes, and otherwise the
+element is 300×150 where CSS leaves its size open. Sizing follows the CSS rules
+for replaced elements in every layout mode, except that an element without a
+width of its own is never wider than its container. `object-fit` places the
+picture in the middle of the content box: `contain` by default for `<video>`,
+`fill` for the others. `object-position` is not supported.
+
+| `ReplacedBox` | |
+| --- | --- |
+| `Bounds` | border box, as in `Result.Boxes` |
+| `Content` | what the border and padding leave free |
+| `Picture` | the whole content after `object-fit`; larger than `Content` for `cover` |
+| `Clip` | the part of `Bounds` that the page and every `overflow` let through; empty when nothing shows |
+
+`Result.Replaced` is the same with and without `NoImage`. It includes elements
+that are hidden or outside a scrolled view: the scroll position is the host's.
+Elements with `display: none`, or inside another element's fallback content, are
+left out. `Clip` is a rectangle, so rounded corners are not in it; a `Still` is
+painted with them. TTY output and the `typeset` adapter ignore the entries and
+report none.
+
+An entry is for the first element in the page with its ID, whatever that is, and
+does nothing if it is of another kind. It never reaches an element inside a
+`MathFragment`. A host that shows untrusted pages should give its elements IDs
+that the page cannot repeat earlier.
 
 ### Host-painted viewports, cascade layers, and hover
 

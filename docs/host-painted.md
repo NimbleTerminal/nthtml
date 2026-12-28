@@ -66,6 +66,24 @@ If painting fails, that resized old band remains usable. Dispatch actions only w
 DOM/frame revision checks both pass. A paint in flight does not invalidate hits
 on an otherwise current, fully presented old band.
 
+## Live content in the page
+
+`document.Options.Replaced` reserves the place of a video or another live
+picture, and `Result.Replaced` says where that is. The rectangles are in document
+pixels, like link regions, and belong to one layout: use those of the installed
+`Result`, and move them with the viewer's `DocumentViewport`. `Clip` does not
+count the viewport, so intersect with it.
+
+Draw new frames over the presented picture yourself. A frame is no reason to lay
+out or paint the page again; only a natural size that arrives or changes is,
+once. Leave `ReplacedContent.Still` nil for content that moves: a still is
+painted into the page's own bands and is meant for posters and finished drawings.
+Build the map anew for each render, since the worker reads it.
+
+The page cannot show anything over the host's content today. If that is ever
+needed, `ReplacedBox` can gain the rectangles of `Clip` that content painted
+after the element covers, for the host to leave free.
+
 ## Bounds, scaling, and ownership
 
 Bands use the existing 283-row ceiling and respect the document pixel limit,
