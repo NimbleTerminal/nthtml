@@ -1,6 +1,12 @@
 # CHANGELOG
 
-## Unreleased
+## v0.11.0 (2026-12-28)
+
+This release lets a host put its own content, such as a video it plays, into a
+page's `<video>`, `<canvas>`, `<iframe>`, `<object>`, and `<embed>` elements.
+
+**Adoption:** No existing API was removed or changed incompatibly, and pages
+render as before until a host sets `Options.Replaced`.
 
 - Add `document.Options.Replaced` and `document.Result.Replaced`: a host
   supplies the content of `<video>`, `<canvas>`, `<iframe>`, `<object>`, and
