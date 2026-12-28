@@ -27,7 +27,7 @@ func TestReplacedSizingChromium(t *testing.T) {
 		Width, Height int
 		Cases         []struct {
 			Name, Kind, CSS, HTML string
-			Boxes                 map[string][4]float64
+			Boxes, Limited        map[string][4]float64
 		}
 	}
 	if err := json.Unmarshal(data, &table); err != nil {
@@ -50,15 +50,15 @@ func TestReplacedSizingChromium(t *testing.T) {
 	if err := json.Unmarshal(raw, &tree); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range table.Cases {
-		for natural, want := range c.Boxes {
+	measure := func(name, kind, css, page string, boxes map[string][4]float64) {
+		for natural, want := range boxes {
 			attrs, video := "", "null"
-			if w, h, ok := strings.Cut(natural, "x"); ok && c.Kind == "canvas" {
+			if w, h, ok := strings.Cut(natural, "x"); ok && kind == "canvas" {
 				attrs = "width=" + w + " height=" + h
 			} else if ok {
 				video = "[" + w + "," + h + "]"
 			}
-			html := `<!DOCTYPE html><style>body{margin:0;font:16px/22px sans-serif}` + c.CSS + `</style>` + strings.Replace(c.HTML, "@@", attrs, 1)
+			html := `<!DOCTYPE html><style>body{margin:0;font:16px/22px sans-serif}` + css + `</style>` + strings.Replace(page, "@@", attrs, 1)
 			if _, err := session.call(ctx, "Page.setDocumentContent", map[string]any{"frameId": tree.FrameTree.Frame.ID, "html": html}, session.sessionID); err != nil {
 				t.Fatal(err)
 			}
@@ -71,15 +71,25 @@ func TestReplacedSizingChromium(t *testing.T) {
 				ExceptionDetails json.RawMessage
 			}
 			if err := json.Unmarshal(raw, &got); err != nil || len(got.Result.Value) != 4 {
-				t.Fatalf("%s, %s: %v %s", c.Name, natural, err, got.ExceptionDetails)
+				t.Fatalf("%s, %s: %v %s", name, natural, err, got.ExceptionDetails)
 			}
 			for i, v := range got.Result.Value {
 				if math.Abs(v-want[i]) > 1 {
-					t.Errorf("%s, %s: %v in %s, %v recorded from %s", c.Name, natural, got.Result.Value, session.browserVer, want, table.Browser)
+					t.Errorf("%s, %s: %v in %s, %v recorded from %s", name, natural, got.Result.Value, session.browserVer, want, table.Browser)
 					break
 				}
 			}
 		}
+	}
+	for _, c := range table.Cases {
+		measure(c.Name, c.Kind, c.CSS, c.HTML, c.Boxes)
+		margin := "0px"
+		if _, after, ok := strings.Cut(c.CSS, "margin:10px"); ok {
+			if margin = "20px"; strings.HasPrefix(after, " 20px") {
+				margin = "40px"
+			}
+		}
+		measure(c.Name+", limited", c.Kind, `:where(#v){max-width:calc(100% - `+margin+`);box-sizing:border-box}`+c.CSS, c.HTML, c.Limited)
 	}
 }
 

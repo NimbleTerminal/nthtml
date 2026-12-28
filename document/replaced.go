@@ -21,6 +21,9 @@ const maxPicture = 1 << 20
 // decodes and draws; the page's CSS decides where. An element with content has
 // a box of its own even without a width or height, and shows neither its
 // fallback content nor the outline that a sized element without content gets.
+//
+// Its size follows the CSS rules for replaced elements, with one difference: an
+// element without a width of its own is never wider than its container.
 type ReplacedContent struct {
 	// Size is the content's natural size in CSS pixels, each side at most
 	// MaxReplacedSize. Zero means unknown: then the size of Still counts, else
@@ -275,6 +278,9 @@ func (l *layout) replacedStyle(n *node, s style, w, parentHeight int) style {
 		ratioW: float64(e.size.X), ratioH: float64(e.size.Y),
 		available: max(0, float64(w-margin[1]-margin[3])-edgeX),
 	}
+	if r.width < 0 && r.available > 0 {
+		r.maxW = min(r.maxW, r.available)
+	}
 	inBorderBox := false
 	if s.aspectRatio > 0 && (!s.aspectAuto || r.ratioW == 0) {
 		r.ratioW, r.ratioH = s.aspectRatio, 1
@@ -324,7 +330,8 @@ func (l *layout) replacedWidth(n *node, s style, w, parentHeight int) int {
 
 // replacedIntrinsic are the widths of an element with host content that its
 // container's own width depends on. A percentage of that container counts as
-// auto there, and lets the element shrink to nothing.
+// auto there, and lets the element shrink to nothing; so does a width of its
+// content that does not fit.
 func (l *layout) replacedIntrinsic(n *node, s style, basis int) (minimum, preferred int) {
 	margin, edges := resolveEdges(s.margin, basis), l.replacedEdges(s, basis)
 	percent := s.width.unit == lengthPercent || s.maxWidth.unit == lengthPercent
@@ -334,7 +341,7 @@ func (l *layout) replacedIntrinsic(n *node, s style, basis int) (minimum, prefer
 		}
 	}
 	preferred = max(1, min(4096, l.replacedWidth(n, s, basis, -1)+margin[1]+margin[3]))
-	if percent {
+	if percent || isAuto(s.width) && preferred >= basis {
 		return max(1, min(preferred, margin[1]+margin[3]+edges[1]+edges[3])), preferred
 	}
 	return preferred, preferred
@@ -380,7 +387,6 @@ func (l *layout) replacedRowItem(it *flexItem, cw, height int, s style) {
 		it.cs.height = l.fromBorderBox(it.cs, height-it.margin[0]-it.margin[2], 0, cw)
 	}
 	cs := it.cs
-	cs.margin = [4]cssLength{}
 	it.replaced = true
 	it.maxW = MaxReplacedSize
 	if cs.maxWidth.definite(cw) {
@@ -417,11 +423,11 @@ func settleReplaced(line []*flexItem) bool {
 // returns the height of its border box before any space is shared.
 func (l *layout) replacedColumnItem(it *flexItem, cw, height int, s style) int {
 	cs := it.cs
-	cs.margin = [4]cssLength{}
 	if stretches(s.alignItems) && isAuto(cs.width) && it.cs.margin[1].unit != lengthAuto && it.cs.margin[3].unit != lengthAuto {
 		cs.width = l.fromBorderBox(cs, cw-it.margin[1]-it.margin[3], 1, cw)
 	}
 	it.finalW = l.replacedWidth(it.node, cs, cw, height)
+	cs = l.replacedItemStyle(cs, it.finalW, cw)
 	it.replaced = true
 	it.opStart = len(l.ops)
 	it.innerH = l.blockStyled(it.node, 0, 0, max(1, it.finalW), height, cs)

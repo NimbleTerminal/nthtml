@@ -22,6 +22,10 @@ type sizingTable struct {
 	Cases         []struct {
 		Name, Kind, CSS, HTML string
 		Boxes                 map[string][4]float64 // by natural size, or "unknown"
+		// Limited are the boxes that differ under this rule of nthtml's own,
+		// written as CSS for the browser: an element without a width of its own
+		// is no wider than its container.
+		Limited map[string][4]float64
 	}
 }
 
@@ -70,6 +74,10 @@ func TestReplacedSizesAsInChromium(t *testing.T) {
 	elsewhere := map[string]bool{"list item": true, "zero width": true, "zero height": true}
 	for _, c := range table.Cases {
 		for natural, want := range c.Boxes {
+			// The CSS would also shrink a column for what fits the page.
+			if limited, ok := c.Limited[natural]; ok && (c.Name != "grid, two columns" || natural != "unknown") {
+				want = limited
+			}
 			t.Run(c.Name+"/"+natural, func(t *testing.T) {
 				var content ReplacedContent
 				attrs := ""
@@ -136,6 +144,22 @@ func TestReplacedDefaultFit(t *testing.T) {
 		b = onlyReplaced(t, renderReplaced(t, html, Options{NoImage: true, Replaced: map[string]ReplacedContent{"v": {}}}))
 		if b.Picture != b.Content || b.Content.Empty() {
 			t.Errorf("%s of unknown size: picture %v, content %v", tag, b.Picture, b.Content)
+		}
+	}
+}
+
+// A width that the page itself gives is kept, also one that does not fit.
+func TestReplacedKeepsItsOwnWidth(t *testing.T) {
+	for _, c := range []struct {
+		attrs string
+		want  image.Point
+	}{
+		{`style="width:500px"`, image.Pt(500, 250)}, {`width=500`, image.Pt(500, 250)}, {`style="width:200%"`, image.Pt(800, 400)},
+		{`style="min-width:500px"`, image.Pt(500, 250)}, {`style="max-width:900px"`, image.Pt(400, 200)}, {``, image.Pt(400, 200)},
+	} {
+		r := renderReplaced(t, `<style>body{margin:0}</style><video id=v `+c.attrs+`></video>`, Options{NoImage: true, Replaced: map[string]ReplacedContent{"v": {Size: image.Pt(1000, 500)}}})
+		if got := onlyReplaced(t, r).Bounds.Size(); got != c.want {
+			t.Errorf("%s: %v, want %v", c.attrs, got, c.want)
 		}
 	}
 }
