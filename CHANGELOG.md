@@ -5,8 +5,9 @@
 This release lets a host put its own content, such as a video it plays, into a
 page's `<video>`, `<canvas>`, `<iframe>`, `<object>`, and `<embed>` elements.
 
-**Adoption:** No existing API was removed or changed incompatibly, and pages
-render as before until a host sets `Options.Replaced`.
+**Adoption:** No existing API was removed or changed incompatibly. Until a host
+sets `Options.Replaced`, pages lay out as before; what the updated dependencies
+change is listed at the end.
 
 - Add `document.Options.Replaced` and `document.Result.Replaced`: a host
   supplies the content of `<video>`, `<canvas>`, `<iframe>`, `<object>`, and
@@ -28,6 +29,12 @@ render as before until a host sets `Options.Replaced`.
     `MaxReplacedSize` (16,384) on a side, fail with `ErrLimit`.
   - Elements without an entry, `<img>`, TTY output, and the `typeset` adapter
     are unchanged.
+- Update nttypeset to v0.5.0, which improves inline code, accents,
+  right-to-left text, table columns, and text selection in reading documents;
+  see its changelog.
+- Update ntpicture to v0.3.2, Bubble Tea to v2.4.1, x/ansi to v0.12.3, and
+  indirect dependencies. In TTY output, a line that wraps before a hyphenated
+  word no longer ends in a space, as in x/ansi. No line breaks elsewhere.
 
 ## v0.10.1 (2026-12-16)
 

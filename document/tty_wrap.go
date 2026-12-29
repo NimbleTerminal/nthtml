@@ -1,7 +1,7 @@
 package document
 
 // The wrappers in this file are adapted from github.com/charmbracelet/x/ansi
-// v0.11.9 (wrap.go: Hardwrap, Wordwrap and Wrap).
+// v0.12.3 (wrap.go: Hardwrap, Wordwrap and Wrap).
 //
 // Copyright (c) 2023 Charmbracelet, Inc.
 //
@@ -40,13 +40,13 @@ package document
 // limit unless it is one cluster wider than the limit (or, for ttyWordwrap,
 // which breaks no word, one word with no space or hyphen to break at), and a
 // line break for wrapping is written only between two clusters (ttyLines).
-// The originals write a hyphen, or the space before one, past the end of a
-// full line; let a hyphen held for the next line make a word longer than the
-// limit, which they then never break, writing an empty line for each
-// character added to it; and write an empty line before a cluster wider than
-// the limit and before a pending space at the very start. Wherever the
-// originals' output keeps within the limit and writes no such empty line, and
-// the text has no clusters of the kinds above, the output is theirs.
+// The originals can write an empty line before a cluster wider than the limit
+// (Hardwrap) and before a word that only spaces come before (Wordwrap); and
+// past the end of a line, a space or a hyphen after one (Wordwrap), a space
+// beside an escape sequence, and a character after a cluster wider than the
+// limit (Wrap). Wherever the originals' output keeps within the limit and
+// writes no such empty line, and the text has no clusters of the kinds above,
+// the output is theirs, but for a space wider than the limit, which is dropped.
 
 import (
 	"strings"
@@ -245,8 +245,8 @@ func ttyHardwrap(s string, limit int, preserveSpace bool) string {
 // ttyWordwrap is ansi.Wordwrap that never breaks inside a grapheme cluster,
 // never writes an empty line, and never makes a line wider than the limit
 // unless the line is one word with no break opportunity in it (Wordwrap does
-// not break words): ansi's writes a hyphen, or a space before one, past the
-// end of a full line.
+// not break words): ansi's can write a space, or a hyphen after one, past the
+// end of a line.
 func ttyWordwrap(s string, limit int, breakpoints string) string {
 	if limit < 1 {
 		return s
@@ -313,13 +313,16 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 		word.WriteString(cluster)
 		wordLen += width
 		wordText = true
-		if curWidth+space.Len()+wordLen > limit && wordLen < limit {
+		if curWidth+space.Len()+wordLen > limit && (curWidth > 0 || wordLen < limit) {
 			addNewline()
 		}
 	}
 	// addBreak adds a breakpoint, which ends the word before it: it goes on
-	// the line with that word.
+	// the line with that word, a new one if this has no room for both.
 	addBreak := func(cluster string, width int) {
+		if curWidth > 0 && curWidth+space.Len()+wordLen+width > limit {
+			addNewline()
+		}
 		word.WriteString(cluster)
 		wordLen += width
 		wordText = true
@@ -399,10 +402,9 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 
 // ttyWrap is ansi.Wrap that never breaks inside a grapheme cluster and keeps
 // every line within the limit, unless the line is one cluster wider than the
-// limit, without writing an empty line. Where ansi's is within the limit and
-// writes no empty line, the output is ansi's; ansi's can write a hyphen, a
-// space before one, or a word a hyphen made longer than the limit past the
-// end of a line, and an empty line for each character added to such a word.
+// limit, without writing an empty line. Where ansi's is within the limit, the
+// output is ansi's; ansi's can write a space beside an escape sequence, or a
+// character after a cluster wider than the limit, past the end of a line.
 func ttyWrap(s string, limit int, breakpoints string) string {
 	if limit < 1 {
 		return s
@@ -412,13 +414,10 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 		buf        ttyLines
 		word       strings.Builder
 		space      strings.Builder
-		spaceWidth int // width of the space buffer
-		curWidth   int // written width of the line
-		wordLen    int // word buffer len without ANSI escape codes
-		// wordEnds and wordWidths are, for each cluster of the word, its end
-		// in the word and its width: where a word wider than the limit breaks.
-		wordEnds   []int
-		wordWidths []int
+		spaceWidth int  // width of the space buffer
+		curWidth   int  // written width of the line
+		wordLen    int  // word buffer len without ANSI escape codes
+		wordText   bool // the word holds a cluster
 		pstate     = parser.GroundState
 	)
 	// addNewline breaks the line, dropping the pending space; on a line that
@@ -448,14 +447,13 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 		if word.Len() == 0 {
 			return
 		}
-		w := word.String()
-		if len(wordEnds) == 0 {
+		if !wordText {
 			// Escape sequences alone are written in place; a space that does
 			// not fit waits for a line break to drop it.
 			if curWidth+spaceWidth <= limit {
 				addSpace()
 			}
-			buf.esc(w)
+			buf.esc(word.String())
 			word.Reset()
 			return
 		}
@@ -463,46 +461,22 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 			addNewline()
 		}
 		addSpace()
-		switch {
-		case wordLen > limit && len(wordEnds) > 1:
-			// A word wider than the line, which a hyphen held in it made, is
-			// broken between its clusters; escape sequences go with the
-			// cluster after them.
-			start, width := 0, 0
-			for k := range wordEnds {
-				if k > 0 && width+wordWidths[k] > limit {
-					buf.put(w[start:wordEnds[k-1]])
-					buf.wrap()
-					start, width = wordEnds[k-1], 0
-				}
-				width += wordWidths[k]
-			}
-			buf.put(w[start:])
-			curWidth = width
-		default:
-			buf.put(w)
-			curWidth += wordLen
-		}
+		buf.put(word.String())
+		curWidth += wordLen
 		word.Reset()
 		wordLen = 0
-		wordEnds = wordEnds[:0]
-		wordWidths = wordWidths[:0]
+		wordText = false
 	}
-	// toWord appends a cluster to the word.
-	toWord := func(cluster string, width int) {
-		word.WriteString(cluster)
-		wordLen += width
-		wordEnds = append(wordEnds, word.Len())
-		wordWidths = append(wordWidths, width)
-	}
-	// addCluster adds a cluster that is not ASCII alone, as the original adds
-	// a multi-byte one.
+	// addCluster adds a cluster to the word, as the original adds a multi-byte
+	// one. No word gets wider than the limit, unless it is one cluster.
 	addCluster := func(cluster string, width int) {
 		if wordLen+width > limit {
 			// Hardwrap the word if it's too long
 			addWord()
 		}
-		toWord(cluster, width)
+		word.WriteString(cluster)
+		wordLen += width
+		wordText = true
 		if curWidth+wordLen+spaceWidth > limit {
 			addNewline()
 		}
@@ -511,40 +485,18 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 			addWord()
 		}
 	}
-	// addASCII adds a word character, as the original adds an ASCII one. A
-	// cluster wider than one cell (a digit with VS16, a keycap) is added as
-	// the original adds a multi-byte one: the ASCII tests compare against
-	// the limit with ==, assuming a step of one cell, and a wider step would
-	// pass the limit without wrapping, writing an empty line per character.
-	addASCII := func(cluster string, width int) {
-		if width > 1 {
+	// addBreakpoint adds a breakpoint character: on the line with the pending
+	// space and word if all three fit, else as part of the word, which then
+	// goes on the next line without the space.
+	addBreakpoint := func(cluster string, width int) {
+		if curWidth+spaceWidth+wordLen+width > limit {
 			addCluster(cluster, width)
 			return
 		}
-		if curWidth == limit {
-			addNewline()
-		}
-		toWord(cluster, width)
-		if wordLen == limit {
-			// Hardwrap the word if it's too long
-			addWord()
-		}
-		if curWidth+wordLen+spaceWidth > limit {
-			addNewline()
-		}
-	}
-	// addBreakpoint adds a breakpoint character.
-	addBreakpoint := func(cluster string, width int) {
 		addSpace()
-		if curWidth+wordLen+width > limit {
-			// We can't fit the breakpoint in the current line, treat
-			// it as part of the word.
-			toWord(cluster, width)
-		} else {
-			addWord()
-			buf.put(cluster)
-			curWidth += width
-		}
+		addWord()
+		buf.put(cluster)
+		curWidth += width
 	}
 	// flushSpace writes the pending space at a line break in the input, or
 	// at its end, if it fits.
@@ -590,7 +542,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 					if r == '-' || runeContainsAny(r, breakpoints) {
 						addBreakpoint(cluster, width)
 					} else {
-						addASCII(cluster, width)
+						addCluster(cluster, width)
 					}
 					i += len(cluster)
 					pstate = parser.GroundState
@@ -614,7 +566,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 			case runeContainsAny(r, breakpoints):
 				addBreakpoint(s[i:i+1], 1)
 			default:
-				addASCII(s[i:i+1], 1)
+				addCluster(s[i:i+1], 1)
 			}
 		default:
 			word.WriteByte(s[i])

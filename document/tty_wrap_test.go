@@ -84,7 +84,8 @@ func TestTTYWrapKeepsGraphemeClusters(t *testing.T) {
 // On text in which no escape sequence splits a grapheme cluster and no mark
 // follows an ASCII character, the wrappers are ansi's, byte for byte, wherever
 // ansi's own output keeps the wrapping invariant (ttyWrapFaults); everywhere,
-// theirs keeps it.
+// theirs keeps it. A space of two cells on a line of one is left out: ansi's
+// write it, theirs drop it.
 func TestTTYWrapMatchesAnsiOtherwise(t *testing.T) {
 	pieces := []string{"a", "b", "word", " ", "  ", "-", "\n", "中", "👍", "\u00a0", "\u3000", "x", "é", ttyTestOSC, ttyStyleEnd, linkStart(2), linkEnd, anchorMarker(7), "\x1b[1m"}
 	rng := rand.New(rand.NewSource(1))
@@ -104,7 +105,7 @@ func TestTTYWrapMatchesAnsiOtherwise(t *testing.T) {
 				t.Fatalf("%s(%q, %d) = %q: %s", name, s, w, got, f)
 			}
 			want, f := ttyWrapFaultsKeep(theirs, s, w, wordwrap, keepNBSP)
-			if f != "" {
+			if f != "" || w == 1 && strings.Contains(s, "\u3000") {
 				return
 			}
 			compared++

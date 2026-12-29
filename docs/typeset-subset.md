@@ -143,7 +143,7 @@ made bold merely because of its group. Complete/chunked tests and an independent
 Chromium computed-style probe cover these cases and inline overrides. Header
 identity remains separate from font weight.
 
-nthtml pins published nttypeset v0.4.0 (cell styling added in v0.3.0) and translates cell padding,
+nthtml pins published nttypeset v0.5.0 (cell styling added in v0.3.0) and translates cell padding,
 backgrounds, per-side solid borders and physical horizontal alignment into its
 `Block.Table` model. Eligibility is deliberately restricted to rectangular tables
 without spans or nested block structure, separate borders with zero spacing,
