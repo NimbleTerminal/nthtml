@@ -32,9 +32,12 @@ change is listed at the end.
 - Update nttypeset to v0.5.0, which improves inline code, accents,
   right-to-left text, table columns, and text selection in reading documents;
   see its changelog.
+- Update go-mermaid to v0.4.3. Sequence and class diagrams look like those of
+  mermaid.js, a loop's label no longer overlaps its first message, and control
+  characters in a label no longer make a diagram fail.
 - Update ntpicture to v0.3.2, Bubble Tea to v2.4.1, x/ansi to v0.12.3, and
   indirect dependencies. In TTY output, a line that wraps before a hyphenated
-  word no longer ends in a space, as in x/ansi. No line breaks elsewhere.
+  word no longer ends in a space, as in x/ansi; the lines break where they did.
 
 ## v0.10.1 (2026-12-16)
 

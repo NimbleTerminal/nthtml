@@ -8,7 +8,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.3
 	github.com/clipperhouse/uax29/v2 v2.7.0
-	github.com/zkrebbekx/go-mermaid v0.1.6
+	github.com/zkrebbekx/go-mermaid v0.4.3
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	nimbleterminal.dev/ntfonts v0.3.1
