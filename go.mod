@@ -1,9 +1,9 @@
 module nimbleterminal.dev/nthtml
 
-go 1.26.12
+go 1.27.0
 
 require (
-	charm.land/bubbletea/v2 v2.4.1
+	charm.land/bubbletea/v2 v2.4.2
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.4
@@ -12,17 +12,17 @@ require (
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	nimbleterminal.dev/ntfonts v0.3.1
-	nimbleterminal.dev/ntpicture v0.3.2
+	nimbleterminal.dev/ntpicture v0.4.0
 	nimbleterminal.dev/ntsvg v0.7.0
-	nimbleterminal.dev/nttypeset v0.5.0
+	nimbleterminal.dev/nttypeset v0.6.1
 )
 
 require (
 	charm.land/bubbles/v2 v2.2.2 // indirect
-	charm.land/lipgloss/v2 v2.1.1 // indirect
+	charm.land/lipgloss/v2 v2.1.2 // indirect
 	github.com/NimbleMarkets/oksvg v0.1.7 // indirect
 	github.com/bits-and-blooms/bitset v1.30.3 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1 // indirect
+	github.com/charmbracelet/ultraviolet v0.0.0-20261229074204-f495e02b24d4 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
@@ -40,8 +40,8 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	nimbleterminal.dev/ntconfine v0.5.0 // indirect
 	nimbleterminal.dev/ntconfine/pkg/confine v0.5.0 // indirect
-	nimbleterminal.dev/ntmediabox v0.7.0 // indirect
-	nimbleterminal.dev/ntmediabox/pkg/mediabox v0.7.0 // indirect
+	nimbleterminal.dev/ntmediabox v0.8.0 // indirect
+	nimbleterminal.dev/ntmediabox/pkg/mediabox v0.8.0 // indirect
 )
 
 // Vector rendering fork used by nttypeset and ntsvg.

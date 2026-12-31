@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## Unreleased
+
+- **Requires Go 1.27**, up from 1.26.12.
+- Update nttypeset to v0.6.1, which draws `typeset` text in programs that do not
+  replace `github.com/srwiley/rasterx` with our fork. v0.5.0 drew none.
+- Terminal text no longer breaks a line after the hyphens that start a word, so
+  an option such as `--output` stays whole. x/ansi v0.12.4 wraps the same way.
+- Update ntpicture to v0.4.0, Bubble Tea to v2.4.2 and x/ansi to v0.12.4.
+
 ## v0.11.0 (2026-12-28)
 
 This release lets a host put its own content, such as a video it plays, into a

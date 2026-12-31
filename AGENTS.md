@@ -22,7 +22,7 @@ Core document renderer and Bubble Tea v2 viewer widget. From one parsed
 
 `nimbleterminal.dev/nthtml/latex` compiles a bounded TeX and `amsmath` math
 dialect into canonical W3C MathML Core markup. Develop with Go 1.27.5; the
-module minimum is Go 1.26.12 (`CGO_ENABLED=0` across all build and CI paths).
+module minimum is Go 1.27.0 (`CGO_ENABLED=0` across all build and CI paths).
 
 What it is not:
 
