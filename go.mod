@@ -6,7 +6,7 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/charmbracelet/colorprofile v0.4.3
-	github.com/charmbracelet/x/ansi v0.12.3
+	github.com/charmbracelet/x/ansi v0.12.4
 	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/zkrebbekx/go-mermaid v0.4.3
 	golang.org/x/image v0.49.0

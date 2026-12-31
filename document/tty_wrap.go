@@ -1,7 +1,7 @@
 package document
 
 // The wrappers in this file are adapted from github.com/charmbracelet/x/ansi
-// v0.12.3 (wrap.go: Hardwrap, Wordwrap and Wrap).
+// v0.12.4 (wrap.go: Hardwrap, Wordwrap and Wrap).
 //
 // Copyright (c) 2023 Charmbracelet, Inc.
 //
@@ -262,6 +262,10 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 		wordLen    int
 		wordText   bool // the word holds a cluster
 		pstate     = parser.GroundState
+
+		// wordStart reports whether the word has no letter or digit yet: a
+		// line does not break after a hyphen there, as in "--option".
+		wordStart = true
 	)
 	addNewline := func() {
 		if buf.wrap() {
@@ -310,6 +314,7 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 		wordText = false
 	}
 	addToWord := func(cluster string, width int) {
+		wordStart = wordStart && !startsAlphanumeric(cluster)
 		word.WriteString(cluster)
 		wordLen += width
 		wordText = true
@@ -327,6 +332,7 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 		wordLen += width
 		wordText = true
 		addWord()
+		wordStart = cluster[0] != '-'
 	}
 	for i := 0; i < len(s); {
 		state, action := parser.Table.Transition(pstate, s[i])
@@ -339,6 +345,7 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 				addWord()
 				space.WriteRune(r)
 				spaceCells += width
+				wordStart = true
 			case strings.ContainsAny(cluster, breakpoints):
 				addBreak(cluster, 1)
 			default:
@@ -353,7 +360,7 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 			if action == parser.PrintAction {
 				if cluster, width := units.at(i); len(cluster) > 1 {
 					// An ASCII character with the marks that follow it.
-					if r == '-' || runeContainsAny(r, breakpoints) {
+					if isBreakpoint(r, breakpoints, wordStart) {
 						addBreak(cluster, width)
 					} else {
 						addToWord(cluster, width)
@@ -377,13 +384,13 @@ func ttyWordwrap(s string, limit int, breakpoints string) string {
 				curWidth, cells = 0, 0
 				space.Reset()
 				spaceCells = 0
+				wordStart = true
 			case unicode.IsSpace(r):
 				addWord()
 				space.WriteByte(s[i])
 				spaceCells++
-			case r == '-':
-				fallthrough
-			case runeContainsAny(r, breakpoints):
+				wordStart = true
+			case isBreakpoint(r, breakpoints, wordStart):
 				addBreak(s[i:i+1], 1)
 			default:
 				addToWord(s[i:i+1], 1)
@@ -419,6 +426,10 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 		wordLen    int  // word buffer len without ANSI escape codes
 		wordText   bool // the word holds a cluster
 		pstate     = parser.GroundState
+
+		// wordStart reports whether the word has no letter or digit yet: a
+		// line does not break after a hyphen there, as in "--option".
+		wordStart = true
 	)
 	// addNewline breaks the line, dropping the pending space; on a line that
 	// holds nothing yet it only drops the space.
@@ -470,6 +481,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 	// addCluster adds a cluster to the word, as the original adds a multi-byte
 	// one. No word gets wider than the limit, unless it is one cluster.
 	addCluster := func(cluster string, width int) {
+		wordStart = wordStart && !startsAlphanumeric(cluster)
 		if wordLen+width > limit {
 			// Hardwrap the word if it's too long
 			addWord()
@@ -497,6 +509,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 		addWord()
 		buf.put(cluster)
 		curWidth += width
+		wordStart = cluster[0] != '-'
 	}
 	// flushSpace writes the pending space at a line break in the input, or
 	// at its end, if it fits.
@@ -525,6 +538,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 				addWord()
 				space.WriteRune(r)
 				spaceWidth += width
+				wordStart = true
 			case strings.ContainsAny(cluster, breakpoints):
 				addBreakpoint(cluster, width)
 			default:
@@ -539,7 +553,7 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 			if action == parser.PrintAction {
 				if cluster, width := units.at(i); len(cluster) > 1 {
 					// An ASCII character with the marks that follow it.
-					if r == '-' || runeContainsAny(r, breakpoints) {
+					if isBreakpoint(r, breakpoints, wordStart) {
 						addBreakpoint(cluster, width)
 					} else {
 						addCluster(cluster, width)
@@ -557,13 +571,13 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 				curWidth = 0
 				space.Reset()
 				spaceWidth = 0
+				wordStart = true
 			case unicode.IsSpace(r):
 				addWord()
 				space.WriteRune(r)
 				spaceWidth++
-			case r == '-':
-				fallthrough
-			case runeContainsAny(r, breakpoints):
+				wordStart = true
+			case isBreakpoint(r, breakpoints, wordStart):
 				addBreakpoint(s[i:i+1], 1)
 			default:
 				addCluster(s[i:i+1], 1)
@@ -579,6 +593,22 @@ func ttyWrap(s string, limit int, breakpoints string) string {
 	flushSpace()
 	addWord()
 	return ttyUnstrandPads(buf.String())
+}
+
+// isBreakpoint reports whether a line can break after r. A hyphen before the
+// first letter or digit of a word is part of it.
+func isBreakpoint(r rune, breakpoints string, wordStart bool) bool {
+	if r == '-' {
+		return !wordStart
+	}
+	return runeContainsAny(r, breakpoints)
+}
+
+// startsAlphanumeric reports whether the cluster c starts with a letter or a
+// digit.
+func startsAlphanumeric(c string) bool {
+	r, _ := utf8.DecodeRuneInString(c)
+	return unicode.IsLetter(r) || unicode.IsNumber(r)
 }
 
 func runeContainsAny(r rune, s string) bool {

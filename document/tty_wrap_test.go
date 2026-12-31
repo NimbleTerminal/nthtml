@@ -122,6 +122,30 @@ func TestTTYWrapMatchesAnsiOtherwise(t *testing.T) {
 	t.Logf("%d of %d outputs compared with ansi's", compared, 4*3000)
 }
 
+// A line does not break after the hyphens that start a word, as in an option's
+// name, and still breaks after one inside a word.
+func TestTTYWrapKeepsOptionNames(t *testing.T) {
+	for _, tt := range []struct {
+		in    string
+		limit int
+		want  string
+	}{
+		{"run it --option", 9, "run it\n--option"},
+		{"run it -v now", 8, "run it\n-v now"},
+		{"use (-v) it", 6, "use\n(-v)\nit"},
+		{"run it -" + ttyTestOSC + "\u0301v", 8, "run it\n-" + ttyTestOSC + "\u0301v"},
+		{"a long-word", 8, "a long-\nword"},
+		{"a --long-word", 9, "a --long-\nword"},
+	} {
+		if got := ttyWrap(tt.in, tt.limit, ""); got != tt.want {
+			t.Errorf("ttyWrap(%q, %d) = %q, want %q", tt.in, tt.limit, got, tt.want)
+		}
+		if got := ttyWordwrap(tt.in, tt.limit, ""); got != tt.want {
+			t.Errorf("ttyWordwrap(%q, %d) = %q, want %q", tt.in, tt.limit, got, tt.want)
+		}
+	}
+}
+
 // Host MathML whose operand starts with a mark keeps the mark on the line of
 // the character it combines with, in a table cell, a list and a paragraph.
 func TestTTYMathMarkStaysWithItsCharacter(t *testing.T) {
@@ -219,7 +243,8 @@ func TestTTYWrapWideASCIIClusters(t *testing.T) {
 }
 
 // ttyStandIn replaces each grapheme cluster of s's text that is more than
-// one character with one character as wide (Z or 中), keeping spaces, hyphens
+// one character with one character as wide, a letter (Z or 中) if the cluster
+// starts with a letter or digit and an asterisk if not, keeping spaces, hyphens
 // and escape sequences, which follow the cluster they were inside: the text
 // ansi's wrappers would see if they measured clusters as wholes.
 func ttyStandIn(s string) string {
@@ -247,10 +272,14 @@ func ttyStandIn(s string) string {
 		switch text := g.Value(); {
 		case utf8.RuneCountInString(text) == 1:
 			out.WriteString(text)
-		case ansi.StringWidth(text) == 2:
+		case ansi.StringWidth(text) == 2 && startsAlphanumeric(text):
 			out.WriteString("中")
-		default:
+		case ansi.StringWidth(text) == 2:
+			out.WriteString("＊")
+		case startsAlphanumeric(text):
 			out.WriteString("Z")
+		default:
+			out.WriteString("*")
 		}
 		for ; k < len(escs) && escs[k].at < g.End(); k++ {
 			out.WriteString(escs[k].seq)
@@ -402,17 +431,20 @@ func ttyTrimLineEnds(s string) string {
 }
 
 // ttyUnbreakable reports whether the text of line is one word with no break
-// opportunity in it: no space, no hyphen before its last character.
+// opportunity in it: no space, and no hyphen between its first letter or digit
+// and its last character.
 func ttyUnbreakable(line string) bool {
 	var cs []string
 	for g := graphemes.FromString(ttyStripEscapes(line)); g.Next(); {
 		cs = append(cs, g.Value())
 	}
+	started := false
 	for i, c := range cs {
 		r, size := utf8.DecodeRuneInString(c)
-		if size == len(c) && unicode.IsSpace(r) && r != nbsp || i+1 < len(cs) && strings.HasPrefix(c, "-") {
+		if size == len(c) && unicode.IsSpace(r) && r != nbsp || started && i+1 < len(cs) && strings.HasPrefix(c, "-") {
 			return false
 		}
+		started = started || startsAlphanumeric(c)
 	}
 	return true
 }
