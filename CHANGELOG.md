@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## v0.12.0 (2027-01-01)
 
 - **Requires Go 1.27**, up from 1.26.12.
 - Update nttypeset to v0.6.1, which draws `typeset` text in programs that do not
