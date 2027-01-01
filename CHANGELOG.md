@@ -7,7 +7,8 @@
   replace `github.com/srwiley/rasterx` with our fork. v0.5.0 drew none.
 - Terminal text no longer breaks a line after the hyphens that start a word, so
   an option such as `--output` stays whole. x/ansi v0.12.4 wraps the same way.
-- Update ntpicture to v0.4.0, Bubble Tea to v2.4.2 and x/ansi to v0.12.4.
+- Update ntpicture to v0.4.0, ntsvg to v0.8.0, Bubble Tea to v2.4.2 and x/ansi
+  to v0.12.4.
 
 ## v0.11.0 (2026-12-28)
 

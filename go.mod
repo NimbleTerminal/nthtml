@@ -13,7 +13,7 @@ require (
 	golang.org/x/net v0.65.0
 	nimbleterminal.dev/ntfonts v0.3.1
 	nimbleterminal.dev/ntpicture v0.4.0
-	nimbleterminal.dev/ntsvg v0.7.0
+	nimbleterminal.dev/ntsvg v0.8.0
 	nimbleterminal.dev/nttypeset v0.6.1
 )
 

@@ -2,7 +2,7 @@
 
 nthtml uses these open-source libraries for its default diagram renderer:
 
-- nimbleterminal.dev/ntsvg v0.7.0 — [license](ntsvg-LICENSE.txt)
+- nimbleterminal.dev/ntsvg v0.8.0 — [license](ntsvg-LICENSE.txt)
 - github.com/zkrebbekx/go-mermaid v0.4.3 — [license](go-mermaid-LICENSE)
 - github.com/NimbleMarkets/oksvg v0.1.7 — [license](oksvg-LICENSE)
 - github.com/neomantra/rasterx v0.1.1 (fork of github.com/srwiley/rasterx) — [license](rasterx-LICENSE)

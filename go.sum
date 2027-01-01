@@ -90,7 +90,7 @@ nimbleterminal.dev/ntmediabox/pkg/mediabox v0.8.0 h1:fRWCmtX5/2CkArxwCkYV+Arp9R0
 nimbleterminal.dev/ntmediabox/pkg/mediabox v0.8.0/go.mod h1:n+oOUsExLBNaNJq/drLH/KBRSbrj7pY5gPbjVFDCQeA=
 nimbleterminal.dev/ntpicture v0.4.0 h1:9K2EyeIh2hg52GOUtH9lFFjM9kk99EFZcY8gk7NCEZI=
 nimbleterminal.dev/ntpicture v0.4.0/go.mod h1:h0XtnwjgHGXk/ewta6YSucjPSffJGqNWOtsvpUqsK5Q=
-nimbleterminal.dev/ntsvg v0.7.0 h1:LpfZ7n+JtnR9RDZZ5XW4OdABfx/FDbke7OqiRGl9ntk=
-nimbleterminal.dev/ntsvg v0.7.0/go.mod h1:u5xojzkFTW6YS4mjCwPeLvFmajr3L8WpYiMBQ3YfUOw=
+nimbleterminal.dev/ntsvg v0.8.0 h1:Yz3+zC1gpw88KgB+TeDEc0nI0auXOni0sSnga7jCuZY=
+nimbleterminal.dev/ntsvg v0.8.0/go.mod h1:BLZ3TA9uSZkI8qZH7xywyZ/JNYu/JiB5AB1uRICAHM4=
 nimbleterminal.dev/nttypeset v0.6.1 h1:Fo2fhTU3Zv/WaFF7MNNr37r5h0kC5ZkGe4OOaykNzQA=
 nimbleterminal.dev/nttypeset v0.6.1/go.mod h1:MfppTl0hf4hwlOXCN7wtuLPBDPgU6++eFob2LMN6EV4=
